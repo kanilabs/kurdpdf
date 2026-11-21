@@ -88,3 +88,26 @@ def test_config(tmp_path, latin_pdf, monkeypatch):
     assert main(["--raw", "inspect", str(latin_pdf)]) == 4
     monkeypatch.setenv("KURDPDF_CONFIG", str(tmp_path / "missing.toml"))
     assert main(["--raw", "inspect", str(latin_pdf)]) == 4
+
+
+def test_atlas_build_and_list(sorani_font, tmp_path, capsys, monkeypatch):
+    target = tmp_path / "user.json.gz"
+    monkeypatch.setenv("KURDPDF_ATLAS", str(target))
+    assert main(["--raw", "atlas", "build", "--font", str(sorani_font)]) == 0
+    assert target.is_file() and "1 fonts (+1)" in capsys.readouterr().out
+    assert main(["--raw", "atlas", "build", "--font", str(sorani_font)]) == 0
+    assert "1 fonts (+0)" in capsys.readouterr().out  # the same font is not added twice
+    assert main(["--raw", "atlas", "list", "--fonts"]) == 0
+    out = capsys.readouterr().out
+    assert str(target) in out and sorani_font.stem.split("-")[0] in out
+
+
+def test_atlas_errors(tmp_path, latin_pdf, capsys):
+    assert main(["--raw", "atlas", "build", "--font", str(tmp_path / "missing")]) == 3
+    assert main(["--raw", "inspect", str(latin_pdf), "--atlas", str(tmp_path / "missing.json.gz")]) == 3
+    assert "atlas build" in capsys.readouterr().err
+
+
+def test_convert_layers(latin_pdf, tmp_path):
+    assert main(["--raw", "convert", str(latin_pdf), "--out", str(tmp_path), "--layer", "raw"]) == 0
+    assert (tmp_path / "latin.txt").read_text(encoding="utf-8").startswith("Hello Kurdish world")

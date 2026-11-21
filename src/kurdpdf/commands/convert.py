@@ -8,6 +8,7 @@ from ..converters import FORMATS, to_json, to_txt
 from ..errors import InputError, KurdPDFError, OutputError
 from ..extract import KurdPDF
 from ..output import Output
+from .atlas import load_atlas
 
 
 def expand_inputs(items: list[str], recursive: bool) -> list[Path]:
@@ -24,13 +25,13 @@ def expand_inputs(items: list[str], recursive: bool) -> list[Path]:
 
 
 def write_outputs(doc, src: Path, formats: list[str], out_dir: Path | None, *, overwrite: bool,
-                  page_separators: bool, compact: bool, glyphs: bool) -> list[Path]:
+                  page_separators: bool, compact: bool, glyphs: bool, layer: str = "best") -> list[Path]:
     target = out_dir or src.parent
     target.mkdir(parents=True, exist_ok=True)
     rendered = {}
     for fmt in formats:
         if fmt == "txt":
-            rendered["txt"] = to_txt(doc, page_separators=page_separators)
+            rendered["txt"] = to_txt(doc, page_separators=page_separators, layer=layer)
         elif fmt == "json":
             rendered["json"] = to_json(doc, glyphs=glyphs, compact=compact)
     paths = {fmt: target / f"{src.stem}.{fmt}" for fmt in rendered}
@@ -50,19 +51,21 @@ def run(args, cfg, out: Output) -> int:
     if not files:
         raise InputError("no PDF files found", "Pass PDF files or a folder (add --recursive for subfolders).")
     out_dir = Path(args.out) if args.out else (Path(cfg.output.dir) if cfg.output.dir else None)
+    atlas = load_atlas(args.atlas)  # once for the whole batch
     done = warned = 0
     failed: list[tuple[Path, KurdPDFError]] = []
     for src in files:
         out.info(f"converting {src}")
         try:
             doc = KurdPDF(src, args.password, max_pages=args.max_pages or cfg.limits.max_pages,
-                          max_file_mb=args.max_file_mb or cfg.limits.max_file_mb).extract(
+                          max_file_mb=args.max_file_mb or cfg.limits.max_file_mb, atlas=atlas,
+                          mark_unresolved=args.mark_unresolved).extract(
                 keep_glyphs=args.glyphs, pages=args.pages)
             written = write_outputs(
                 doc, src, formats, out_dir,
                 overwrite=args.overwrite or cfg.output.overwrite,
                 page_separators=args.page_separators or cfg.output.page_separators,
-                compact=args.compact or cfg.output.compact, glyphs=args.glyphs)
+                compact=args.compact or cfg.output.compact, glyphs=args.glyphs, layer=args.layer)
         except KurdPDFError as exc:
             failed.append((src, exc))
             out.error(str(exc), exc.hint)

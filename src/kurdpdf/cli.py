@@ -19,7 +19,7 @@ from .converters import FORMATS
 from .errors import KurdPDFError, PasswordError
 from .output import Output
 
-COMMANDS = ("convert", "inspect", "manual")
+COMMANDS = ("convert", "inspect", "atlas", "manual")
 
 EXIT_CODES = """exit codes:
   0  success
@@ -63,6 +63,8 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--max-pages", type=int, metavar="N", help="refuse PDFs with more pages. Example: --max-pages 2000")
     p.add_argument("--max-file-mb", type=float, metavar="MB", help="refuse larger files. Example: --max-file-mb 500")
     p.add_argument("--compact", action="store_true", help="one-line JSON. Example: --compact")
+    p.add_argument("--atlas", metavar="FILE",
+                   help="glyph atlas to use instead of the user and shipped ones. Example: --atlas my.json.gz")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -98,6 +100,11 @@ def build_parser() -> argparse.ArgumentParser:
                       help="mark page starts in text output. Example: --page-separators")
     conv.add_argument("--glyphs", action="store_true",
                       help="include every glyph (id, ToUnicode, position, fingerprint) in JSON. Example: --glyphs")
+    conv.add_argument("--layer", choices=("best", "resolved", "raw"), default="best",
+                      help="text layer written to TXT: best (default), resolved (from glyphs) or raw "
+                           "(the PDF's text layer). Example: --layer raw")
+    conv.add_argument("--mark-unresolved", action="store_true",
+                      help="write U+FFFD for glyphs no source could identify. Example: --mark-unresolved")
     _common(conv)
 
     ins = sub.add_parser(
@@ -114,6 +121,23 @@ def build_parser() -> argparse.ArgumentParser:
     ins.add_argument("--json", action="store_true", help="print the full JSON result. Example: --json")
     _common(ins)
 
+    atl = sub.add_parser(
+        "atlas", help="build or list the glyph atlas",
+        description="The atlas maps glyph outline fingerprints to characters. It is built from Unicode "
+                    "reference fonts you have the right to use and stored in your user data folder.",
+        epilog="examples:\n  kurdpdf atlas build --font ~/fonts/kurdish\n  kurdpdf atlas list --fonts",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    atl_sub = atl.add_subparsers(dest="atlas_command", metavar="action", required=True)
+    ab = atl_sub.add_parser("build", help="add reference fonts to the user atlas",
+                            description="Shape every reference font and add its glyphs to the atlas.")
+    ab.add_argument("--font", action="append", metavar="PATH",
+                    help="font file or folder, repeatable (default: [atlas] font_dirs). Example: --font fonts/")
+    ab.add_argument("--output", metavar="FILE", help="atlas file to write (default: the user atlas). "
+                    "Example: --output atlas.json.gz")
+    ab.add_argument("--fresh", action="store_true", help="start empty instead of adding to the file. Example: --fresh")
+    al = atl_sub.add_parser("list", help="show the atlases in use", description="Show the atlases in use.")
+    al.add_argument("--fonts", action="store_true", help="also list every reference font. Example: --fonts")
     sub.add_parser("manual", help="print the full manual", description="Print the full manual.")
     return parser
 
@@ -142,6 +166,10 @@ def _run_command(args, cfg, out: Output) -> int:
         from .commands import convert
 
         return convert.run(args, cfg, out)
+    if args.command == "atlas":
+        from .commands import atlas
+
+        return atlas.run(args, cfg, out)
     from .commands import inspect
 
     return inspect.run(args, cfg, out)

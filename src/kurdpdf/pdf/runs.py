@@ -124,8 +124,9 @@ def page_glyphs(
     page: pymupdf.Page,
     fonts: dict[int, PdfFont],
     cache: FingerprintCache,
+    collect: bool = True,
 ) -> tuple[list[Glyph], set[str]]:
-    """All glyphs drawn on ``page``. Updates per-font statistics in ``fonts``.
+    """All glyphs drawn on ``page``. Updates per-font statistics in ``fonts`` when ``collect``.
 
     Returns the glyphs and the names of spans that matched no font program.
     """
@@ -142,13 +143,20 @@ def page_glyphs(
         color_int = None
         if isinstance(color, (tuple, list)) and len(color) == 3:
             color_int = (round(color[0] * 255) << 16) | (round(color[1] * 255) << 8) | round(color[2] * 255)
+        first = len(glyphs)
         for cp, gid, origin, bbox in span["chars"]:
             ch = chr(cp) if cp >= 0 else ""
+            if gid < 0 and len(glyphs) > first and ch:
+                # more characters of the previous glyph's ToUnicode value (a ligature such as لا)
+                glyphs[-1].unicode += ch
+                if font is not None and collect and not invisible:
+                    font.chars.append(ch)
+                continue
             fp = None
             if font is not None:
                 if font.face is not None and gid >= 0:
                     fp = cache.get(font.xref, font.face.font, gid, font.face.upem)
-                if not invisible:
+                if collect and not invisible:
                     font.pages.add(pno)
                     font.chars.append(ch)
                     font.gids.add(gid)

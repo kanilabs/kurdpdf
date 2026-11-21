@@ -42,8 +42,10 @@ Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are 
 ## Phases
 
 1. Foundation: done.
-2. Recovery: C1 bidi/ZWNJ, C3 presentation forms, C4 legacy tables, C2 atlas. zimankit comes in here.
-3. OCR: C5, C6 and scanned pages. Scanned pages are about 35% of the corpus.
-4. Markdown and DOCX export, layout (headings, lists, tables).
+2. Resolution core: done. Atlas, resolver chain, joining-form map check, position ordering, verification. Measure with `kurdpdf.metrics.cer` on generated fixtures (`tests/test_resolution.py`).
+3. Kurdish text (next): zimankit orthography, ambiguity classes, word list (also needed for Word glyph-order maps such as rezman.pdf).
+4. Legacy fonts: C4 tables, fuzzy matching for C5.
+5. Exports: DOCX, Markdown, furniture removal.
+6. OCR: C5, C6 and scanned pages. Scanned pages are about 35% of the corpus.
 
 Add new dependencies with `uv add` only when a phase needs them, and pin the major version.

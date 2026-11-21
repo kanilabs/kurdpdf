@@ -33,6 +33,12 @@ def pytest_collection_modifyitems(config, items):
             item.add_marker(skip)
 
 
+@pytest.fixture(autouse=True)
+def _isolated_atlas(tmp_path_factory, monkeypatch):
+    """Tests never read or write the developer's own atlas."""
+    monkeypatch.setenv("KURDPDF_ATLAS", str(tmp_path_factory.getbasetemp() / "no-user-atlas.json.gz"))
+
+
 def _find_font() -> Path | None:
     if env := os.environ.get("KURDPDF_TEST_FONT"):
         p = Path(env)

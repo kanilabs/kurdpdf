@@ -13,11 +13,11 @@ SCHEMA_VERSION = 1
 FORMATS = ("txt", "json")  # md and docx arrive in phase 5
 
 
-def to_txt(doc: Document, *, page_separators: bool = False) -> str:
+def to_txt(doc: Document, *, page_separators: bool = False, layer: str = "best") -> str:
     """UTF-8 text, no BOM; pages joined by a blank line or a ``--- page N ---`` marker (FR-80)."""
     parts = []
     for page in doc.pages:
-        text = page.best_text().rstrip("\n")
+        text = page.best_text(layer).rstrip("\n")
         if page_separators:
             parts.append(f"--- page {page.number} ---\n{text}")
         else:

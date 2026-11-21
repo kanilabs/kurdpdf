@@ -20,12 +20,12 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 | What you see | Class | What to do now |
 |---|---|---|
 | Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
-| `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Export the raw layer. Recovery (base letters, logical order) is phase 2. Do not "fix" it by reversing strings by hand. |
-| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Raw text is gibberish. Legacy tables are phase 2. Report the font names from `inspect`. |
-| `font-c2` warning: U+FFFD or private-use characters | C2 | Raw text is missing. Atlas recovery is phase 2. |
-| `font-c5` warning: MSTT31 or Type 3 font | C5 | Needs glyph OCR (phase 3). |
-| `font-c6` warning: font not embedded or not loadable | C6 | Needs OCR (phase 3). |
-| method `no-text` with warning `scanned` | C7 | Scanned page; needs OCR (phase 3). |
+| `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
+| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Raw text is gibberish. Legacy tables come in phase 4. Report the font names from `inspect`. |
+| `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode stay partial until the word list (phase 3). |
+| `font-c5` warning: MSTT31 or Type 3 font | C5 | Needs glyph OCR (phase 6). |
+| `font-c6` warning: font not embedded or not loadable | C6 | Needs OCR (phase 6). |
+| method `no-text` with warning `scanned` | C7 | Scanned page; needs OCR (phase 6). |
 | method `no-text` with warning `invisible-text` | — | Only an invisible (OCR) layer; its quality is unknown. |
 
 A PDF often mixes classes: body text C4, headings C1, page numbers latin. Judge by the fonts that carry the body text (highest `used`).

@@ -1,0 +1,208 @@
+"""Phase 2 resolution core: atlas, resolver, position ordering, verification, map check, CER."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+import pymupdf
+import pytest
+
+from kurdpdf import FontClass, KurdPDF, PageMethod
+from kurdpdf.glyphs.atlas import Atlas, Entry, build, shape
+from kurdpdf.glyphs.fingerprint import outline_fingerprint
+from kurdpdf.glyphs.gsub import check_map
+from kurdpdf.glyphs.resolve import FontContext, Resolver
+from kurdpdf.layout.order import group_lines, order_line
+from kurdpdf.metrics import cer, edit_distance, wer
+from kurdpdf.model import Glyph
+
+from .conftest import SORANI_SAMPLE
+
+ZWNJ = "‌"
+
+
+def glyph(chars, x, *, w=6.0, source="atlas", form="", y=100.0, size=12.0, fp=None, unicode=""):
+    return Glyph(gid=1, unicode=unicode, font_xref=1, origin=(x, y), bbox=(x, y - 10, x + w, y + 2),
+                 size=size, color=0, invisible=False, fingerprint=fp or f"fp-{chars}-{x}",
+                 chars=chars, source=source, form=form)
+
+
+def visual(text, *, source="atlas", x=10.0):
+    """Glyphs for ``text`` laid out left to right as drawn; a space leaves a gap."""
+    out = []
+    for ch in text:
+        if ch == " ":
+            x += 5
+            continue
+        out.append(glyph(ch, x, source=source))
+        x += 6
+    return out
+
+
+# -- metrics -------------------------------------------------------------------------------
+
+def test_metrics():
+    assert edit_distance("kitten", "sitting") == 3
+    assert cer("کورد", "کورد") == 0.0
+    assert cer("کوردی  زمان", "کوردی زمان") == 0.0  # whitespace runs collapse
+    assert cer("کرد", "کورد") == 0.25
+    assert wer("a b c", "a x c") == pytest.approx(1 / 3)
+
+
+# -- atlas ---------------------------------------------------------------------------------
+
+def test_entry_choose():
+    assert Entry({"ر": {"isol", "init"}}).choose() == ("ر", "isol")
+    assert Entry({"ر": {"medi", "fina"}}).choose() == ("ر", "fina")
+    assert Entry({"ب": {"isol", "init"}}).choose() == ("ب", "")
+    both = Entry({"ی": {"isol"}, "ي": {"isol"}})
+    assert both.ambiguous
+    assert both.choose()[0] == "ی"  # Sorani letter preferred
+    assert both.choose("ي")[0] == "ي"  # an agreeing hint decides
+
+
+@pytest.fixture(scope="session")
+def ref_atlas(sorani_font, tmp_path_factory):
+    atlas, problems = build([sorani_font])
+    assert not problems and len(atlas.fonts) == 1
+    path = tmp_path_factory.mktemp("atlas") / "atlas.json.gz"
+    atlas.save(path)
+    return path
+
+
+def test_atlas_lookup_and_roundtrip(ref_atlas, sorani_font):
+    atlas = Atlas.load(ref_atlas)
+    assert len(atlas.glyphs) > 100 and atlas.font_path(0)
+    from kurdpdf.glyphs.faces import load_face
+    face = load_face(sorani_font.read_bytes())
+    for text, want in (("ڕ", "ڕ"), ("ێ", "ێ"), ("ڵ", "ڵ")):
+        gid = shape(face.font, text)[0][0]
+        entry = atlas.lookup(outline_fingerprint(face.font, gid, face.upem))
+        assert entry is not None and want in entry.chars
+
+
+# -- resolver ------------------------------------------------------------------------------
+
+def _resolver(cls):
+    atlas = Atlas()
+    atlas.glyphs["fp-beh"] = Entry({"ب": {"isol"}}, {0})
+    atlas.glyphs["fp-close"] = Entry({")": {"isol"}}, {0})
+    return Resolver(atlas, {}, {1: FontContext(1, cls, None)})
+
+
+@pytest.mark.parametrize(("cls", "value", "fp", "chars", "source"), [
+    (FontClass.C1, "ب", "fp-beh", "ب", "tounicode"),  # agrees with the atlas
+    (FontClass.C1, "ت", "fp-beh", "ب", "atlas"),  # a different letter is corrected
+    (FontClass.C2, "ت", "fp-beh", "ب", "atlas"),  # untrusted map: atlas decides
+    (FontClass.C1, "(", "fp-close", "(", "tounicode"),  # logical value of a mirrored glyph
+    (FontClass.C1, ")", "fp-close", ")", "atlas"),  # value names the drawing: mirrored later
+    (FontClass.C2, "ت", "fp-unknown", "", None),  # nothing knows it: unresolved, not guessed
+])
+def test_resolver_sources(cls, value, fp, chars, source):
+    g = glyph("", 10, source=None, fp=fp, unicode=value)
+    stats = _resolver(cls).resolve_page([g])
+    assert (g.chars, g.source) == (chars, source)
+    assert stats.replaced == (1 if cls == FontClass.C1 and value == "ت" else 0)
+    assert stats.unresolved == (source is None)
+
+
+# -- ordering ------------------------------------------------------------------------------
+
+def text_of(glyphs):
+    return order_line(glyphs).text
+
+
+def test_rtl_words_and_spaces():
+    assert text_of(visual("دروک نامز")) == "زمان کورد"
+
+
+def test_digits_stay_left_to_right_in_rtl():
+    assert text_of(visual("2024 یڵاس")) == "ساڵی 2024"
+    assert text_of(visual("2.5 یڵاس")) == "ساڵی 2.5"
+
+
+def test_mirrored_brackets_from_drawings():
+    # the drawing of ")" on the left is the logical closing bracket of a right-to-left run
+    assert text_of(visual("(دروک)")) == "(کورد)"
+
+
+def test_latin_line_keeps_numbers_with_text():
+    line = "Journal 6 (1), 2019"
+    assert text_of(visual(line, source="tounicode")) == line
+
+
+def test_blank_glyph_joiner_or_space():
+    blank = dict(fp=None, source="blank")
+    joiner = [glyph("ک", 18), glyph("ە", 24), glyph(ZWNJ, 24, **blank)]  # drawn over the letter
+    assert text_of(joiner) == "ە" + ZWNJ + "ک"
+    space = [glyph("ک", 12), glyph(ZWNJ, 18, **blank), glyph("ە", 24)]  # fills a gap
+    assert text_of(space) == "ە ک"
+
+
+def test_joining_forms_veto_space_and_add_zwnj():
+    # initial form on the right joins across a gap; an isolated BEH before a letter needs ZWNJ
+    assert text_of([glyph("ر", 10, form="fina"), glyph("ب", 19, form="init")]) == "بر"
+    assert text_of([glyph("ک", 12), glyph("ب", 18, form="isol")]) == "ب" + ZWNJ + "ک"
+
+
+def test_overdrawn_glyphs_are_dropped():
+    fake_bold = [glyph("ب", 10, fp="fp-b"), glyph("ب", 10.3, fp="fp-b"), glyph("ا", 16, fp="fp-a")]
+    lines = group_lines(fake_bold)
+    assert len(lines) == 1 and len(lines[0]) == 2
+    tatweels = [glyph("ـ", 10 + 4 * i, w=4, fp="fp-t") for i in range(4)]
+    assert len(group_lines(tatweels)[0]) == 4
+
+
+def test_lines_by_baseline():
+    lines = group_lines(visual("دروک", x=10) + [glyph("ب", 10, y=130)])
+    assert [len(line) for line in lines] == [4, 1]
+
+
+# -- joining-form map check ----------------------------------------------------------------
+
+def test_check_map():
+    groups = {n: {"init": n + 1, "fina": n + 2} for n in range(10, 80, 10)}
+    labels = {}
+    for i, n in enumerate(groups):
+        bad = i < 3
+        labels[n] = Counter({"ب": 3})
+        labels[n + 1] = Counter({"ت" if bad else "ب": 2})
+        labels[n + 2] = Counter({"ب": 1})
+    result = check_map(groups, labels)
+    assert result.checked == 7 and result.bad_groups == 3 and result.wrong
+    assert 40 in result.good and 10 in result.bad
+    # HEH and AE share glyphs in Kurdish fonts: not a disagreement
+    assert not check_map({1: {"fina": 2}}, {1: Counter({"ه": 1}), 2: Counter({"ە": 1})}).bad_groups
+
+
+# -- end to end: S-5, position ordering against the text layer ------------------------------
+
+def _shaped(path, font, text):
+    doc = pymupdf.open()
+    page = doc.new_page()
+    css = f"@font-face{{font-family:k;src:url({font.name});}}*{{font-family:k;font-size:16px;}}"
+    page.insert_htmlbox(pymupdf.Rect(40, 40, 550, 300), f'<p dir="rtl">{text}</p>', css=css,
+                        archive=pymupdf.Archive(str(font.parent)))
+    doc.save(path)
+    return path
+
+
+def test_shaped_pdf_is_recovered(tmp_path, sorani_font, ref_atlas):
+    doc = KurdPDF(_shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE), atlas=ref_atlas).extract()
+    page = doc.pages[0]
+    assert page.method == PageMethod.RECOVERED and page.coverage == 1.0
+    assert page.verification is not None and page.verification >= 0.95
+    assert cer(page.resolved, SORANI_SAMPLE) <= 0.03
+    assert cer(page.resolved, SORANI_SAMPLE) < cer(page.raw, SORANI_SAMPLE)
+
+
+def test_mixed_line_with_numbers_and_brackets(tmp_path, sorani_font, ref_atlas):
+    text = "ساڵی (2024) لە 15 شار"
+    page = KurdPDF(_shaped(tmp_path / "m.pdf", sorani_font, text), atlas=ref_atlas).extract().pages[0]
+    assert "2024" in page.resolved and " 15 " in page.resolved
+    assert page.resolved.startswith("ساڵی")
+
+
+def test_without_atlas_text_layer_is_kept(tmp_path, sorani_font):
+    page = KurdPDF(_shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE), atlas=Atlas()).extract().pages[0]
+    assert page.raw  # nothing is lost when no reference font is available

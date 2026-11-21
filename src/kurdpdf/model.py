@@ -20,7 +20,7 @@ class FontClass(StrEnum):
 
 
 class PageMethod(StrEnum):
-    RAW = "raw"  # text layer as returned by the PDF engine, not yet verified (phase 1)
+    RAW = "raw"  # text layer as returned by the PDF engine; glyph resolution covered too little
     UNICODE = "unicode"  # C1 text layer, verified
     RECOVERED = "recovered"  # glyph resolution changed the text
     OCR = "ocr"
@@ -72,6 +72,10 @@ class Glyph:
     color: int | None
     invisible: bool
     fingerprint: str | None = None
+    chars: str = ""  # resolved characters (FR-23); "" when unresolved or blank
+    source: str | None = None  # tounicode, atlas, labels, self, name, blank; None = unresolved
+    confidence: float = 0.0
+    form: str = ""  # joining form when known: isol, init, medi, fina, liga, mark
 
 
 @dataclass(slots=True)
@@ -83,16 +87,23 @@ class Page:
     glyph_count: int
     image_count: int
     raw: str
-    resolved: str | None = None
-    text: str | None = None
+    resolved: str | None = None  # text rebuilt from resolved glyphs in logical order (FR-48)
+    text: str | None = None  # resolved text after orthography rules (phase 3)
+    coverage: float | None = None  # resolved glyphs / visible glyphs with an outline or a code (FR-25)
+    sources: dict[str, int] = field(default_factory=dict)  # glyph count per resolution source
+    verification: float | None = None  # shape-back score 0..1, None when nothing could be shaped (FR-50)
     warnings: list[ExtractionWarning] = field(default_factory=list)
     glyphs: list[Glyph] | None = None
 
-    def best_text(self) -> str:
-        """The most processed text layer available."""
-        for layer in (self.text, self.resolved, self.raw):
-            if layer is not None:
-                return layer
+    def best_text(self, layer: str = "best") -> str:
+        """The most processed text layer available, or one named layer (raw, resolved, best)."""
+        if layer == "raw":
+            return self.raw
+        if layer == "resolved":
+            return self.resolved if self.resolved is not None else self.raw
+        for value in (self.text, self.resolved, self.raw):
+            if value is not None:
+                return value
         return ""
 
 

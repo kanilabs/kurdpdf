@@ -6,14 +6,16 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 1 of 4. What works now:
+Phase 2 (resolution core). What works now:
 
 - Validation of the input PDF.
-- A font census that assigns each font a class (C1–C6, latin).
-- Page diagnosis: text layer, scanned, or invisible OCR layer.
-- Raw text export to TXT and JSON.
+- A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
+- A glyph atlas built from Unicode reference fonts you supply (`kurdpdf atlas build`). Glyphs are matched by outline. ToUnicode values are checked against the atlas and corrected when they name a different letter.
+- Reading order rebuilt from glyph positions: lines, word spaces, ZWNJ, mixed right-to-left and left-to-right text, numbers and brackets.
+- Shape-back verification: the recovered text is shaped again with HarfBuzz and compared with the glyphs drawn on the page. Each page gets a score.
+- TXT and JSON export with the raw and resolved text layers, coverage, sources and verification per page.
 
-Fonts that need recovery are reported with warnings. Recovery itself (presentation forms, legacy fonts, glyph atlas), OCR, Markdown and DOCX come in later phases.
+Legacy fonts (Ali-K and others), Kurdish orthography, OCR, Markdown and DOCX come in later phases.
 
 ## Install
 
@@ -25,6 +27,7 @@ uv run kurdpdf --help
 ## Use
 
 ```sh
+kurdpdf atlas build --font ~/fonts/kurdish   # once: reference fonts for glyph recovery
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
 kurdpdf convert books/ --recursive --format txt,json --out out/

@@ -19,7 +19,7 @@ from .conftest import SORANI_SAMPLE
 def test_latin_pdf(latin_pdf):
     doc = KurdPDF(latin_pdf).extract(keep_glyphs=True)
     assert doc.page_count == 2
-    assert [p.method for p in doc.pages] == [PageMethod.RAW, PageMethod.RAW]
+    assert [p.method for p in doc.pages] == [PageMethod.UNICODE, PageMethod.UNICODE]
     assert "Hello Kurdish world" in doc.pages[0].raw
     assert doc.pages[0].glyphs and doc.pages[0].glyphs[0].unicode == "H"
     assert doc.fonts[0].font_class == FontClass.LATIN
@@ -94,7 +94,8 @@ def test_exports(latin_pdf):
     data = json.loads(to_json(doc))
     assert data["schema_version"] == 1
     page = data["document"]["pages"][0]
-    assert page["method"] == "raw" and page["resolved"] is None and "glyphs" not in page
+    assert page["method"] == "unicode" and page["resolved"].startswith("Hello") and "glyphs" not in page
+    assert page["coverage"] == 1.0 and set(page["sources"]) == {"tounicode"}
     assert data["document"]["fonts"][0]["font_class"] == "latin"
     with_glyphs = json.loads(to_json(doc, glyphs=True, compact=True))
     assert with_glyphs["document"]["pages"][0]["glyphs"][0]["unicode"] == "H"

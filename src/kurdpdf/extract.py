@@ -1,18 +1,26 @@
 """Extraction entry point: open, census, glyph runs, page text (PRD FR-70 to FR-73).
 
-Phase 1 delivers the raw text layer, the font census and glyph runs with fingerprints. Glyph
-resolution, reading order and orthography fill ``Page.resolved`` and ``Page.text`` in later phases.
+Pass 1 reads every page once for the font census and the document-local labels. Pass 2 traces
+the pages again, resolves each glyph, rebuilds the reading order from positions and verifies the
+result by shaping it back. Orthography (``Page.text``) comes in a later phase.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pymupdf
 
 from .errors import InputError
+from .glyphs.atlas import Atlas, default_atlas
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
+from .glyphs.gsub import check_font
+from .glyphs.resolve import FontContext, Resolver, document_labels
+from .glyphs.verify import Verifier, page_score
+from .layout.order import order_page
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
 from .pdf.census import classify_font, has_symbol_cmap
 from .pdf.document import open_pdf
@@ -20,6 +28,7 @@ from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
 
 SCANNED_IMAGE_SHARE = 0.5  # image area / page area above which a text-less page counts as scanned
 NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontClass.C6}
+MIN_COVERAGE = 0.6  # below this the resolved layer is not used and the page stays raw (FR-25)
 
 
 def _image_share(page: pymupdf.Page) -> tuple[int, float]:
@@ -51,6 +60,44 @@ def _font_info(f: PdfFont) -> FontInfo:
     )
 
 
+def _family(basefont: str) -> str:
+    name = split_subset(basefont)[1]
+    return name.split(",")[0].split("-")[0].lower()
+
+
+def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]):
+    """Demote C1 fonts whose ToUnicode values contradict their own GSUB joining forms to C2."""
+    checks = {}
+    for fi in infos:
+        font = fonts[fi.xref]
+        if fi.font_class != FontClass.C1 or font.face is None or fi.xref not in gid_labels:
+            continue
+        family = _family(font.basefont)
+        siblings = [f.face for f in fonts.values()
+                    if f.face is not None and f.xref != fi.xref and _family(f.basefont) == family]
+        check = check_font(font.face, siblings, gid_labels[fi.xref])
+        if check is not None and check.wrong:
+            fi.font_class = FontClass.C2
+            fi.evidence = f"{fi.evidence}; {check.evidence}"
+            checks[fi.xref] = check
+    return checks
+
+
+@dataclass(slots=True)
+class _PageScan:
+    """What pass 1 keeps of a page; the glyphs themselves are traced again in pass 2."""
+
+    number: int
+    width: float
+    height: float
+    raw: str
+    images: int
+    image_share: float
+    visible: int
+    any_glyphs: bool
+    warnings: list[ExtractionWarning] = field(default_factory=list)
+
+
 class KurdPDF:
     """Extract Central Kurdish text from a PDF.
 
@@ -65,10 +112,22 @@ class KurdPDF:
         *,
         max_pages: int | None = None,
         max_file_mb: float | None = None,
+        atlas: Atlas | str | Path | None = None,
+        mark_unresolved: bool = False,
     ) -> None:
         self.path = Path(path)
         self._password = password
         self._limits = {"max_pages": max_pages, "max_file_mb": max_file_mb}
+        self._atlas_arg = atlas
+        self._atlas: Atlas | None = None
+        self.mark_unresolved = mark_unresolved
+
+    @property
+    def atlas(self) -> Atlas:
+        if self._atlas is None:
+            arg = self._atlas_arg
+            self._atlas = arg if isinstance(arg, Atlas) else Atlas.load(arg) if arg else default_atlas()
+        return self._atlas
 
     def extract(self, *, keep_glyphs: bool = False, pages: list[int] | None = None) -> Document:
         """Run extraction once. ``pages`` is a list of 1-based page numbers (default: all)."""
@@ -80,23 +139,33 @@ class KurdPDF:
 
     def fonts(self) -> list[FontInfo]:
         """Font census only (the same data as ``extract().fonts``)."""
-        return self.extract().fonts
+        doc = open_pdf(self.path, self._password, **self._limits)
+        try:
+            fonts, _scans, _labels, gid_labels = self._census(
+                doc, list(range(1, doc.page_count + 1)), FingerprintCache())
+            infos = [_font_info(f) for f in fonts.values()]
+            _check_maps(fonts, infos, gid_labels)
+            return infos
+        finally:
+            doc.close()
 
-    def _extract(self, doc: pymupdf.Document, keep_glyphs: bool, wanted: list[int] | None) -> Document:
-        warnings: list[ExtractionWarning] = []
-        numbers = list(range(1, doc.page_count + 1))
-        if wanted:
-            bad = [n for n in wanted if not 1 <= n <= doc.page_count]
-            if bad:
-                raise InputError(f"{self.path}: page(s) {bad} out of range 1-{doc.page_count}")
-            numbers = sorted(set(wanted))
+    def _numbers(self, doc: pymupdf.Document, wanted: list[int] | None) -> list[int]:
+        if not wanted:
+            return list(range(1, doc.page_count + 1))
+        bad = [n for n in wanted if not 1 <= n <= doc.page_count]
+        if bad:
+            raise InputError(f"{self.path}: page(s) {bad} out of range 1-{doc.page_count}")
+        return sorted(set(wanted))
 
+    def _census(self, doc: pymupdf.Document, numbers: list[int], cache: FingerprintCache):
+        """Pass 1: fonts, per-page facts and ToUnicode values seen per fingerprint."""
         fonts: dict[int, PdfFont] = {}
-        cache = FingerprintCache()
-        out_pages: list[Page] = []
+        scans: list[_PageScan] = []
+        labels: dict[tuple[int, str], Counter] = {}
+        gid_labels: dict[int, dict[int, Counter]] = {}
         for n in numbers:
             page = doc[n - 1]
-            page_warn: list[ExtractionWarning] = []
+            warn: list[ExtractionWarning] = []
             try:
                 for entry in page.get_fonts(full=True):
                     if entry[0] not in fonts:
@@ -104,38 +173,99 @@ class KurdPDF:
                 glyphs, unmatched = page_glyphs(page, fonts, cache)
                 raw = page.get_text("text")
             except Exception as exc:  # one broken page must not stop the document (FR-57)
-                page_warn.append(ExtractionWarning("page-failed", f"page could not be read: {exc}", n))
+                warn.append(ExtractionWarning("page-failed", f"page could not be read: {exc}", n))
                 glyphs, unmatched, raw = [], set(), ""
             for name in sorted(unmatched):
-                page_warn.append(ExtractionWarning("font-unmatched", f"no font program matched span font {name!r}", n))
-            visible = [g for g in glyphs if not g.invisible]
+                warn.append(ExtractionWarning("font-unmatched", f"no font program matched span font {name!r}", n))
+            visible = 0
+            for g in glyphs:
+                if g.invisible:
+                    continue
+                visible += 1
+                if g.unicode and g.font_xref is not None:
+                    gid_labels.setdefault(g.font_xref, {}).setdefault(g.gid, Counter())[g.unicode] += 1
+                    if g.fingerprint:
+                        labels.setdefault((g.font_xref, g.fingerprint), Counter())[g.unicode] += 1
             images, share = _image_share(page)
-            if not visible:
-                method = PageMethod.NO_TEXT
-                if share >= SCANNED_IMAGE_SHARE:
-                    page_warn.append(
-                        ExtractionWarning("scanned", "page is an image without a text layer; OCR is needed", n))
-                elif glyphs:
-                    page_warn.append(
-                        ExtractionWarning("invisible-text", "page has only invisible text (an existing OCR layer?)", n))
-            else:
-                method = PageMethod.RAW
-            out_pages.append(Page(
-                number=n, method=method, width=round(page.rect.width, 2), height=round(page.rect.height, 2),
-                glyph_count=len(visible), image_count=images, raw=raw, warnings=page_warn,
-                glyphs=glyphs if keep_glyphs else None,
-            ))
-            warnings.extend(page_warn)
+            scans.append(_PageScan(n, round(page.rect.width, 2), round(page.rect.height, 2), raw, images, share,
+                                   visible, bool(glyphs), warn))
+        return fonts, scans, labels, gid_labels
 
+    def _extract(self, doc: pymupdf.Document, keep_glyphs: bool, wanted: list[int] | None) -> Document:
+        numbers = self._numbers(doc, wanted)
+        cache = FingerprintCache()
+        fonts, scans, label_counts, gid_labels = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
+        checks = _check_maps(fonts, infos, gid_labels)
+        classes = {fi.xref: fi.font_class for fi in infos}
+        atlas = self.atlas
+        contexts = {x: FontContext(x, classes[x], f.face, map_check=checks.get(x)) for x, f in fonts.items()}
+        resolver = Resolver(atlas, document_labels(label_counts, classes), contexts)
+        verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
+
+        warnings: list[ExtractionWarning] = []
+        out_pages: list[Page] = []
+        for scan in scans:
+            page = Page(number=scan.number, method=PageMethod.RAW, width=scan.width, height=scan.height,
+                        glyph_count=scan.visible, image_count=scan.images, raw=scan.raw, warnings=scan.warnings)
+            if not scan.visible:
+                page.method = PageMethod.NO_TEXT
+                if scan.image_share >= SCANNED_IMAGE_SHARE:
+                    page.warnings.append(ExtractionWarning(
+                        "scanned", "page is an image without a text layer; OCR is needed", scan.number))
+                elif scan.any_glyphs:
+                    page.warnings.append(ExtractionWarning(
+                        "invisible-text", "page has only invisible text (an existing OCR layer?)", scan.number))
+                if keep_glyphs and scan.any_glyphs:
+                    page.glyphs, _ = page_glyphs(doc[scan.number - 1], fonts, cache, collect=False)
+            elif not any(w.code == "page-failed" for w in scan.warnings):
+                self._resolve_page(doc, page, fonts, cache, resolver, verifier, keep_glyphs)
+            out_pages.append(page)
+            warnings.extend(page.warnings)
+
         for fi in infos:
             if fi.font_class in NEEDS_RECOVERY:
                 warnings.append(ExtractionWarning(
                     f"font-{fi.font_class.value.lower()}",
-                    f"{fi.name}: class {fi.font_class.value}, raw text is not reliable ({fi.evidence})",
+                    f"{fi.name}: class {fi.font_class.value} ({fi.evidence})",
                 ))
         meta = {k: v for k, v in (doc.metadata or {}).items() if v}
         return Document(
             path=str(self.path), page_count=doc.page_count, metadata=meta,
             fonts=infos, pages=out_pages, warnings=warnings,
         )
+
+    def _resolve_page(self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier,
+                      keep_glyphs: bool) -> None:
+        """Pass 2 for one page: resolve glyphs, order them, verify, choose the page method."""
+        n = page.number
+        try:
+            glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
+            stats = resolver.resolve_page(glyphs)
+            lines = order_page(glyphs, self.mark_unresolved)
+        except Exception as exc:  # keep the raw layer when recovery fails on one page (FR-57)
+            page.warnings.append(ExtractionWarning("resolve-failed", f"glyph resolution failed: {exc}", n))
+            return
+        page.sources = dict(stats.sources.most_common())
+        page.coverage = round(1 - stats.unresolved / stats.countable, 4) if stats.countable else None
+        if keep_glyphs:
+            page.glyphs = glyphs
+        if page.coverage is not None and page.coverage < MIN_COVERAGE:
+            page.method = PageMethod.RAW
+            page.warnings.append(ExtractionWarning(
+                "low-coverage", f"only {page.coverage:.0%} of the glyphs could be resolved; raw text kept", n))
+            return
+        page.resolved = "\n".join(line.text for line in lines if line.text)
+        try:
+            page.verification = page_score(verifier, lines)
+        except Exception as exc:  # verification is a check, never a reason to lose the text
+            page.warnings.append(ExtractionWarning("verify-failed", f"shape-back verification failed: {exc}", n))
+        only_map = set(page.sources) <= {"tounicode"} and not stats.replaced and not stats.partial
+        page.method = PageMethod.UNICODE if only_map else PageMethod.RECOVERED
+        if stats.unresolved:
+            page.warnings.append(ExtractionWarning(
+                "unresolved", f"{stats.unresolved} glyph(s) could not be resolved"
+                + (" and are marked U+FFFD" if self.mark_unresolved else " and were left out"), n))
+        if stats.replaced:
+            page.warnings.append(ExtractionWarning(
+                "tounicode-corrected", f"{stats.replaced} ToUnicode value(s) contradicted the glyph outline", n))

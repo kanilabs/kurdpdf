@@ -1,0 +1,266 @@
+"""Decide each glyph's characters from the first source that passes its check (PRD FR-23 to FR-40).
+
+Order: ToUnicode (only for fonts whose map is trusted, and only when it agrees with the atlas or
+the document-local labels), atlas exact match, document-local labels, embedded self-shaping,
+glyph names. Glyphs no source resolves stay unresolved; they are never guessed (FR-40).
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from collections import Counter
+from dataclasses import dataclass, field
+
+from ..model import FontClass, Glyph
+from .atlas import Atlas, Entry, self_shape_map
+from .charset import MIRROR, is_arabic_letter, is_presentation_form
+from .faces import LoadedFace
+from .gsub import MapCheck
+from .names import from_glyph_name, from_presentation
+
+TRUSTED_MAP = {FontClass.C1, FontClass.C3, FontClass.LATIN}  # ToUnicode may be used (FR-30)
+NO_SELF_MAP = {FontClass.C4, FontClass.C5}  # their cmap maps Latin codes to Kurdish glyphs
+LABEL_MAJORITY = 0.75
+LABEL_MIN_COUNT = 2
+REPLACE_MIN_COUNT = 5  # occurrences a label needs before it may overrule a C3 ToUnicode value
+
+# Sources whose characters describe what the glyph looks like. In right-to-left runs a mirrored
+# glyph (a ")" drawn for a logical "(") must be mirrored back; ToUnicode values are logical already.
+VISUAL_SOURCES = {"atlas", "self", "name"}
+
+
+def clean_unicode(value: str) -> str:
+    """ToUnicode value usable as text: no U+FFFD, private use, controls or unassigned code points."""
+    if not value:
+        return ""
+    for ch in value:
+        cat = unicodedata.category(ch)
+        if ch == "�" or cat in ("Co", "Cn", "Cs") or (cat == "Cc" and ch not in "\t\n"):
+            return ""
+    return value
+
+
+def normalize_value(value: str) -> tuple[str, str]:
+    """ToUnicode value with presentation forms mapped to base letters, plus the form they named."""
+    if is_presentation_form(value):
+        return from_presentation(value)
+    return value, ""
+
+
+@dataclass(slots=True)
+class FontContext:
+    xref: int
+    font_class: FontClass
+    face: LoadedFace | None
+    groups: dict[int, int] | None = None  # glyph id -> nominal glyph id from GSUB, when known
+    map_check: MapCheck | None = None  # joining-form check that demoted the font to C2
+    _self_map: dict[int, tuple[str, str]] | None = None
+
+    def self_map(self) -> dict[int, tuple[str, str]]:
+        if self._self_map is None:
+            ok = self.face is not None and self.font_class not in NO_SELF_MAP
+            self._self_map = self_shape_map(self.face) if ok else {}
+        return self._self_map
+
+    def glyph_name(self, gid: int) -> str | None:
+        if self.face is None or gid < 0 or self.font_class in NO_SELF_MAP:
+            return None
+        try:
+            return self.face.font.get_glyph_name(gid)
+        except (OverflowError, ValueError):
+            return None
+
+
+@dataclass(slots=True)
+class Label:
+    entry: Entry
+    count: int  # occurrences behind the label
+
+
+def document_labels(counts: dict[tuple[int, str], Counter], classes: dict[int, FontClass]) -> dict[str, Label]:
+    """Fingerprint -> characters seen with trusted ToUnicode values in this document (FR-32)."""
+    merged: dict[str, Counter] = {}
+    for (xref, fp), counter in counts.items():
+        if classes.get(xref) not in TRUSTED_MAP:
+            continue
+        for value, n in counter.items():
+            chars, _ = normalize_value(clean_unicode(value))
+            if chars and not chars.isspace():
+                merged.setdefault(fp, Counter())[chars] += n
+    labels: dict[str, Label] = {}
+    for fp, counter in merged.items():
+        total = sum(counter.values())
+        if total < LABEL_MIN_COUNT:
+            continue
+        entry = Entry()
+        top, top_n = counter.most_common(1)[0]
+        if top_n / total >= LABEL_MAJORITY:
+            entry.chars[top] = {"label"}
+        else:  # split labels: an ambiguity class (FR-34)
+            for chars, n in counter.items():
+                if n / total >= 1 - LABEL_MAJORITY:
+                    entry.chars[chars] = {"label"}
+        labels[fp] = Label(entry, total)
+    return labels
+
+
+@dataclass(slots=True)
+class PageStats:
+    sources: Counter = field(default_factory=Counter)
+    replaced: int = 0  # trusted ToUnicode values overruled by atlas or labels
+    ambiguous: int = 0  # ambiguity classes decided by the Sorani default
+    unresolved: int = 0
+    partial: int = 0  # ToUnicode values kept from a map that failed the joining-form check
+    countable: int = 0  # visible glyphs that have an outline or a code
+
+
+class Resolver:
+    def __init__(self, atlas: Atlas, labels: dict[str, Label], fonts: dict[int, FontContext]) -> None:
+        self.atlas = atlas
+        self.labels = labels
+        self.fonts = fonts
+
+    def resolve_page(self, glyphs: list[Glyph]) -> PageStats:
+        stats = PageStats()
+        for g in glyphs:
+            if not g.invisible:
+                self._resolve(g, stats)
+        self._sequences(glyphs, stats)
+        for g in glyphs:
+            if g.invisible or g.source == "blank":
+                continue
+            stats.countable += 1
+            if g.source is None:
+                stats.unresolved += 1
+            else:
+                stats.sources[g.source] += 1
+        return stats
+
+    def _resolve(self, g: Glyph, stats: PageStats) -> None:
+        ctx = self.fonts.get(g.font_xref) if g.font_xref is not None else None
+        cls = ctx.font_class if ctx else FontClass.C6
+        value, value_form = normalize_value(clean_unicode(g.unicode))
+        trusted = cls in TRUSTED_MAP
+        if g.fingerprint is None:  # no outline: spaces and other blanks
+            if value.isspace() or value in ("‌", "‍", "‏", "‎"):
+                self._set(g, value, "blank", 1.0, "")
+            elif value and trusted:
+                self._set(g, value, "tounicode", 0.8, value_form)
+            elif not value:
+                self._set(g, "", "blank", 1.0, "")
+            return
+        entry = self.atlas.lookup(g.fingerprint)
+        label = self.labels.get(g.fingerprint)
+
+        # FR-30: ToUnicode, checked against the atlas and the document-local labels.
+        if value and trusted:
+            if entry is not None:
+                if value in entry.chars:
+                    # a bracket whose value names the glyph drawn (one glyph id for both directions)
+                    # describes the drawing, so the ordering step must mirror it in right-to-left runs
+                    source = "atlas" if value in MIRROR and MIRROR[value] not in entry.chars else "tounicode"
+                    self._set(g, value, source, 1.0, value_form or entry.choose(value)[1])
+                    return
+                if not _compatible(value, entry):
+                    stats.replaced += 1
+                    self._from_entry(g, entry, "atlas", 0.95, "", stats)
+                    return
+                self._set(g, value, "tounicode", 0.9, value_form)
+                return
+            # labels come from the document's own ToUnicode values, so they only overrule a minority
+            # value when they are clear, and never inside a C1 font (its map is the label source)
+            if (label is not None and value not in label.entry.chars and not label.entry.ambiguous
+                    and label.count >= REPLACE_MIN_COUNT and cls != FontClass.C1):
+                stats.replaced += 1
+                self._from_entry(g, label.entry, "labels", 0.85, "", stats)
+                return
+            agree = label is not None and value in label.entry.chars
+            self._set(g, value, "tounicode", 0.9 if agree else 0.8, value_form)
+            return
+        if value and cls == FontClass.C6 and (is_arabic_letter(value[0]) or value.isprintable()):
+            self._set(g, value, "tounicode", 0.5, value_form)  # no program to check against
+            return
+
+        # A map that failed the joining-form check is still right for the letters that passed it.
+        if value and ctx is not None and ctx.map_check is not None:
+            if g.gid in ctx.map_check.good:
+                stats.partial += 1
+                self._set(g, value, "tounicode", 0.85, value_form)
+                return
+            if g.gid not in ctx.map_check.bad and not any(is_arabic_letter(c) for c in value):
+                stats.partial += 1
+                self._set(g, value, "tounicode", 0.7, value_form)
+                return
+
+        # FR-31 to FR-36 for fonts whose map is not trusted.
+        hint = value if trusted else ""
+        if entry is not None:
+            self._from_entry(g, entry, "atlas", 0.95, hint, stats)
+            return
+        if label is not None:
+            self._from_entry(g, label.entry, "labels", 0.85, hint, stats)
+            return
+        if ctx is not None:
+            gid = ctx.groups.get(g.gid, g.gid) if ctx.groups else g.gid
+            hit = ctx.self_map().get(g.gid)
+            if hit:
+                self._set(g, hit[0], "self", 0.8, hit[1])
+                return
+            chars, form = from_glyph_name(ctx.glyph_name(g.gid))
+            if not chars and gid != g.gid:
+                chars, _ = from_glyph_name(ctx.glyph_name(gid))
+            if chars and clean_unicode(chars):
+                self._set(g, chars, "name", 0.7, form)
+                return
+        self._set(g, "", None, 0.0, "")
+
+    def _sequences(self, glyphs: list[Glyph], stats: PageStats) -> None:
+        """FR-24: base glyphs drawn with separate dot or mark glyphs, longest sequence first."""
+        longest = self.atlas.max_sequence
+        if longest < 2:
+            return
+        i, n = 0, len(glyphs)
+        while i < n:
+            if glyphs[i].source is not None or glyphs[i].fingerprint is None:
+                i += 1
+                continue
+            for size in range(min(longest, n - i), 1, -1):
+                window = glyphs[i:i + size]
+                if any(w.fingerprint is None or w.font_xref != glyphs[i].font_xref for w in window):
+                    continue
+                entry = self.atlas.lookup_sequence(tuple(w.fingerprint for w in window))
+                if entry is None:
+                    continue
+                self._from_entry(window[0], entry, "atlas", 0.9, "", stats)
+                for w in window[1:]:
+                    self._set(w, "", "atlas", 0.9, "part")
+                i += size
+                break
+            else:
+                i += 1
+
+    def _from_entry(self, g: Glyph, entry: Entry, source: str, conf: float, hint: str, stats: PageStats) -> None:
+        chars, form = entry.choose(hint)
+        if entry.ambiguous and hint not in entry.chars:
+            stats.ambiguous += 1
+            conf = min(conf, 0.75)
+        self._set(g, chars, source, conf, "" if form == "label" else form)
+
+    @staticmethod
+    def _set(g: Glyph, chars: str, source: str | None, conf: float, form: str) -> None:
+        g.chars, g.source, g.confidence, g.form = chars, source, conf, form
+
+
+def _compatible(value: str, entry: Entry) -> bool:
+    """True when a ToUnicode value and the atlas entry do not really disagree.
+
+    The atlas labels a glyph with what it draws. A ToUnicode value may legitimately carry more (a
+    ligature glyph mapped to its letters, a letter plus ZWNJ), a mirrored bracket, or punctuation
+    from another script; only a different letter or digit is a real disagreement (FR-30).
+    """
+    base = value.replace("\u200c", "").replace("\u200d", "")
+    if base in entry.chars or MIRROR.get(base) in entry.chars:
+        return True
+    if any(base.startswith(c) or c.startswith(base) for c in entry.chars if len(c) > 1 or len(base) > 1):
+        return True
+    return not any(ch.isalnum() for ch in base)

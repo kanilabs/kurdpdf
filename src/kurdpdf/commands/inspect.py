@@ -5,11 +5,13 @@ from __future__ import annotations
 from ..converters import to_json
 from ..extract import KurdPDF
 from ..output import Output
+from .atlas import load_atlas
 
 
 def run(args, cfg, out: Output) -> int:
     doc = KurdPDF(args.input, args.password, max_pages=args.max_pages or cfg.limits.max_pages,
-                  max_file_mb=args.max_file_mb or cfg.limits.max_file_mb).extract(pages=args.pages)
+                  max_file_mb=args.max_file_mb or cfg.limits.max_file_mb,
+                  atlas=load_atlas(args.atlas)).extract(pages=args.pages)
     if args.json:
         out.text(to_json(doc, compact=args.compact))
         return 0
@@ -24,8 +26,8 @@ def run(args, cfg, out: Output) -> int:
     if args.pages_view or show_all:
         out.records(
             "Pages",
-            ["page", "method", "glyphs", "images", "warnings"],
-            [[p.number, p.method.value, p.glyph_count, p.image_count,
+            ["page", "method", "glyphs", "images", "coverage", "verification", "warnings"],
+            [[p.number, p.method.value, p.glyph_count, p.image_count, p.coverage, p.verification,
               "; ".join(w.code for w in p.warnings)] for p in doc.pages],
         )
     if show_all and doc.warnings and not out.raw:

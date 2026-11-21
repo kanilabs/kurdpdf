@@ -1,0 +1,278 @@
+"""Reading order from glyph positions: lines, spaces, bidi and joiners (PRD FR-45 to FR-49).
+
+The text layer's order is not trusted. Glyphs are grouped into lines by baseline, ordered left to
+right by position, given spaces from gaps, and then put into logical order with an inverse of the
+Unicode bidi reordering. Marks are attached to the base glyph they sit on.
+"""
+
+from __future__ import annotations
+
+import unicodedata
+from dataclasses import dataclass, field
+
+from ..glyphs.charset import MIRROR, ZWNJ, bidi_class, is_arabic_letter, is_mark, joining
+from ..model import Glyph
+
+LINE_TOLERANCE = 0.5  # of the font size: baselines closer than this are one line
+DUPLICATE_SHIFT = 0.12  # of the font size: the same glyph drawn closer than this is an overdraw
+SPACE_GAP = 0.16  # of the font size: a wider gap between glyphs is a word space
+VISUAL_SOURCES = {"atlas", "self", "name"}  # characters that describe the drawing, not the logic
+JOINS_LEFT = {"init", "medi"}  # forms that connect to the glyph on their left (the next letter)
+JOINS_RIGHT = {"medi", "fina"}  # forms that connect to the glyph on their right (the previous letter)
+UNRESOLVED = "�"
+MARK_CHARS = "".join(chr(c) for c in range(0x064B, 0x0660)) + "\u0670"
+
+
+@dataclass(slots=True)
+class Item:
+    """One visual cluster: a base glyph with its marks, or a space."""
+
+    glyphs: list[Glyph]
+    text: str
+    form: str = ""
+    visual: bool = False  # text came from the glyph outline, so mirrored glyphs need mirroring back
+    x0: float = 0.0
+    x1: float = 0.0
+    kind: str = "N"  # R, L, D (digit), N (neutral), S (space)
+    level: int = 0
+
+
+@dataclass(slots=True)
+class Line:
+    y: float
+    items: list[Item] = field(default_factory=list)  # visual order, left to right
+    rtl: bool = True
+    text: str = ""  # logical order
+
+
+def _char_kind(ch: str) -> str:
+    cls = bidi_class(ch)
+    if cls in ("R", "AL"):
+        return "R"
+    if cls == "L":
+        return "L"
+    if cls in ("EN", "AN"):
+        return "D"
+    if cls == "WS" or ch.isspace():
+        return "S"
+    return "N"
+
+
+def _glyph_text(g: Glyph, mark_unresolved: bool) -> str:
+    if g.source is None:
+        return UNRESOLVED if mark_unresolved else ""
+    return g.chars
+
+
+def _dedupe(glyphs: list[Glyph]) -> list[Glyph]:
+    """Drop overdrawn copies (fake bold: the same glyph drawn again a fraction of a point away)."""
+    kept: list[Glyph] = []
+    seen: dict[tuple, list[Glyph]] = {}
+    for g in glyphs:
+        if g.fingerprint is None:
+            kept.append(g)
+            continue
+        key = (g.fingerprint, g.font_xref)
+        # a fraction of the size, and well under the glyph's own width so a row of tatweels survives
+        near = min(DUPLICATE_SHIFT * max(g.size, 1.0), 0.25 * (g.bbox[2] - g.bbox[0]))
+        twins = seen.setdefault(key, [])
+        if any(abs(t.origin[0] - g.origin[0]) <= near and abs(t.origin[1] - g.origin[1]) <= near for t in twins):
+            continue
+        twins.append(g)
+        kept.append(g)
+    return kept
+
+
+def group_lines(glyphs: list[Glyph]) -> list[list[Glyph]]:
+    """Visible glyphs grouped by baseline, top to bottom."""
+    ordered = sorted(_dedupe([g for g in glyphs if not g.invisible]), key=lambda g: (g.origin[1], g.origin[0]))
+    lines: list[list[Glyph]] = []
+    base_y = 0.0
+    for g in ordered:
+        if lines and abs(g.origin[1] - base_y) <= LINE_TOLERANCE * max(g.size, 1.0):
+            lines[-1].append(g)
+        else:
+            lines.append([g])
+            base_y = g.origin[1]
+    return lines
+
+
+def _overlap(g: Glyph, item: Item) -> float:
+    """Share of the glyph's width that lies over ``item``."""
+    width = g.bbox[2] - g.bbox[0]
+    if width <= 0:
+        return 1.0 if item.x0 <= g.bbox[0] <= item.x1 else 0.0
+    return max(0.0, min(g.bbox[2], item.x1) - max(g.bbox[0], item.x0)) / width
+
+
+def _items(glyphs: list[Glyph], mark_unresolved: bool) -> list[Item]:
+    bases: list[Item] = []
+    attached: list[Glyph] = []  # marks, and joiners drawn on top of a letter
+    blanks: list[Glyph] = []
+    for g in glyphs:
+        if g.form == "part":  # extra glyphs of a sequence; the first glyph carries the text
+            continue
+        text = _glyph_text(g, mark_unresolved)
+        if g.form == "mark" or (text and is_mark(text)):
+            attached.append(g)
+        elif g.source == "blank":
+            blanks.append(g)
+        elif not text:  # unresolved and not marked: keeps its place so the gap is no space
+            bases.append(Item([g], "", x0=g.bbox[0], x1=g.bbox[2], kind="N"))
+        else:
+            kind = "S" if text.isspace() else _char_kind(text[:1])
+            bases.append(Item([g], text, g.form, g.source in VISUAL_SOURCES, g.bbox[0], g.bbox[2], kind))
+    bases.sort(key=lambda it: (it.x0, it.x1))
+    real = [b for b in bases if b.kind != "S"]
+    for g in blanks:
+        # a blank glyph lying over a letter is a joiner (ZWNJ, ZWJ) that belongs to it; a blank
+        # glyph in a gap is a word space, whatever its ToUnicode value says
+        host = max(real, key=lambda b: _overlap(g, b), default=None)
+        if host is not None and _overlap(g, host) > 0.5:
+            if g.chars and unicodedata.category(g.chars[0]) == "Cf" and not host.text.endswith(g.chars):
+                host.text += g.chars
+        elif g.bbox[2] - g.bbox[0] > 0:
+            bases.append(Item([g], " ", x0=g.bbox[0], x1=g.bbox[2], kind="S"))
+    bases.sort(key=lambda it: (it.x0, it.x1))
+    for m in attached:
+        if not real:
+            break
+        cx = (m.bbox[0] + m.bbox[2]) / 2
+        host = next((b for b in real if b.x0 - 0.5 <= cx <= b.x1 + 0.5), None)
+        if host is None:
+            host = min(real, key=lambda b: min(abs(cx - b.x0), abs(cx - b.x1)))
+        host.glyphs.append(m)
+        host.text += _glyph_text(m, mark_unresolved)
+    return bases
+
+
+def _arabic(item: Item) -> bool:
+    return bool(item.text) and is_arabic_letter(item.text[0])
+
+
+def add_spaces(items: list[Item]) -> list[Item]:
+    """Insert word spaces where the gap between neighbours is wide and the letters do not join."""
+    out: list[Item] = []
+    for item in items:
+        if out and item.kind != "S" and out[-1].kind != "S":
+            left = out[-1]
+            size = max(item.glyphs[0].size, left.glyphs[0].size, 1.0)
+            gap = item.x0 - left.x1
+            joined = (_arabic(item) and item.form in JOINS_LEFT) or (_arabic(left) and left.form in JOINS_RIGHT)
+            if gap > SPACE_GAP * size and not joined:
+                out.append(Item([], " ", x0=left.x1, x1=item.x0, kind="S"))
+        if item.kind == "S" and out and out[-1].kind == "S":
+            continue  # one space is enough
+        out.append(item)
+    while out and out[0].kind == "S":
+        out.pop(0)
+    while out and out[-1].kind == "S":
+        out.pop()
+    return out
+
+
+def _resolve_kinds(items: list[Item]) -> None:
+    """Group digits with the separators between them, and give neutrals their neighbours' direction."""
+    n = len(items)
+    for i, it in enumerate(items):  # separators inside numbers ("2.5", "1,000") and % or $ next to them
+        if it.kind != "N" or not it.text:
+            continue
+        cls = bidi_class(it.text)
+        prev_d = i > 0 and items[i - 1].kind == "D"
+        next_d = i + 1 < n and items[i + 1].kind == "D"
+        if (cls in ("CS", "ES") and prev_d and next_d) or (cls == "ET" and (prev_d or next_d)):
+            it.kind = "D"
+    # UBA W7: European digits that follow Latin text are part of it ("Garmian 6 (1), 2019"). A
+    # left-to-right run reads left to right, so the text before a number is on its left.
+    i = 0
+    while i < n:
+        if items[i].kind != "D":
+            i += 1
+            continue
+        j = i
+        while j < n and items[j].kind == "D":
+            j += 1
+        european = any(bidi_class(it.text) == "EN" for it in items[i:j])
+        if european and _strong(items, i, -1) == "L":
+            for it in items[i:j]:
+                it.kind = "L"
+        i = j
+
+
+def _strong(items: list[Item], i: int, step: int) -> str | None:
+    j = i + step
+    while 0 <= j < len(items):
+        k = items[j].kind
+        if k in ("R", "L"):
+            return k
+        if k == "D":
+            return "R"  # numbers act as right-to-left context for neutrals (UBA N1)
+        j += step
+    return None
+
+
+def assign_levels(items: list[Item], rtl: bool) -> None:
+    for i, it in enumerate(items):
+        if it.kind in ("R", "L", "D"):
+            direction = it.kind
+        else:
+            left, right = _strong(items, i, -1), _strong(items, i, 1)
+            direction = left if left is not None and left == right else ("R" if rtl else "L")
+        if rtl:
+            it.level = 1 if direction == "R" else 2
+        elif direction == "R":
+            it.level = 1
+        elif it.kind == "D":
+            it.level = 2 if _strong(items, i, -1) == "R" else 0
+        else:
+            it.level = 0
+
+
+def to_logical(items: list[Item]) -> list[Item]:
+    """Undo bidi reordering: reverse runs from the lowest odd level up (the inverse of UBA L2)."""
+    seq = list(items)
+    top = max((it.level for it in seq), default=0)
+    for level in range(1, top + 1):
+        i = 0
+        while i < len(seq):
+            if seq[i].level >= level:
+                j = i
+                while j < len(seq) and seq[j].level >= level:
+                    j += 1
+                seq[i:j] = seq[i:j][::-1]
+                i = j
+            else:
+                i += 1
+    return seq
+
+
+def _add_joiners(logical: list[Item]) -> None:
+    """A dual-joining letter drawn in a non-joining form directly before another letter: the
+    producer broke the join on purpose, which Unicode writes as ZWNJ (FR-49)."""
+    for it, nxt in zip(logical, logical[1:], strict=False):
+        if (it.form in ("isol", "fina") and _arabic(nxt) and it.text and "\u200c" not in it.text
+                and joining(it.text.rstrip(MARK_CHARS)[-1:] or " ") == "D"):
+            it.text += ZWNJ
+
+
+def _join_text(logical: list[Item]) -> str:
+    return "".join(MIRROR[it.text] if it.visual and it.level % 2 == 1 and it.text in MIRROR else it.text
+                   for it in logical)
+
+
+def order_line(glyphs: list[Glyph], mark_unresolved: bool = False) -> Line:
+    items = add_spaces(_items(glyphs, mark_unresolved))
+    r = sum(len(it.text) for it in items if it.kind == "R")
+    left = sum(len(it.text) for it in items if it.kind == "L")
+    rtl = r >= left and r > 0
+    _resolve_kinds(items)
+    assign_levels(items, rtl)
+    line = Line(y=glyphs[0].origin[1] if glyphs else 0.0, items=items, rtl=rtl)
+    logical = to_logical(items)
+    _add_joiners(logical)
+    line.text = _join_text(logical).strip()
+    return line
+
+
+def order_page(glyphs: list[Glyph], mark_unresolved: bool = False) -> list[Line]:
+    return [order_line(g, mark_unresolved) for g in group_lines(glyphs)]

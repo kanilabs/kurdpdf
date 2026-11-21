@@ -10,7 +10,15 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phase 1 (foundation) is implemented. Raw-layer extraction, the font census and classes, HarfBuzz faces and fingerprints, `inspect`, and TXT/JSON export all work. Recovery for C2–C6, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
+Phases 1 (foundation) and 2 (resolution core) are implemented. That covers:
+
+- the font census and classes, HarfBuzz faces and fingerprints
+- the glyph atlas (`kurdpdf atlas build`)
+- the resolver chain: ToUnicode checked against the atlas, the joining-form map check, labels, self-shaping, glyph names
+- position-based reading order and shape-back verification
+- TXT and JSON export
+
+C4 legacy tables, zimankit orthography, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
 ## Commands
 
@@ -39,11 +47,11 @@ Filter long output (`| tail -40`). Never paste full logs or whole JSON exports i
 | Class | Meaning | Recovery (phase) |
 |---|---|---|
 | C1 | Unicode font, good ToUnicode | raw text, bidi and joiner fixes (1–2) |
-| C2 | bad map (U+FFFD, PUA) but loadable program | glyph atlas by fingerprint (2) |
-| C3 | Arabic presentation forms, often visual order | map to base letters, reorder (2) |
-| C4 | legacy Latin/symbol-mapped Kurdish font | per-font legacy table (2) |
-| C5 | opaque program (MSTT31, Type 3) | render and OCR the glyphs (3) |
-| C6 | no usable program (not embedded or HarfBuzz can't load it) | OCR (3) |
+| C2 | bad map (U+FFFD, PUA, letters that disagree with the font's GSUB forms) but loadable program | glyph atlas by fingerprint (2), word list (3) |
+| C3 | Arabic presentation forms, often visual order | base letters, position ordering (2) |
+| C4 | legacy Latin/symbol-mapped Kurdish font | per-font legacy table (4) |
+| C5 | opaque program (MSTT31, Type 3) | fuzzy matching (4), glyph OCR (6) |
+| C6 | no usable program (not embedded or HarfBuzz can't load it) | OCR (6) |
 | latin | no Arabic-script text | raw |
 | unused | no visible glyphs | ignored |
 
@@ -53,13 +61,19 @@ Page methods: `raw`, `unicode`, `recovered`, `ocr`, `mixed`, `no-text` (scanned 
 
 ```
 src/kurdpdf/
-  cli.py, commands/      argparse CLI: convert, inspect, manual
+  cli.py, commands/      argparse CLI: convert, inspect, atlas, manual
   extract.py             KurdPDF API: open, census, pages, warnings
   pdf/document.py        validation and opening (limits, password, encryption)
   pdf/runs.py            texttrace spans -> glyphs, span to font matching
   pdf/census.py          text statistics and font classification
   glyphs/faces.py        HarfBuzz face loading (sfnt and bare CFF)
   glyphs/fingerprint.py  outline fingerprints
+  glyphs/atlas.py        atlas format, builder, user/shipped locations
+  glyphs/resolve.py      per-glyph resolution chain (FR-23 to FR-40)
+  glyphs/gsub.py         ToUnicode check against the font's joining forms (C1 -> C2)
+  glyphs/verify.py       shape-back verification score
+  layout/order.py        lines, spaces, joiners, bidi from glyph positions
+  metrics.py             CER and WER
   converters/            txt and json export (schema_version 1)
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)
 tests/                   pytest; fixtures generated at runtime
@@ -71,4 +85,6 @@ temp/                    local research workspace (gitignored): fonts/, spikes/,
 - Tests that need a Sorani font look in `KURDPDF_TEST_FONT` or `temp/fonts`, and skip when there is none.
 - Tests marked `realpdf` use `temp-different-pdf-files/` and skip when it is missing.
 - Add a test for every bug fix and every new font case.
+- Tests never touch the developer's atlas (an autouse fixture points `KURDPDF_ATLAS` at a temp path). Tests that need one build it from the Sorani test font.
+- The resolved layer must stay faithful: never strip or normalize characters in `resolve.py` or `layout/order.py`.
 - To test a new kind of PDF, put it in `temp-different-pdf-files/` locally, run `kurdpdf inspect`, and write the expected classes into `tests/test_realpdf.py`. Never commit the PDF.

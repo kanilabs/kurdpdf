@@ -40,3 +40,29 @@ def test_mstt_fonts_are_opaque_and_cff_loads():
     doc, c = classes("چاوه_كانی بوزورگ عه_له_وی  ئازاد به_رزنجی...46_1.pdf", pages=[2, 3, 4])
     assert c[FontClass.C5]
     assert all(f.loadable for f in doc.fonts if f.program == "cff")
+
+
+@pytest.fixture(scope="module")
+def local_atlas(tmp_path_factory):
+    from kurdpdf.glyphs.atlas import build
+
+    from .conftest import ROOT
+
+    fonts = ROOT / "temp" / "fonts" / "unicode-kurdish"
+    if not fonts.is_dir():
+        pytest.skip("temp/fonts/unicode-kurdish is missing")
+    atlas, _ = build([fonts])
+    return atlas
+
+
+def test_indesign_textbook_verifies(local_atlas):
+    doc = KurdPDF(REAL_PDFS / "کوردی پۆلی نۆیەم.pdf", atlas=local_atlas).extract(pages=list(range(5, 15)))
+    scores = [p.verification for p in doc.pages if p.verification is not None]
+    assert scores and min(scores) >= 0.95
+    assert all(p.coverage == 1.0 for p in doc.pages if p.glyph_count)
+
+
+def test_word_sequential_tounicode_is_c2():
+    doc, c = classes("rezman.pdf", pages=[2, 3])
+    assert c[FontClass.C2]
+    assert any("joining forms" in f.evidence for f in doc.fonts if f.font_class == FontClass.C2)

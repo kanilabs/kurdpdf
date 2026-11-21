@@ -1,0 +1,49 @@
+---
+name: kurdpdf-dev
+description: Development workflow for the KurdPDF codebase - adding font-class recovery, legacy tables, glyph atlas, fixtures and tests, and using the local temp/ font and spike workspace. Use when changing code under src/kurdpdf, adding support for a new Kurdish font or PDF producer, or running the research spikes.
+---
+
+# Developing KurdPDF
+
+Read `AGENTS.md` first. Its hard rules apply: no PDFs or fonts committed, HarfBuzz only, fingerprints over names, zimankit for language logic, and no AI or third-party-project attribution.
+
+## Loop
+
+```sh
+uv run ruff check && uv run pytest 2>&1 | tail -15
+uv run kurdpdf inspect temp/pdfs/<file>.pdf --fonts      # check against a real PDF
+```
+
+## Key mechanics
+
+- **Glyph runs** (`pdf/runs.py`): `page.get_texttrace()` gives spans with `(unicode, gid, origin, bbox)`. Span font names are font-program internal names, so `match_span_font` scores candidate xrefs by normalized names, then by glyph-ID validity and by how well HarfBuzz advances agree with origin deltas. Span `type == 3` is invisible text.
+- **Faces** (`glyphs/faces.py`): sfnt goes straight to `hb.Face`. Bare CFF goes through `hb.Face.create_for_tables` with `CFF ` plus a synthetic `maxp` 0.5. Anything else raises `FontLoadError`, and the font becomes C6 if it carries Arabic text.
+- **Fingerprints** (`glyphs/fingerprint.py`): the HarfBuzz outline is drawn with a pen, scaled to 1000/upem, rounded, and hashed with blake2b (10-byte digest). These are stable across subsets and full fonts, and across CFF and TrueType of the same design (S-2).
+- **Census** (`pdf/census.py`): the class is decided by text evidence first and name hints second. Change `LEGACY_NAME` only with a real sample behind it.
+
+## Adding a font case
+
+1. Put the PDF in `temp-different-pdf-files/` (local only).
+2. Run `kurdpdf inspect --json` and note the class, program, ToUnicode and evidence.
+3. If the full font exists, find it in `temp/fonts/manifest.json`, or match it by fingerprint with `temp/spikes/match.py`.
+4. Add a unit test with a synthetic fixture where you can (`tests/conftest.py`: `insert_htmlbox` gives C3, `insert_font` + `insert_text` gives C1). Add a `realpdf` test for the real file.
+5. Fix the code until both tests pass. Keep `ruff` clean.
+
+## temp/ workspace (gitignored)
+
+- `temp/README.md`: structure, sources, licences and findings.
+- `temp/fonts/{unicode-kurdish,unicode-arabic,legacy,latin}/` plus `manifest.json` (family, class, glyph count, sha256, corpus hits).
+- `temp/spikes/`: index.py (fingerprint index), match.py (embedded vs reference), census.py, fetch_corpus.py, organize_fonts.py.
+- `temp/data/`: fonts.json, census.json, matches.json, cache/.
+- `temp/pdfs` links to `../temp-different-pdf-files`.
+
+Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are untrusted.
+
+## Phases
+
+1. Foundation: done.
+2. Recovery: C1 bidi/ZWNJ, C3 presentation forms, C4 legacy tables, C2 atlas. zimankit comes in here.
+3. OCR: C5, C6 and scanned pages. Scanned pages are about 35% of the corpus.
+4. Markdown and DOCX export, layout (headings, lists, tables).
+
+Add new dependencies with `uv add` only when a phase needs them, and pin the major version.

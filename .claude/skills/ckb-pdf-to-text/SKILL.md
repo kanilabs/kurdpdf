@@ -1,0 +1,77 @@
+---
+name: ckb-pdf-to-text
+description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown or JSON with kurdpdf, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
+---
+
+# Converting Central Kurdish PDFs to text
+
+## 1. Diagnose first
+
+```sh
+kurdpdf inspect book.pdf              # fonts table + pages table
+kurdpdf inspect book.pdf --json       # machine-readable, for scripts
+kurdpdf --raw inspect book.pdf        # plain TSV, no colors
+```
+
+Read the **class** column of the fonts table and the **method** and **warnings** columns of the pages table. Look only at fonts that have visible glyphs (`used` > 0).
+
+## 2. Act by class
+
+| What you see | Class | What to do now |
+|---|---|---|
+| Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
+| `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Export the raw layer. Recovery (base letters, logical order) is phase 2. Do not "fix" it by reversing strings by hand. |
+| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Raw text is gibberish. Legacy tables are phase 2. Report the font names from `inspect`. |
+| `font-c2` warning: U+FFFD or private-use characters | C2 | Raw text is missing. Atlas recovery is phase 2. |
+| `font-c5` warning: MSTT31 or Type 3 font | C5 | Needs glyph OCR (phase 3). |
+| `font-c6` warning: font not embedded or not loadable | C6 | Needs OCR (phase 3). |
+| method `no-text` with warning `scanned` | C7 | Scanned page; needs OCR (phase 3). |
+| method `no-text` with warning `invisible-text` | — | Only an invisible (OCR) layer; its quality is unknown. |
+
+A PDF often mixes classes: body text C4, headings C1, page numbers latin. Judge by the fonts that carry the body text (highest `used`).
+
+## 3. Convert
+
+```sh
+kurdpdf book.pdf                                   # book.txt next to the PDF
+kurdpdf convert a.pdf b.pdf library/ --recursive --format all --out out/
+kurdpdf convert book.pdf --pages 1,3,5-7 --page-separators
+kurdpdf convert locked.pdf --password ...          # or KURDPDF_PASSWORD=...
+```
+
+Existing files are not replaced unless you pass `--overwrite`. Batches continue past failed files and exit with code 1.
+
+Exit codes:
+
+| Code | Meaning |
+|---|---|
+| 0 | ok |
+| 1 | partial batch failure |
+| 2 | usage error |
+| 3 | input error (not a PDF, corrupt, password, limits, page range) |
+| 4 | config error |
+| 5 | output error |
+
+From Python:
+
+```python
+from kurdpdf import KurdPDF
+doc = KurdPDF("book.pdf").extract(pages=[1, 2])
+for page in doc.pages:
+    print(page.number, page.method, page.best_text()[:200])
+for f in doc.fonts:
+    print(f.name, f.font_class, f.glyphs_used)
+```
+
+## 4. Verify the output
+
+- Arabic-script share: most letters should be in U+0600–U+06FF. Many U+FB50–U+FEFF characters mean C3, and Latin letters mean C4.
+- Sorani letters should be present: ڵ ڕ ێ ۆ ە ڤ پ چ ژ گ.
+- There should be no U+FFFD.
+- Read a few lines against the rendered page (`pymupdf` → `page.get_pixmap()`) before you trust it.
+
+## 5. Rules
+
+- Never commit or upload the user's PDFs. They are private test material.
+- Report the classes found and what is not recoverable yet. Do not present broken text as a result.
+- Kurdish normalization (zimankit) is opt-in and separate from faithful extraction.

@@ -1,0 +1,184 @@
+"""Command-line interface (PRD FR-90 to FR-95). argparse only.
+
+Help levels: ``kurdpdf -h`` (overview, one example), ``kurdpdf <command> -h`` (every option with
+an example), ``kurdpdf manual`` (the full manual shipped in the wheel).
+"""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import os
+import sys
+from importlib import resources
+from pathlib import Path
+
+from . import __version__
+from .config import VIEWS, load_config
+from .converters import FORMATS
+from .errors import KurdPDFError, PasswordError
+from .output import Output
+
+COMMANDS = ("convert", "inspect", "manual")
+
+EXIT_CODES = """exit codes:
+  0  success
+  1  some files in a batch failed, or an unexpected error
+  2  wrong command-line usage
+  3  input problem: not a PDF, damaged, password, empty, over a limit
+  4  config file problem
+  5  output problem: file exists (use --overwrite)
+"""
+
+
+def _pages(value: str) -> list[int]:
+    """Parse ``1,3,5-7`` into page numbers."""
+    pages: list[int] = []
+    try:
+        for part in value.split(","):
+            if "-" in part:
+                a, b = part.split("-", 1)
+                pages.extend(range(int(a), int(b) + 1))
+            elif part:
+                pages.append(int(part))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"bad page list {value!r}; use e.g. 1,3,5-7") from None
+    if not pages or min(pages) < 1:
+        raise argparse.ArgumentTypeError("page numbers start at 1")
+    return pages
+
+
+def _formats(value: str) -> list[str]:
+    items = [v.strip() for v in value.split(",") if v.strip()]
+    bad = [v for v in items if v not in (*FORMATS, "all")]
+    if bad:
+        raise argparse.ArgumentTypeError(f"unknown format {bad[0]!r}; available: {', '.join(FORMATS)}, all")
+    return items
+
+
+def _common(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--password", help="password for protected PDFs (or KURDPDF_PASSWORD). "
+                   "Example: --password secret")
+    p.add_argument("--pages", type=_pages, help="only these pages, 1-based. Example: --pages 1,3,5-7")
+    p.add_argument("--max-pages", type=int, metavar="N", help="refuse PDFs with more pages. Example: --max-pages 2000")
+    p.add_argument("--max-file-mb", type=float, metavar="MB", help="refuse larger files. Example: --max-file-mb 500")
+    p.add_argument("--compact", action="store_true", help="one-line JSON. Example: --compact")
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="kurdpdf",
+        description="Convert Central Kurdish (Sorani) PDFs to text and JSON. "
+                    "Glyphs are identified with HarfBuzz, not only from the PDF's text layer.",
+        epilog="example:\n  kurdpdf book.pdf            # writes book.txt next to the PDF\n\n"
+               "More: kurdpdf <command> -h, or kurdpdf manual\n\n" + EXIT_CODES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--version", action="version", version=f"kurdpdf {__version__}")
+    parser.add_argument("--raw", action="store_true", help="plain output: no color, no progress")
+    parser.add_argument("--verbose", action="store_true", help="show all warnings and details")
+    parser.add_argument("--view", choices=VIEWS, help="console view (default: table)")
+    parser.add_argument("--config", help="config file to use instead of the default")
+    sub = parser.add_subparsers(dest="command", metavar="command")
+
+    conv = sub.add_parser(
+        "convert", help="extract text and write files",
+        description="Extract text and write one file per format next to each PDF (or in --out).",
+        epilog="examples:\n  kurdpdf convert book.pdf\n  kurdpdf convert book.pdf --format txt,json --out out/\n"
+               "  kurdpdf convert library/ --recursive --format all",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    conv.add_argument("inputs", nargs="+", help="PDF files or folders. Example: book.pdf library/")
+    conv.add_argument("--format", type=_formats,
+                      help=f"comma list of {', '.join(FORMATS)} or all (default: txt). Example: --format txt,json")
+    conv.add_argument("--out", help="output folder (default: next to each PDF). Example: --out out/")
+    conv.add_argument("--overwrite", action="store_true", help="replace existing output files. Example: --overwrite")
+    conv.add_argument("--recursive", action="store_true", help="include PDFs in subfolders. Example: --recursive")
+    conv.add_argument("--page-separators", action="store_true",
+                      help="mark page starts in text output. Example: --page-separators")
+    conv.add_argument("--glyphs", action="store_true",
+                      help="include every glyph (id, ToUnicode, position, fingerprint) in JSON. Example: --glyphs")
+    _common(conv)
+
+    ins = sub.add_parser(
+        "inspect", help="show fonts, font classes and page methods",
+        description="Show the font census (class C1-C6 per font), page methods and warnings. Writes nothing.",
+        epilog="examples:\n  kurdpdf inspect book.pdf\n  kurdpdf inspect book.pdf --fonts --view console\n"
+               "  kurdpdf inspect book.pdf --json",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ins.add_argument("input", help="PDF file. Example: book.pdf")
+    ins.add_argument("--fonts", action="store_true", help="only the font census. Example: --fonts")
+    ins.add_argument("--pages-view", "--page-table", dest="pages_view", action="store_true",
+                     help="only the page table. Example: --page-table")
+    ins.add_argument("--json", action="store_true", help="print the full JSON result. Example: --json")
+    _common(ins)
+
+    sub.add_parser("manual", help="print the full manual", description="Print the full manual.")
+    return parser
+
+
+GLOBAL_WITH_VALUE = ("--view", "--config")
+
+
+def _normalize_argv(argv: list[str]) -> list[str]:
+    """``kurdpdf file.pdf ...`` is a shortcut for ``kurdpdf convert file.pdf ...``."""
+    i = 0
+    while i < len(argv):
+        a = argv[i]
+        if a in GLOBAL_WITH_VALUE:
+            i += 2
+        elif a.startswith("-"):
+            if a in ("-h", "--help", "--version"):
+                return argv
+            i += 1
+        else:
+            return argv if a in COMMANDS else [*argv[:i], "convert", *argv[i:]]
+    return argv
+
+
+def _run_command(args, cfg, out: Output) -> int:
+    if args.command == "convert":
+        from .commands import convert
+
+        return convert.run(args, cfg, out)
+    from .commands import inspect
+
+    return inspect.run(args, cfg, out)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = _normalize_argv(list(sys.argv[1:] if argv is None else argv))
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 2
+
+    out = Output(raw=args.raw)
+    try:
+        cfg = load_config(Path(args.config) if args.config else None)
+        out = Output(raw=args.raw, color=cfg.console.color, view=args.view or cfg.console.view)
+        if args.command == "manual":
+            out.text(resources.files("kurdpdf").joinpath("manual.md").read_text(encoding="utf-8"))
+            return 0
+        if getattr(args, "password", None) is None:
+            args.password = os.environ.get("KURDPDF_PASSWORD")
+        try:
+            return _run_command(args, cfg, out)
+        except PasswordError:
+            # FR-56: ask once on an interactive terminal; never echo or log the password
+            if args.password or not sys.stdin.isatty() or (args.command == "convert" and len(args.inputs) > 1):
+                raise
+            args.password = getpass.getpass("PDF password: ")
+            return _run_command(args, cfg, out)
+    except KurdPDFError as exc:
+        out.error(str(exc), exc.hint)
+        return exc.exit_code
+    except KeyboardInterrupt:
+        out.error("interrupted")
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

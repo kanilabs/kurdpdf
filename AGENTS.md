@@ -1,0 +1,74 @@
+# AGENTS.md
+
+Instructions for AI coding agents working in this repository (Claude Code, Codex, Cursor, Copilot, Gemini and others).
+
+## What this project is
+
+KurdPDF converts Central Kurdish (Sorani, `ckb`) PDF text to TXT, Markdown, DOCX and JSON. It is a Python CLI (`kurdpdf`) and a library (`from kurdpdf import KurdPDF`). License: GPL-3.0-or-later.
+
+Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlewi, Halabja, Zanest), presentation forms in visual order, missing or wrong ToUnicode maps, opaque Type 3 / MSTT31 fonts, and scanned pages. KurdPDF finds out which case each font is in and picks the right recovery for it.
+
+## Status
+
+Phase 1 (foundation) is implemented. Raw-layer extraction, the font census and classes, HarfBuzz faces and fingerprints, `inspect`, and TXT/JSON export all work. Recovery for C2–C6, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
+
+## Commands
+
+```sh
+uv sync                                   # install (Python 3.14, uv)
+uv run pytest                             # tests; real-PDF tests skip if the PDFs are absent
+uv run ruff check                         # lint (must pass)
+uv run kurdpdf inspect book.pdf --fonts   # diagnose a PDF
+uv run kurdpdf book.pdf --format txt,json --out out/
+```
+
+Filter long output (`| tail -40`). Never paste full logs or whole JSON exports into a conversation.
+
+## Hard rules
+
+1. **Never commit PDFs or fonts.** `*.pdf`, `temp/` and `temp-different-pdf-files/` are gitignored test material. Test PDFs are generated at test time with PyMuPDF (`tests/conftest.py`).
+2. **HarfBuzz is the only glyph engine.** Load, draw, measure and shape font programs with `uharfbuzz`. Do not add fontTools, FreeType bindings or other font parsers for glyph work. PyMuPDF is used for PDF structure, text traces, rendering and font-program extraction.
+3. **Identify fonts by glyph outline fingerprints, not by names.** Subset tags and internal names differ between producers (BaseFont `UnikurHI` is internally `Unikugor`). Use names only as hints.
+4. **Kurdish language logic goes through zimankit** (`pip install zimankit`): normalization, orthography and the word list. Do not write your own Sorani normalizer or word list.
+5. **Faithful first.** Raw output must not change the text. Normalization is a separate, opt-in step.
+6. **No attribution to AI tools** in commits, PRs, issues, code comments or docs. Do not cite or credit other Kurdish PDF projects in code or docs.
+7. Commit only when the maintainer asks.
+
+## Font classes (`kurdpdf.model.FontClass`)
+
+| Class | Meaning | Recovery (phase) |
+|---|---|---|
+| C1 | Unicode font, good ToUnicode | raw text, bidi and joiner fixes (1–2) |
+| C2 | bad map (U+FFFD, PUA) but loadable program | glyph atlas by fingerprint (2) |
+| C3 | Arabic presentation forms, often visual order | map to base letters, reorder (2) |
+| C4 | legacy Latin/symbol-mapped Kurdish font | per-font legacy table (2) |
+| C5 | opaque program (MSTT31, Type 3) | render and OCR the glyphs (3) |
+| C6 | no usable program (not embedded or HarfBuzz can't load it) | OCR (3) |
+| latin | no Arabic-script text | raw |
+| unused | no visible glyphs | ignored |
+
+Page methods: `raw`, `unicode`, `recovered`, `ocr`, `mixed`, `no-text` (scanned pages, "C7").
+
+## Layout
+
+```
+src/kurdpdf/
+  cli.py, commands/      argparse CLI: convert, inspect, manual
+  extract.py             KurdPDF API: open, census, pages, warnings
+  pdf/document.py        validation and opening (limits, password, encryption)
+  pdf/runs.py            texttrace spans -> glyphs, span to font matching
+  pdf/census.py          text statistics and font classification
+  glyphs/faces.py        HarfBuzz face loading (sfnt and bare CFF)
+  glyphs/fingerprint.py  outline fingerprints
+  converters/            txt and json export (schema_version 1)
+  config.py, output.py   TOML config, console views (table/console/pprint, --raw)
+tests/                   pytest; fixtures generated at runtime
+temp/                    local research workspace (gitignored): fonts/, spikes/, data/, README.md
+```
+
+## Testing
+
+- Tests that need a Sorani font look in `KURDPDF_TEST_FONT` or `temp/fonts`, and skip when there is none.
+- Tests marked `realpdf` use `temp-different-pdf-files/` and skip when it is missing.
+- Add a test for every bug fix and every new font case.
+- To test a new kind of PDF, put it in `temp-different-pdf-files/` locally, run `kurdpdf inspect`, and write the expected classes into `tests/test_realpdf.py`. Never commit the PDF.

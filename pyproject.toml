@@ -1,0 +1,40 @@
+[project]
+name = "kurdpdf"
+version = "0.1.0"
+description = "Convert Central Kurdish (Sorani) PDFs to text, Markdown, DOCX and JSON, with HarfBuzz glyph recovery"
+readme = "README.md"
+authors = [
+    { name = "Dolan H.", email = "0xdolan@gmail.com" }
+]
+requires-python = ">=3.14"
+license = "GPL-3.0-or-later"
+keywords = ["kurdish", "sorani", "ckb", "pdf", "harfbuzz", "text-extraction"]
+dependencies = [
+    "pymupdf>=1.26,<2",
+    "rich>=14,<15",
+    "uharfbuzz>=0.50,<1",
+]
+
+[project.scripts]
+kurdpdf = "kurdpdf.cli:main"
+
+[build-system]
+requires = ["uv_build>=0.13.5,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=8,<10",
+    "ruff>=0.13,<1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N"]

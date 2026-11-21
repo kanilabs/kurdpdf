@@ -1,0 +1,81 @@
+"""``kurdpdf convert``: extract and export one or more PDFs (PRD FR-85, FR-100)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from ..converters import FORMATS, to_json, to_txt
+from ..errors import InputError, KurdPDFError, OutputError
+from ..extract import KurdPDF
+from ..output import Output
+
+
+def expand_inputs(items: list[str], recursive: bool) -> list[Path]:
+    """Files, globs already expanded by the shell, and folders (``--recursive`` for subfolders)."""
+    out: list[Path] = []
+    for item in items:
+        p = Path(item)
+        if p.is_dir():
+            found = p.rglob("*") if recursive else p.glob("*")
+            out.extend(sorted(f for f in found if f.is_file() and f.suffix.lower() == ".pdf"))
+        else:
+            out.append(p)
+    return out
+
+
+def write_outputs(doc, src: Path, formats: list[str], out_dir: Path | None, *, overwrite: bool,
+                  page_separators: bool, compact: bool, glyphs: bool) -> list[Path]:
+    target = out_dir or src.parent
+    target.mkdir(parents=True, exist_ok=True)
+    rendered = {}
+    for fmt in formats:
+        if fmt == "txt":
+            rendered["txt"] = to_txt(doc, page_separators=page_separators)
+        elif fmt == "json":
+            rendered["json"] = to_json(doc, glyphs=glyphs, compact=compact)
+    paths = {fmt: target / f"{src.stem}.{fmt}" for fmt in rendered}
+    existing = [p for p in paths.values() if p.exists()]
+    if existing and not overwrite:
+        raise OutputError(f"{existing[0]} already exists")
+    for fmt, path in paths.items():
+        path.write_text(rendered[fmt], encoding="utf-8")
+    return list(paths.values())
+
+
+def run(args, cfg, out: Output) -> int:
+    formats = args.format or cfg.output.formats
+    if "all" in formats:
+        formats = list(FORMATS)
+    files = expand_inputs(args.inputs, args.recursive)
+    if not files:
+        raise InputError("no PDF files found", "Pass PDF files or a folder (add --recursive for subfolders).")
+    out_dir = Path(args.out) if args.out else (Path(cfg.output.dir) if cfg.output.dir else None)
+    done = warned = 0
+    failed: list[tuple[Path, KurdPDFError]] = []
+    for src in files:
+        out.info(f"converting {src}")
+        try:
+            doc = KurdPDF(src, args.password, max_pages=args.max_pages or cfg.limits.max_pages,
+                          max_file_mb=args.max_file_mb or cfg.limits.max_file_mb).extract(
+                keep_glyphs=args.glyphs, pages=args.pages)
+            written = write_outputs(
+                doc, src, formats, out_dir,
+                overwrite=args.overwrite or cfg.output.overwrite,
+                page_separators=args.page_separators or cfg.output.page_separators,
+                compact=args.compact or cfg.output.compact, glyphs=args.glyphs)
+        except KurdPDFError as exc:
+            failed.append((src, exc))
+            out.error(str(exc), exc.hint)
+            continue
+        done += 1
+        if doc.warnings:
+            warned += 1
+            for w in doc.warnings[: 20 if not args.verbose else None]:
+                out.warn(f"{src.name}{f' p{w.page}' if w.page else ''}: {w.message}")
+        for p in written:
+            out.info(f"  wrote {p}")
+    if len(files) > 1:
+        out.info(f"done {done}, with warnings {warned}, failed {len(failed)}")
+    if failed:
+        return max(e.exit_code for _, e in failed) if len(files) == 1 else 1
+    return 0

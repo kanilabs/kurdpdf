@@ -1,0 +1,90 @@
+import json
+
+import pytest
+
+from kurdpdf.cli import _normalize_argv, main
+
+
+def test_help_levels(capsys):
+    with pytest.raises(SystemExit) as e:
+        main(["-h"])
+    assert e.value.code == 0
+    out = capsys.readouterr().out
+    assert "example:" in out and "exit codes:" in out
+    with pytest.raises(SystemExit):
+        main(["convert", "-h"])
+    assert "Example: --format" in " ".join(capsys.readouterr().out.split())
+    assert main(["--raw", "manual"]) == 0
+    assert "# KurdPDF manual" in capsys.readouterr().out
+
+
+def test_no_command_prints_help(capsys):
+    assert main([]) == 2
+
+
+def test_shortcut():
+    assert _normalize_argv(["a.pdf"]) == ["convert", "a.pdf"]
+    assert _normalize_argv(["--raw", "a.pdf", "--format", "json"]) == ["--raw", "convert", "a.pdf", "--format", "json"]
+    assert _normalize_argv(["--view", "console", "inspect", "a.pdf"]) == ["--view", "console", "inspect", "a.pdf"]
+    assert _normalize_argv(["-h"]) == ["-h"]
+
+
+def test_convert_writes_and_refuses_overwrite(latin_pdf, tmp_path):
+    out = tmp_path / "out"
+    assert main(["--raw", str(latin_pdf), "--format", "txt,json", "--out", str(out)]) == 0
+    assert (out / "latin.txt").read_text(encoding="utf-8").startswith("Hello Kurdish world")
+    assert json.loads((out / "latin.json").read_text(encoding="utf-8"))["document"]["page_count"] == 2
+    assert main(["--raw", "convert", str(latin_pdf), "--out", str(out)]) == 5
+    assert main(["--raw", "convert", str(latin_pdf), "--out", str(out), "--overwrite"]) == 0
+
+
+def test_batch_continues_after_failure(latin_pdf, tmp_path):
+    bad = tmp_path / "bad.pdf"
+    bad.write_text("nope")
+    assert main(["--raw", "convert", str(bad), str(latin_pdf), "--out", str(tmp_path / "o")]) == 1
+    assert (tmp_path / "o" / "latin.txt").exists()
+
+
+def test_folder_input(latin_pdf, tmp_path):
+    assert main(["--raw", "convert", str(latin_pdf.parent), "--out", str(tmp_path / "o2")]) == 0
+    assert (tmp_path / "o2" / "latin.txt").exists()
+
+
+def test_input_errors_exit_3(tmp_path, capsys):
+    f = tmp_path / "x.pdf"
+    f.write_text("hi")
+    assert main(["--raw", "inspect", str(f)]) == 3
+    err = capsys.readouterr().err
+    assert "not a PDF" in err and "fix:" in err
+
+
+def test_password_from_env_never_printed(encrypted_pdf, monkeypatch, capsys):
+    monkeypatch.setenv("KURDPDF_PASSWORD", "pw123")
+    assert main(["--raw", "inspect", str(encrypted_pdf), "--json"]) == 0
+    captured = capsys.readouterr()
+    assert "pw123" not in captured.out + captured.err
+
+
+def test_inspect_views(latin_pdf, capsys, monkeypatch):
+    monkeypatch.setenv("NO_COLOR", "1")
+    for view in ("table", "console", "pprint"):
+        assert main(["--view", view, "inspect", str(latin_pdf), "--fonts"]) == 0
+    out = capsys.readouterr().out
+    assert "latin" in out and "\x1b[" not in out
+
+
+def test_config(tmp_path, latin_pdf, monkeypatch):
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[output]\nformats = ["json"]\n', encoding="utf-8")
+    monkeypatch.setenv("KURDPDF_CONFIG", str(cfg))
+    assert main(["--raw", str(latin_pdf), "--out", str(tmp_path / "o")]) == 0
+    assert (tmp_path / "o" / "latin.json").exists() and not (tmp_path / "o" / "latin.txt").exists()
+    # flags beat config
+    assert main(["--raw", str(latin_pdf), "--out", str(tmp_path / "o3"), "--format", "txt"]) == 0
+    assert (tmp_path / "o3" / "latin.txt").exists()
+    cfg.write_text("[output]\nnope = 1\n", encoding="utf-8")
+    assert main(["--raw", "inspect", str(latin_pdf)]) == 4
+    cfg.write_text('[console]\nview = "fancy"\n', encoding="utf-8")
+    assert main(["--raw", "inspect", str(latin_pdf)]) == 4
+    monkeypatch.setenv("KURDPDF_CONFIG", str(tmp_path / "missing.toml"))
+    assert main(["--raw", "inspect", str(latin_pdf)]) == 4

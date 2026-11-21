@@ -66,3 +66,17 @@ def test_word_sequential_tounicode_is_c2():
     doc, c = classes("rezman.pdf", pages=[2, 3])
     assert c[FontClass.C2]
     assert any("joining forms" in f.evidence for f in doc.fonts if f.font_class == FontClass.C2)
+
+
+def test_alik_book_reads_through_legacy_table():
+    doc = KurdPDF(REAL_PDFS / "Adabiyat-pdf4kurd75.pdf").extract(pages=[10, 11, 12])
+    assert any("legacy table ali-k" in f.evidence for f in doc.fonts if f.font_class == FontClass.C4)
+    for page in doc.pages:
+        assert page.coverage >= 0.99 and page.sources.get("legacy", 0) > 2000
+    assert "بەڵام" in doc.pages[0].resolved
+
+
+def test_rotated_distiller_book_reads_in_lines():
+    doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf").extract(pages=[7])
+    page = doc.pages[0]  # /Rotate 90: glyph positions must be turned before ordering
+    assert page.coverage >= 0.95 and "گرووشنكا" in page.resolved

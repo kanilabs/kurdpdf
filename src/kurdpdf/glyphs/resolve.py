@@ -2,7 +2,8 @@
 
 Order: ToUnicode (only for fonts whose map is trusted, and only when it agrees with the atlas or
 the document-local labels), atlas exact match, document-local labels, embedded self-shaping,
-glyph names. Glyphs no source resolves stay unresolved; they are never guessed (FR-40).
+glyph names. Legacy fonts (C4) with a family table are read slot by slot first (FR-37). Glyphs no
+source resolves stay unresolved; they are never guessed (FR-40).
 """
 
 from __future__ import annotations
@@ -16,6 +17,7 @@ from .atlas import Atlas, Entry, self_shape_map
 from .charset import MIRROR, is_arabic_letter, is_presentation_form
 from .faces import LoadedFace
 from .gsub import MapCheck
+from .legacy import LegacyTable, compose_marks
 from .names import from_glyph_name, from_presentation
 
 TRUSTED_MAP = {FontClass.C1, FontClass.C3, FontClass.LATIN}  # ToUnicode may be used (FR-30)
@@ -26,7 +28,7 @@ REPLACE_MIN_COUNT = 5  # occurrences a label needs before it may overrule a C3 T
 
 # Sources whose characters describe what the glyph looks like. In right-to-left runs a mirrored
 # glyph (a ")" drawn for a logical "(") must be mirrored back; ToUnicode values are logical already.
-VISUAL_SOURCES = {"atlas", "self", "name"}
+VISUAL_SOURCES = {"atlas", "self", "name", "legacy"}
 
 
 def clean_unicode(value: str) -> str:
@@ -54,6 +56,7 @@ class FontContext:
     face: LoadedFace | None
     groups: dict[int, int] | None = None  # glyph id -> nominal glyph id from GSUB, when known
     map_check: MapCheck | None = None  # joining-form check that demoted the font to C2
+    legacy: LegacyTable | None = None  # family table of a legacy font (FR-37)
     _self_map: dict[int, tuple[str, str]] | None = None
 
     def self_map(self) -> dict[int, tuple[str, str]]:
@@ -119,13 +122,18 @@ class Resolver:
         self.atlas = atlas
         self.labels = labels
         self.fonts = fonts
+        self._marks: list[tuple[Glyph, str]] = []  # legacy mark glyphs of the page, composed after
 
     def resolve_page(self, glyphs: list[Glyph]) -> PageStats:
         stats = PageStats()
+        self._marks = []
         for g in glyphs:
             if not g.invisible:
                 self._resolve(g, stats)
         self._sequences(glyphs, stats)
+        if self._marks:
+            compose_marks(self._marks, glyphs)
+            self._marks = []
         for g in glyphs:
             if g.invisible or g.source == "blank":
                 continue
@@ -144,6 +152,8 @@ class Resolver:
         if g.fingerprint is None:  # no outline: spaces and other blanks
             if value.isspace() or value in ("‌", "‍", "‏", "‎"):
                 self._set(g, value, "blank", 1.0, "")
+            elif ctx is not None and ctx.legacy is not None:
+                self._set(g, "", "blank", 1.0, "")  # filler glyphs (Ali-K "@"): spaced by position
             elif value and trusted:
                 self._set(g, value, "tounicode", 0.8, value_form)
             elif not value:
@@ -151,6 +161,8 @@ class Resolver:
             return
         entry = self.atlas.lookup(g.fingerprint)
         label = self.labels.get(g.fingerprint)
+        if ctx is not None and ctx.legacy is not None and self._legacy(g, ctx.legacy):
+            return
 
         # FR-30: ToUnicode, checked against the atlas and the document-local labels.
         if value and trusted:
@@ -213,6 +225,21 @@ class Resolver:
                 self._set(g, chars, "name", 0.7, form)
                 return
         self._set(g, "", None, 0.0, "")
+
+    def _legacy(self, g: Glyph, table: LegacyTable) -> bool:
+        """FR-37: the glyph's slot in its family table. False when the table does not know it."""
+        slot = table.slot_for(g)
+        if slot is None:
+            return False
+        if slot in table.marks:  # composed with the letter under it once the page is resolved
+            self._set(g, "", None, 0.0, "mark")
+            self._marks.append((g, table.marks[slot]))
+            return True
+        hit = table.slots.get(slot)
+        if hit is None:
+            return False
+        self._set(g, hit[0], "legacy", 0.9, hit[1])
+        return True
 
     def _sequences(self, glyphs: list[Glyph], stats: PageStats) -> None:
         """FR-24: base glyphs drawn with separate dot or mark glyphs, longest sequence first."""

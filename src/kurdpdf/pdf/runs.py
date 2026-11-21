@@ -128,8 +128,11 @@ def page_glyphs(
 ) -> tuple[list[Glyph], set[str]]:
     """All glyphs drawn on ``page``. Updates per-font statistics in ``fonts`` when ``collect``.
 
-    Returns the glyphs and the names of spans that matched no font program.
+    Returns the glyphs and the names of spans that matched no font program. Positions are in the
+    page's displayed orientation: the text trace reports unrotated coordinates, so on a page with
+    /Rotate they are turned the way the reader sees the page, and lines run left to right again.
     """
+    rotation = page.rotation_matrix if page.rotation % 360 else None
     on_page = [fonts[e[0]] for e in page.get_fonts(full=True) if e[0] in fonts]
     glyphs: list[Glyph] = []
     unmatched: set[str] = set()
@@ -145,6 +148,8 @@ def page_glyphs(
             color_int = (round(color[0] * 255) << 16) | (round(color[1] * 255) << 8) | round(color[2] * 255)
         first = len(glyphs)
         for cp, gid, origin, bbox in span["chars"]:
+            if rotation is not None:
+                origin, bbox = pymupdf.Point(origin) * rotation, pymupdf.Rect(bbox) * rotation
             ch = chr(cp) if cp >= 0 else ""
             if gid < 0 and len(glyphs) > first and ch:
                 # more characters of the previous glyph's ToUnicode value (a ligature such as لا)

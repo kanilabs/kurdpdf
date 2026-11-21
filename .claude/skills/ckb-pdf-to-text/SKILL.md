@@ -21,7 +21,7 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 |---|---|---|
 | Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
 | `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
-| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Raw text is gibberish. Legacy tables come in phase 4. Report the font names from `inspect`. |
+| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Convert normally. Ali-K, Ali-A and Zanest are read through shipped legacy tables: `inspect` evidence says `legacy table ali-k v1 (by fingerprint)`. Evidence `no legacy table matched` (Mewlewi, Halabja) means the text stays unresolved with an `unresolved` warning; report the font names. |
 | `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode (rezman.pdf) still stay partial: the document-wide word-list choice for those glyphs is not done yet. |
 | `font-c5` warning: MSTT31 or Type 3 font | C5 | Needs glyph OCR (phase 6). |
 | `font-c6` warning: font not embedded or not loadable | C6 | Needs OCR (phase 6). |

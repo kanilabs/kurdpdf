@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core) and 3 (Kurdish text) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text) and 4 (legacy fonts, C4) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -20,8 +20,10 @@ Phases 1 (foundation), 2 (resolution core) and 3 (Kurdish text) are implemented.
 - the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
 - the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules
 - the verification threshold warning and `--strict` (exit code 6)
+- legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ)
+- `/Rotate` pages mapped to upright coordinates
 
-C4 legacy tables, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
+C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 waits for glyph OCR. Tables for Mewlewi/Halabja, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
 ## Commands
 
@@ -75,6 +77,8 @@ src/kurdpdf/
   glyphs/resolve.py      per-glyph resolution chain (FR-23 to FR-40)
   glyphs/gsub.py         ToUnicode check against the font's joining forms (C1 -> C2)
   glyphs/verify.py       shape-back verification score
+  glyphs/legacy.py       C4 legacy tables: slots, identification, marks, derive_tables
+  data/legacy/           shipped legacy tables (gzip JSON, derived from outlines)
   layout/order.py        lines, spaces, joiners, bidi from glyph positions
   metrics.py             CER and WER
   text/orthography.py    zimankit orthography wrapper, named rules, language gating (text layer)

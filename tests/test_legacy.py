@@ -1,0 +1,144 @@
+"""Phase 4 legacy fonts: family tables, slots, identification, marks (FR-37, FR-40)."""
+
+from __future__ import annotations
+
+import pymupdf
+import pytest
+
+from kurdpdf import FontClass, KurdPDF
+from kurdpdf.glyphs.legacy import (
+    LegacyTable,
+    compose_marks,
+    identify,
+    load_tables,
+    slot_of,
+)
+from kurdpdf.metrics import cer
+
+from .conftest import ROOT, SORANI_SAMPLE
+from .test_resolution import _shaped, glyph, ref_atlas  # noqa: F401  (ref_atlas is a fixture)
+
+ALI_K = ROOT / "temp" / "fonts" / "legacy" / "Ali_K_Sahifa"
+
+
+# -- tables and slots ---------------------------------------------------------------------------
+
+def test_slot_of_pdf_values():
+    assert slot_of("@") == 0x20 and slot_of("!") == 0x01  # printable bytes from 0x20
+    assert slot_of("Š") == 0x8A - 0x21  # cp1252 byte 0x8A; 0x7F is skipped
+    assert slot_of("") == 0xF8 and slot_of("") == 0x20
+    assert slot_of("ا") is None and slot_of("ab") is None and slot_of("") is None
+
+
+def test_shipped_tables():
+    tables = load_tables()
+    assert {"ali-k", "ali-a", "zanest"} <= set(tables)
+    k = tables["ali-k"]
+    letters = {chars for chars, _ in k.slots.values()}
+    assert set("پچژگڤێۆەکیڵ") <= letters  # the Kurdish letters Ali-K draws on their own
+    assert k.marks[0xF8] == "below" and k.fingerprints
+    assert k.slots[0x30] == ("٠", "isol")
+    a = tables["ali-a"]
+    assert a.slots[0x75][0] == "ص"  # the Arabic layout: no Kurdish letters at split votes
+
+
+def test_table_roundtrip(tmp_path):
+    table = LegacyTable("demo", 2, {0x41: ("ا", "isol")}, {0xF8: "below"}, {"ab" * 10: 0x41}, "demo")
+    table.save(tmp_path / "demo.json.gz")
+    loaded = load_tables(str(tmp_path))["demo"]
+    assert loaded == table
+
+
+def test_identify_by_fingerprint_then_name():
+    a = LegacyTable("a", 1, fingerprints={f"a{i}": i for i in range(5)} | {"shared": 9})
+    b = LegacyTable("b", 1, fingerprints={"b0": 0, "shared": 9})
+    tables = {"a": a, "b": b}
+    assert identify(["a0", "a1", "a2", "shared"], "Whatever", tables) == (a, "fingerprint")
+    assert identify(["shared", "a0"], "Whatever", tables) == (None, "")  # too few fingerprints
+    assert identify(["a0", "a1", "a2", *map(str, range(20))], "x", tables) == (None, "")  # too small a share
+    b.fingerprints |= {"a0": 0, "a1": 1, "a2": 2}
+    assert identify(["a0", "a1", "a2"], "x", tables)[0] is a  # a tie goes to the hinted/first family
+    assert identify(["a0", "a1", "a2"], "x", tables | {"b": b})[0] is a
+    real = load_tables()
+    assert identify([], "ABCDEF+Ali_K_Alwand", real)[1] == "name"
+    assert identify([], "Times New Roman", real) == (None, "")
+
+
+# -- marks --------------------------------------------------------------------------------------
+
+def _legacy(chars, x, form="", y=100.0):
+    g = glyph(chars, x, source="legacy" if chars else None, form=form, y=y)
+    return g
+
+
+def test_mark_composes_with_letter_at_same_origin():
+    reh, alef = _legacy("ر", 10, "isol"), _legacy("ا", 20, "fina")
+    mark = _legacy("", 10, "mark")
+    left = compose_marks([(mark, "below")], [reh, mark, alef])
+    assert left == 0 and reh.chars == "ڕ" and mark.form == "part" and mark.source == "legacy"
+
+
+def test_mark_without_letter_stays_unresolved():
+    alef = _legacy("ا", 10, "fina")
+    far, wrong = _legacy("", 40, "mark"), _legacy("", 10, "mark")
+    assert compose_marks([(far, "above"), (wrong, "below")], [alef, far, wrong]) == 2
+    assert far.source is None and wrong.source is None and alef.chars == "ا"  # never guessed (FR-40)
+
+
+# -- a PDF set in a legacy font -----------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def ali_k() -> pymupdf.Font:
+    files = sorted(ALI_K.glob("*.[tT][tT][fF]")) if ALI_K.is_dir() else []
+    if not files:
+        pytest.skip("temp/fonts/legacy/Ali_K_Sahifa is missing")
+    return files[0]
+
+
+def _slot(table: LegacyTable, chars: str, form: str) -> int:
+    return next(s for s, v in sorted(table.slots.items()) if v == (chars, form))
+
+
+def _legacy_pdf(path, fontfile, runs):
+    """One line drawn glyph by glyph, left to right; ``runs`` holds (slot, is_mark), a mark after its letter."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    font = pymupdf.Font(fontfile=str(fontfile))
+    x = last = 60.0
+    size = 20
+    for slot, is_mark in runs:  # a mark is drawn at its letter's pen position, as legacy PDFs do
+        ch = chr(0xF200 + slot)
+        page.insert_text((last if is_mark else x, 100), ch, fontname="F0", fontfile=str(fontfile), fontsize=size)
+        if not is_mark:
+            last, x = x, x + font.text_length(ch, size)
+    doc.save(path)
+    return path
+
+
+def test_legacy_pdf_is_read_slot_by_slot(tmp_path, ali_k):
+    k = load_tables()["ali-k"]
+    s = lambda c, f: (_slot(k, c, f), False)  # noqa: E731
+    reh_v = [(_slot(k, "ر", "isol"), False), (0xF8, True)]  # ڕ is ر plus the v below
+    # "ڕووبار کوردستان" drawn left to right: the second word first, then the filler "@" as space
+    kurdistan = [s("ن", "isol"), s("ا", "fina"), s("ت", "medi"), s("س", "init"), s("د", "isol"),
+                 s("ر", "isol"), s("و", "fina"), s("ک", "init")]
+    rubar = [s("ر", "isol"), s("ا", "fina"), s("ب", "init"), s("و", "isol"), s("و", "isol"), *reh_v]
+    pdf = _legacy_pdf(tmp_path / "k.pdf", ali_k, [*kurdistan, (0x20, False), *rubar])
+    doc = KurdPDF(pdf).extract()
+    font = next(f for f in doc.fonts if f.font_class == FontClass.C4)
+    assert "legacy table ali-k" in font.evidence and "by fingerprint" in font.evidence
+    page = doc.pages[0]
+    assert page.coverage == 1.0 and set(page.sources) == {"legacy"}
+    assert page.resolved == "ڕووبار کوردستان"
+
+
+def test_rotated_page_reads_like_upright(tmp_path, sorani_font, ref_atlas):  # noqa: F811
+    # content drawn turned a quarter, shown upright by /Rotate 90 (as Distiller writes landscape books)
+    src = pymupdf.open(_shaped(tmp_path / "u.pdf", sorani_font, SORANI_SAMPLE))
+    doc = pymupdf.open()
+    page = doc.new_page(width=842, height=595)
+    page.show_pdf_page(page.rect, src, 0, rotate=90)
+    page.set_rotation(90)
+    doc.save(tmp_path / "r.pdf")
+    page = KurdPDF(tmp_path / "r.pdf", atlas=ref_atlas).extract().pages[0]
+    assert cer(page.resolved, SORANI_SAMPLE) <= 0.03

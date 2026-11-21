@@ -6,7 +6,7 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 3 (Kurdish text). What works now:
+Phase 4 (legacy fonts). What works now:
 
 - Validation of the input PDF.
 - A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
@@ -16,9 +16,11 @@ Phase 3 (Kurdish text). What works now:
 - Look-alike letters (ک/ك, ی/ي, ە/ه) settled with a Sorani word list you import (`kurdpdf lexicon import`). No word list is shipped.
 - A separate orthography layer made with zimankit's Sorani rules, only on lines identified as Central Kurdish. Digits, URLs, e-mail addresses, emoji, harakat, tatweel and ZWNJ are kept. Each rule can be turned off.
 - Warnings for lines that fail shape-back verification, and `--strict` to fail the run (exit code 6).
+- Legacy Kurdish fonts (Ali-K, Ali-A, Zanest) read through shipped glyph tables. The font is identified by its glyph outlines, not its name. Separate accent marks (ڕ ڵ ۆ ێ) are joined to their letters. Glyphs the tables do not cover are left unresolved and reported, never guessed.
+- Pages turned with `/Rotate` (landscape books) are read in the right order.
 - TXT and JSON export with the raw, resolved and orthography text layers, coverage, sources, languages and verification per page.
 
-Legacy fonts (Ali-K and others), OCR, Markdown and DOCX come in later phases.
+Other legacy families (Mewlewi, Halabja), opaque fonts (C5), OCR, Markdown and DOCX come in later phases.
 
 ## Install
 

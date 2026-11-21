@@ -19,6 +19,7 @@ from .glyphs.atlas import Atlas, default_atlas
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
 from .glyphs.gsub import check_font
+from .glyphs.legacy import LegacyTable, identify, load_tables
 from .glyphs.resolve import FontContext, Resolver, document_labels
 from .glyphs.verify import Verifier
 from .layout.order import order_page
@@ -87,6 +88,30 @@ def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: di
             fi.evidence = f"{fi.evidence}; {check.evidence}"
             checks[fi.xref] = check
     return checks
+
+
+def _legacy_tables(fonts: dict[int, PdfFont], infos: list[FontInfo]) -> dict[int, LegacyTable]:
+    """Family tables for legacy fonts (FR-37), identified by outline fingerprints, else by name.
+
+    A font with a bad map (C2) or an opaque one (C5) whose outlines match a family is a legacy font
+    and becomes C4 (a PUA ToUnicode map makes an Ali-K font look like C2). A name alone is trusted
+    only for fonts already classed C4.
+    """
+    tables = load_tables()
+    found: dict[int, LegacyTable] = {}
+    for fi in infos:
+        font = fonts[fi.xref]
+        if fi.font_class not in (FontClass.C2, FontClass.C4, FontClass.C5):
+            continue
+        table, how = identify(font.fingerprints, f"{font.basefont} {fi.internal_name or ''}", tables)
+        if table is None or (how == "name" and fi.font_class != FontClass.C4):
+            if fi.font_class == FontClass.C4:
+                fi.evidence += "; no legacy table matched"
+            continue
+        found[fi.xref] = table
+        fi.font_class = FontClass.C4
+        fi.evidence += f"; legacy table {table.family} v{table.version} (by {how})"
+    return found
 
 
 @dataclass(slots=True)
@@ -166,6 +191,7 @@ class KurdPDF:
                 doc, list(range(1, doc.page_count + 1)), FingerprintCache())
             infos = [_font_info(f) for f in fonts.values()]
             _check_maps(fonts, infos, gid_labels)
+            _legacy_tables(fonts, infos)
             return infos
         finally:
             doc.close()
@@ -218,9 +244,11 @@ class KurdPDF:
         fonts, scans, label_counts, gid_labels = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
         checks = _check_maps(fonts, infos, gid_labels)
+        legacy = _legacy_tables(fonts, infos)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = self.atlas
-        contexts = {x: FontContext(x, classes[x], f.face, map_check=checks.get(x)) for x, f in fonts.items()}
+        contexts = {x: FontContext(x, classes[x], f.face, map_check=checks.get(x), legacy=legacy.get(x))
+                    for x, f in fonts.items()}
         resolver = Resolver(atlas, document_labels(label_counts, classes), contexts)
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 

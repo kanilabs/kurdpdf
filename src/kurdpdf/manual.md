@@ -5,10 +5,12 @@ broken text layer: wrong letters, Arabic presentation forms, legacy Latin-mapped
 at all. KurdPDF does not trust that layer. It reads the font programs embedded in the PDF with
 HarfBuzz and identifies glyphs by their outlines.
 
-Status: phase 3. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
+Status: phase 4. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
 reading order from glyph positions, verifies the result by shaping it again, settles look-alike
 letters with a word list, and applies the Sorani orthography rules in a separate text layer.
-Legacy fonts (Ali-K and others), Markdown, DOCX and OCR come in later releases. The census
+Legacy Ali-K, Ali-A and Zanest fonts are read through shipped tables, identified by glyph
+outlines (no atlas needed for them). Other legacy families (Mewlewi, Halabja), opaque C5 fonts,
+Markdown, DOCX and OCR come in later releases. The census
 already tells you which pages need them.
 
 Build an atlas once before converting. Without one, only the PDF's own text layer is used:
@@ -148,7 +150,7 @@ The zimankit version is recorded in the JSON under `tools`.
 | C1 | Unicode font, good ToUnicode map | correct letters (phase 2 verifies them against outlines) |
 | C2 | Unicode font, bad map | U+FFFD, private-use characters, wrong letters |
 | C3 | presentation forms | `ﮐﻮﺭﺩ` instead of `کورد`, often in visual (reversed) order |
-| C4 | legacy Latin/symbol-mapped fonts (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | Latin-1 gibberish such as `ÆÉÊ` |
+| C4 | legacy Latin/symbol-mapped fonts (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | Latin-1 gibberish such as `ÆÉÊ`; Ali-K, Ali-A and Zanest are read through legacy tables (evidence `legacy table …`) |
 | C5 | custom or opaque encodings (MSTT31…, Type 3) | unmapped or arbitrary codes |
 | C6 | no usable font program (not embedded, Type 1, damaged) | whatever the map says; cannot be checked |
 | latin | Latin-script text | normal |

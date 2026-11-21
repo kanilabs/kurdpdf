@@ -19,6 +19,7 @@ uv run kurdpdf inspect temp/pdfs/<file>.pdf --fonts      # check against a real 
 - **Glyph runs** (`pdf/runs.py`): `page.get_texttrace()` gives spans with `(unicode, gid, origin, bbox)`. Span font names are font-program internal names, so `match_span_font` scores candidate xrefs by normalized names, then by glyph-ID validity and by how well HarfBuzz advances agree with origin deltas. Span `type == 3` is invisible text.
 - **Faces** (`glyphs/faces.py`): sfnt goes straight to `hb.Face`. Bare CFF goes through `hb.Face.create_for_tables` with `CFF ` plus a synthetic `maxp` 0.5. Anything else raises `FontLoadError`, and the font becomes C6 if it carries Arabic text.
 - **Fingerprints** (`glyphs/fingerprint.py`): the HarfBuzz outline is drawn with a pen, scaled to 1000/upem, rounded, and hashed with blake2b (10-byte digest). These are stable across subsets and full fonts, and across CFF and TrueType of the same design (S-2).
+- **Rotation** (`pdf/runs.py`): texttrace reports unrotated coordinates; on `/Rotate` pages origins and bboxes are mapped through `page.rotation_matrix`.
 - **Census** (`pdf/census.py`): the class is decided by text evidence first and name hints second. Change `LEGACY_NAME` only with a real sample behind it.
 
 ## Adding a font case
@@ -44,7 +45,7 @@ Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are 
 1. Foundation: done.
 2. Resolution core: done. Atlas, resolver chain, joining-form map check, position ordering, verification. Measure with `kurdpdf.metrics.cer` on generated fixtures (`tests/test_resolution.py`).
 3. Kurdish text: done. zimankit orthography wrapper (`text/orthography.py`), language gating, word list import (`text/lexicon.py`), ambiguity classes per word (`text/ambiguity.py`), verification threshold and `--strict`. Still open: a document-wide word-list choice for glyph ids in bad joining-form groups (Word glyph-order maps such as rezman.pdf).
-4. Legacy fonts (next): C4 tables, fuzzy matching for C5.
+4. Legacy fonts: done for C4 (`glyphs/legacy.py`, tables in `src/kurdpdf/data/legacy/*.json.gz`). Glyphs map to slots (cmap U+F200+slot; PDF byte b → b−0x20, or b−0x21 above 0x7F). Tables are derived by exact fingerprint match against honest Unicode fonts with `derive_tables()`; hand overrides go in `EXTRA`, mark slots in `MARKS`. Identification counts the fingerprints each family holds (Ali-K and Ali-A share most outlines), then unique ones, the name hint and `PRIORITY`. Marks compose by nearest pen origin (texttrace bboxes are advance boxes, not ink). C5 fuzzy raster matching was tried (S-4): across designs the best matches at IoU 0.7–0.9 disagree, so it is not shipped; those glyphs stay unresolved (FR-40) until glyph OCR in phase 6. Mewlewi/Halabja need their font files to derive a table.
 5. Exports: DOCX, Markdown, furniture removal.
 6. OCR: C5, C6 and scanned pages. Scanned pages are about 35% of the corpus.
 

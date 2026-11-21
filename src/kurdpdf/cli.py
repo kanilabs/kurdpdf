@@ -83,7 +83,7 @@ def _common(p: argparse.ArgumentParser) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="kurdpdf",
-        description="Convert Central Kurdish (Sorani) PDFs to text and JSON. "
+        description="Convert Central Kurdish (Sorani) PDFs to text, Markdown, DOCX and JSON. "
                     "Glyphs are identified with HarfBuzz, not only from the PDF's text layer.",
         epilog="example:\n  kurdpdf book.pdf            # writes book.txt next to the PDF\n\n"
                "More: kurdpdf <command> -h, or kurdpdf manual\n\n" + EXIT_CODES,
@@ -114,8 +114,14 @@ def build_parser() -> argparse.ArgumentParser:
     conv.add_argument("--glyphs", action="store_true",
                       help="include every glyph (id, ToUnicode, position, fingerprint) in JSON. Example: --glyphs")
     conv.add_argument("--layer", choices=("best", "resolved", "raw"), default="best",
-                      help="text layer written to TXT: best (default), resolved (from glyphs) or raw "
-                           "(the PDF's text layer). Example: --layer raw")
+                      help="text layer written to TXT, Markdown and DOCX: best (default), resolved (from glyphs) "
+                           "or raw (the PDF's text layer, without paragraphs). Example: --layer raw")
+    conv.add_argument("--no-furniture", action="store_true",
+                      help="leave out page numbers, running headers/footers and lines repeated on most pages. "
+                           "Example: --no-furniture")
+    conv.add_argument("--docx-font", metavar="NAME",
+                      help="font for Kurdish text in DOCX (default: Noto Naskh Arabic). "
+                           "Example: --docx-font Vazirmatn")
     conv.add_argument("--mark-unresolved", action="store_true",
                       help="write U+FFFD for glyphs no source could identify. Example: --mark-unresolved")
     conv.add_argument("--strict", action="store_true",

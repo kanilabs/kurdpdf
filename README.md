@@ -6,7 +6,7 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 4 (legacy fonts). What works now:
+Phase 5 (exports). What works now:
 
 - Validation of the input PDF.
 - A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
@@ -18,9 +18,10 @@ Phase 4 (legacy fonts). What works now:
 - Warnings for lines that fail shape-back verification, and `--strict` to fail the run (exit code 6).
 - Legacy Kurdish fonts (Ali-K, Ali-A, Zanest) read through shipped glyph tables. The font is identified by its glyph outlines, not its name. Separate accent marks (ڕ ڵ ۆ ێ) are joined to their letters. Glyphs the tables do not cover are left unresolved and reported, never guessed.
 - Pages turned with `/Rotate` (landscape books) are read in the right order.
-- TXT and JSON export with the raw, resolved and orthography text layers, coverage, sources, languages and verification per page.
+- Page structure: paragraphs, headings, list items, and furniture (page numbers, running headers and footers, repeated lines), which `--no-furniture` leaves out. Two book pages on one sheet are read right page first.
+- Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag) and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
 
-Other legacy families (Mewlewi, Halabja), opaque fonts (C5), OCR, Markdown and DOCX come in later phases.
+Other legacy families (Mewlewi, Halabja), opaque fonts (C5) and OCR come in later phases.
 
 ## Install
 
@@ -37,7 +38,7 @@ kurdpdf atlas build --font ~/fonts/kurdish   # once: reference fonts for glyph r
 kurdpdf lexicon import words.tsv         # optional: a Sorani word list for look-alike letters
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
-kurdpdf convert books/ --recursive --format txt,json --out out/
+kurdpdf convert books/ --recursive --format all --out out/   # txt, md, docx, json
 kurdpdf manual                           # full manual
 ```
 

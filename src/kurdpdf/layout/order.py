@@ -9,12 +9,18 @@ from __future__ import annotations
 
 import unicodedata
 from dataclasses import dataclass, field
+from statistics import median
 
 from ..glyphs.charset import MIRROR, ZWNJ, bidi_class, is_arabic_letter, is_mark, joining
 from ..model import Glyph
 
 LINE_TOLERANCE = 0.5  # of the font size: baselines closer than this are one line
 DUPLICATE_SHIFT = 0.12  # of the font size: the same glyph drawn closer than this is an overdraw
+GUTTER_WIDTH = 1.5  # of the font size: the narrowest empty strip that can separate two columns
+GUTTER_ROWS = 0.05  # share of rows that may cross a gutter (a heading over both columns)
+GUTTER_EDGE = 0.2  # a gutter lies inside the middle of the text, not this share from either side
+COLUMN_ROWS = 3  # each column needs at least this many rows
+ALIGNED = 0.5  # columns whose rows share baselines this often stay together (verse in two halves)
 SPACE_GAP = 0.16  # of the font size: a wider gap between glyphs is a word space
 VISUAL_SOURCES = {"atlas", "self", "name"}  # characters that describe the drawing, not the logic
 JOINS_LEFT = {"init", "medi"}  # forms that connect to the glyph on their left (the next letter)
@@ -276,5 +282,79 @@ def order_line(glyphs: list[Glyph], mark_unresolved: bool = False) -> Line:
     return line
 
 
+def _gutter(rows: list[list[Glyph]], size: float) -> tuple[float, float] | None:
+    """The widest strip in the middle of the text that (almost) no row draws in."""
+    lo = min(g.bbox[0] for row in rows for g in row)
+    hi = max(g.bbox[2] for row in rows for g in row)
+    if hi - lo < 4 * GUTTER_WIDTH * size:
+        return None
+    covered = [0] * (int(hi - lo) + 2)
+    for row in rows:
+        hit = set()
+        for g in row:
+            hit.update(range(int(g.bbox[0] - lo), int(g.bbox[2] - lo) + 1))
+        for x in hit:
+            covered[x] += 1
+    limit = max(1, int(GUTTER_ROWS * len(rows)))
+    start, end = int(GUTTER_EDGE * (hi - lo)), int((1 - GUTTER_EDGE) * (hi - lo))
+    best, run = None, None
+    for x in range(start, end + 1):
+        if covered[x] <= limit:
+            run = (run[0], x) if run else (x, x)
+            if best is None or run[1] - run[0] > best[1] - best[0]:
+                best = run
+        else:
+            run = None
+    if best is None or best[1] - best[0] < GUTTER_WIDTH * size:
+        return None
+    return lo + best[0], lo + best[1] + 1
+
+
+def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
+    """Visible glyphs as regions in reading order: columns split at a gutter, rows across it.
+
+    Only columns with their own baselines are split (two book pages on one sheet). When rows on
+    both sides share baselines, as verse set in two halves does, the page is kept whole.
+    """
+    rows = group_lines(glyphs)
+    flat = [g for row in rows for g in row]
+    if len(rows) < 2 * COLUMN_ROWS:
+        return [flat] if flat else []
+    gutter = _gutter(rows, median(g.size for g in flat) or 1.0)
+    if gutter is None:
+        return [flat]
+    g0, g1 = gutter
+    left_rows = right_rows = both = 0
+    for row in rows:
+        has_l = any(g.bbox[2] <= g0 for g in row)
+        has_r = any(g.bbox[0] >= g1 for g in row)
+        left_rows += has_l
+        right_rows += has_r
+        both += has_l and has_r
+    if min(left_rows, right_rows) < COLUMN_ROWS or both > ALIGNED * min(left_rows, right_rows):
+        return [flat]
+    rtl = sum(is_arabic_letter(ch) for g in flat for ch in g.chars) >= sum(
+        ch.isascii() and ch.isalpha() for g in flat for ch in g.chars)
+    regions: list[list[Glyph]] = []
+    left: list[Glyph] = []
+    right: list[Glyph] = []
+
+    def flush() -> None:
+        for side in ((right, left) if rtl else (left, right)):
+            if side:
+                regions.append(list(side))
+                side.clear()
+
+    for row in rows:
+        if any(g.bbox[0] < g1 and g.bbox[2] > g0 for g in row):  # a row across the gutter
+            flush()
+            regions.append(row)
+            continue
+        for g in row:
+            (left if g.bbox[2] <= g0 else right).append(g)
+    flush()
+    return regions
+
+
 def order_page(glyphs: list[Glyph], mark_unresolved: bool = False) -> list[Line]:
-    return [order_line(g, mark_unresolved) for g in group_lines(glyphs)]
+    return [order_line(g, mark_unresolved) for region in split_columns(glyphs) for g in group_lines(region)]

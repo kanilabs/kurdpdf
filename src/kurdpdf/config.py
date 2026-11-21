@@ -24,6 +24,8 @@ class OutputConfig:
     overwrite: bool = False
     page_separators: bool = False
     compact: bool = False
+    furniture: bool = True  # keep page numbers, running headers and repeated lines
+    docx_font: str = "Noto Naskh Arabic"  # complex-script font set on Kurdish runs in DOCX
 
 
 @dataclass(slots=True)

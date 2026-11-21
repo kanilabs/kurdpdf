@@ -1,6 +1,6 @@
 ---
 name: ckb-pdf-to-text
-description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown or JSON with kurdpdf, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
+description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown, DOCX or JSON with kurdpdf, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
 ---
 
 # Converting Central Kurdish PDFs to text
@@ -34,7 +34,8 @@ A PDF often mixes classes: body text C4, headings C1, page numbers latin. Judge 
 
 ```sh
 kurdpdf book.pdf                                   # book.txt next to the PDF
-kurdpdf convert a.pdf b.pdf library/ --recursive --format all --out out/
+kurdpdf convert a.pdf b.pdf library/ --recursive --format all --out out/   # txt, md, docx, json
+kurdpdf convert book.pdf --format md,docx --no-furniture   # without page numbers and running heads
 kurdpdf convert book.pdf --pages 1,3,5-7 --page-separators
 kurdpdf convert locked.pdf --password ...          # or KURDPDF_PASSWORD=...
 ```

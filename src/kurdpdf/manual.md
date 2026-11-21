@@ -33,17 +33,19 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 
 | Option | Meaning |
 |---|---|
-| `--format txt,json` or `all` | output formats (default `txt`) |
+| `--format txt,md,docx,json` or `all` | output formats (default `txt`) |
 | `--out DIR` | output folder (default: next to each PDF) |
 | `--overwrite` | replace existing files (otherwise exit code 5) |
 | `--recursive` | with a folder input, include subfolders |
-| `--page-separators` | `--- page N ---` lines in text output |
+| `--page-separators` | `--- page N ---` lines in TXT, `<!-- page N -->` in Markdown |
 | `--glyphs` | every glyph in JSON: gid, ToUnicode, font xref, origin, bbox, size, fingerprint |
 | `--pages 1,3,5-7` | only these pages |
 | `--password PW` | password; also `KURDPDF_PASSWORD`, or a prompt on a terminal |
 | `--max-pages N`, `--max-file-mb MB` | refuse larger inputs |
 | `--compact` | one-line JSON |
-| `--layer best\|resolved\|raw` | text written to TXT: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer |
+| `--layer best\|resolved\|raw` | text written to TXT, Markdown and DOCX: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer (no paragraphs or headings) |
+| `--no-furniture` | leave out page numbers, running headers and footers, and lines repeated on most pages |
+| `--docx-font NAME` | complex-script font named in DOCX (default `Noto Naskh Arabic`) |
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
 | `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
 | `--lexicon FILE` | use this word list instead of the imported one (also for `inspect`) |
@@ -168,7 +170,8 @@ warning and need OCR.
                   pages, glyphs_used, distinct_fingerprints}],
        "pages": [{number, method, width, height, glyph_count, image_count,
                   raw, resolved, text, languages, coverage, sources, verification,
-                  warnings, glyphs?}],
+                  warnings, blocks: [{kind, start, end, direction, level, size, bbox, furniture}],
+                  glyphs?}],
        "warnings": [{code, message, page}],
        "tools": {"zimankit": "...", "lexicon": "..."}}}
 
@@ -181,6 +184,31 @@ There are three text layers:
 A layer that could not be made is `null`. Text output uses the most processed layer available.
 `languages` counts the page's lines per language.
 
+The JSON Schema ships with the package (`kurdpdf/data/kurdpdf.schema.json`).
+
+## Page structure and formats
+
+Lines of the resolved layer are grouped into `blocks` (the `text` layer has the same lines, so the
+same blocks apply; the `raw` layer has none). `start` and `end` are line indexes, end exclusive.
+
+- `paragraph`: a new one starts after a short last line, at an indented first line, at a gap
+  larger than the line pitch, or where the size or direction changes.
+- `heading`: at most 3 lines set at least 15% larger than the body text; `level` 1–3 by size.
+- `list`: a line that starts with a bullet or a number such as `1-`, `٢.` or `3)`.
+- `furniture`: `page-number`, `header-footer` (the same line in the top or bottom 12% of several
+  pages; digits do not count) or `repeated` (on at least half the pages). Kept unless
+  `--no-furniture`.
+
+TXT keeps the lines of the page with a blank line between paragraphs. Markdown joins a paragraph's
+lines, writes headings with `#` and list items with `-`, and escapes characters Markdown would
+read; the text itself is not changed. DOCX has right-to-left paragraphs (`w:bidi`), Arabic-script
+runs marked `w:rtl` with the complex-script font and language `ku-Arab-IQ`, and one DOCX page per
+PDF page. Install the named font (or pass `--docx-font`) to see the text in it.
+
+Two columns are read right column first when their lines do not share baselines (for example two
+book pages on one scanned sheet). Columns whose lines sit on the same baselines are read across,
+so a poem set in two halves stays whole; such pages may need checking.
+
 ## Config file
 
 TOML at `$KURDPDF_CONFIG`, else `$XDG_CONFIG_HOME/kurdpdf/config.toml`
@@ -192,6 +220,8 @@ Unknown keys are an error.
     dir = "out"
     overwrite = false
     page_separators = false
+    furniture = true
+    docx_font = "Noto Naskh Arabic"
     compact = false
 
     [console]

@@ -1,4 +1,4 @@
-"""KurdPDF: convert Central Kurdish (Sorani, ckb) PDF text to TXT and JSON.
+"""KurdPDF: convert Central Kurdish (Sorani, ckb) PDF text to TXT, Markdown, DOCX and JSON.
 
 Glyphs are identified by their outlines through HarfBuzz instead of trusting the PDF's
 ToUnicode map, which is often missing or wrong in Kurdish PDFs.

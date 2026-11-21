@@ -11,6 +11,7 @@ license = "GPL-3.0-or-later"
 keywords = ["kurdish", "sorani", "ckb", "pdf", "harfbuzz", "text-extraction"]
 dependencies = [
     "pymupdf>=1.26,<2",
+    "python-docx>=1.1,<2",
     "rich>=14,<15",
     "uharfbuzz>=0.50,<1",
     "zimankit>=0.5.1,<0.6",
@@ -30,6 +31,7 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "jsonschema>=4,<5",
     "pytest>=8,<10",
     "ruff>=0.13,<1",
 ]

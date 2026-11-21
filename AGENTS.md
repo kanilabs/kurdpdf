@@ -10,20 +10,21 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text) and 4 (legacy fonts, C4) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4) and 5 (exports) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
 - the resolver chain: ToUnicode checked against the atlas, the joining-form map check, labels, self-shaping, glyph names
 - position-based reading order and shape-back verification
-- TXT and JSON export
+- page blocks (`layout/blocks.py`): paragraphs, headings, lists, furniture (FR-49); two-column split when baselines differ
+- TXT, Markdown, DOCX (`w:bidi`, `w:rtl`, `w:cs` font, `ku-Arab-IQ`) and JSON export; JSON Schema in `data/kurdpdf.schema.json`
 - the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
 - the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ)
 - `/Rotate` pages mapped to upright coordinates
 
-C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 waits for glyph OCR. Tables for Mewlewi/Halabja, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
+C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 waits for glyph OCR. Tables for Mewlewi/Halabja and OCR are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
 ## Commands
 
@@ -84,7 +85,9 @@ src/kurdpdf/
   text/orthography.py    zimankit orthography wrapper, named rules, language gating (text layer)
   text/lexicon.py        word list import, storage and lookup
   text/ambiguity.py      settles ambiguity classes per word with the word list
-  converters/            txt and json export (schema_version 1)
+  layout/blocks.py       paragraphs, headings, lists, furniture across pages
+  converters/            txt, md, docx (docx.py) and json export (schema_version 1)
+  data/kurdpdf.schema.json  JSON Schema for the JSON export (tests validate against it)
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)
 tests/                   pytest; fixtures generated at runtime
 temp/                    local research workspace (gitignored): fonts/, spikes/, data/, README.md
@@ -95,6 +98,7 @@ temp/                    local research workspace (gitignored): fonts/, spikes/,
 - Tests that need a Sorani font look in `KURDPDF_TEST_FONT` or `temp/fonts`, and skip when there is none.
 - Tests marked `realpdf` use `temp-different-pdf-files/` and skip when it is missing.
 - Add a test for every bug fix and every new font case.
+- DOCX direction is tested by reading the XML (`tests/test_exports.py`); record manual Word/LibreOffice checks in `docs/kurdish-support.md`.
 - Tests never touch the developer's atlas (an autouse fixture points `KURDPDF_ATLAS` at a temp path). Tests that need one build it from the Sorani test font.
 - The resolved layer must stay faithful: never strip or normalize characters in `resolve.py` or `layout/order.py`.
 - To test a new kind of PDF, put it in `temp-different-pdf-files/` locally, run `kurdpdf inspect`, and write the expected classes into `tests/test_realpdf.py`. Never commit the PDF.

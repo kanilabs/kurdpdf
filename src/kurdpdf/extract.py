@@ -22,6 +22,7 @@ from .glyphs.gsub import check_font
 from .glyphs.legacy import LegacyTable, identify, load_tables
 from .glyphs.resolve import FontContext, Resolver, document_labels
 from .glyphs.verify import Verifier
+from .layout.blocks import LineBox, line_boxes, structure
 from .layout.order import order_page
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
 from .pdf.census import classify_font, has_symbol_cmap
@@ -254,6 +255,7 @@ class KurdPDF:
 
         warnings: list[ExtractionWarning] = []
         out_pages: list[Page] = []
+        laid_out: list[tuple[Page, list[LineBox]]] = []
         for scan in scans:
             page = Page(number=scan.number, method=PageMethod.RAW, width=scan.width, height=scan.height,
                         glyph_count=scan.visible, image_count=scan.images, raw=scan.raw, warnings=scan.warnings)
@@ -268,10 +270,16 @@ class KurdPDF:
                 if keep_glyphs and scan.any_glyphs:
                     page.glyphs, _ = page_glyphs(doc[scan.number - 1], fonts, cache, collect=False)
             elif not any(w.code == "page-failed" for w in scan.warnings):
-                self._resolve_page(doc, page, fonts, cache, resolver, verifier, keep_glyphs)
+                boxes = self._resolve_page(doc, page, fonts, cache, resolver, verifier, keep_glyphs)
+                if boxes:
+                    laid_out.append((page, boxes))
             out_pages.append(page)
             warnings.extend(page.warnings)
 
+        try:
+            structure(laid_out)
+        except Exception as exc:  # structure only groups lines; the text layers stay without it
+            warnings.append(ExtractionWarning("structure-failed", f"paragraph detection failed: {exc}"))
         for fi in infos:
             if fi.font_class in NEEDS_RECOVERY:
                 warnings.append(ExtractionWarning(
@@ -308,8 +316,11 @@ class KurdPDF:
                 "their text may be wrong", page.number))
 
     def _resolve_page(self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier,
-                      keep_glyphs: bool) -> None:
-        """Pass 2 for one page: resolve glyphs, order them, verify, choose the page method."""
+                      keep_glyphs: bool) -> list[LineBox] | None:
+        """Pass 2 for one page: resolve glyphs, order them, verify, choose the page method.
+
+        Returns the line boxes behind ``page.resolved`` for paragraph detection, or None.
+        """
         n = page.number
         try:
             glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
@@ -317,7 +328,7 @@ class KurdPDF:
             lines = order_page(glyphs, self.mark_unresolved)
         except Exception as exc:  # keep the raw layer when recovery fails on one page (FR-57)
             page.warnings.append(ExtractionWarning("resolve-failed", f"glyph resolution failed: {exc}", n))
-            return
+            return None
         page.sources = dict(stats.sources.most_common())
         page.coverage = round(1 - stats.unresolved / stats.countable, 4) if stats.countable else None
         if keep_glyphs:
@@ -326,7 +337,7 @@ class KurdPDF:
             page.method = PageMethod.RAW
             page.warnings.append(ExtractionWarning(
                 "low-coverage", f"only {page.coverage:.0%} of the glyphs could be resolved; raw text kept", n))
-            return
+            return None
         if any(g.alternatives for g in glyphs):
             settled = settle(lines, self.lexicon)
             if settled.glyphs:
@@ -336,7 +347,8 @@ class KurdPDF:
                 page.warnings.append(ExtractionWarning(
                     "ambiguous", f"{settled.undecided} word(s) with glyphs that draw more than one letter "
                     "were not found in the word list; the Sorani default was kept", n))
-        page.resolved = "\n".join(line.text for line in lines if line.text)
+        boxes = line_boxes(lines)
+        page.resolved = "\n".join(b.text for b in boxes)
         self._verify(page, lines, verifier)
         if self.orthography is not None and page.resolved:
             try:
@@ -352,3 +364,4 @@ class KurdPDF:
         if stats.replaced:
             page.warnings.append(ExtractionWarning(
                 "tounicode-corrected", f"{stats.replaced} ToUnicode value(s) contradicted the glyph outline", n))
+        return boxes

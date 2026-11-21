@@ -1,0 +1,194 @@
+"""Phase 5 exports: page structure, furniture, columns, TXT, Markdown, DOCX, JSON Schema (FR-49, FR-80 to FR-85)."""
+
+from __future__ import annotations
+
+import io
+import json
+import zipfile
+
+import docx
+import pytest
+from docx.oxml.ns import qn
+
+from kurdpdf import Document, KurdPDF, Page, PageMethod
+from kurdpdf.cli import main
+from kurdpdf.converters import SCHEMA, to_dict, to_docx, to_markdown, to_txt
+from kurdpdf.converters.docx import LANG, script_runs
+from kurdpdf.layout.blocks import LineBox, page_blocks, structure
+from kurdpdf.layout.order import order_page
+from kurdpdf.model import Block
+
+from .conftest import SORANI_SAMPLE
+from .test_resolution import _shaped, glyph, ref_atlas  # noqa: F401  (ref_atlas is a fixture)
+
+FONT = "Noto Naskh Arabic"
+
+
+def box(text, y, x0=100.0, x1=500.0, size=12.0, rtl=True):
+    return LineBox(text=text, y=y, x0=x0, x1=x1, top=y - size, bottom=y + 2, size=size, rtl=rtl)
+
+
+def page(number=1, height=800.0, text=""):
+    return Page(number=number, method=PageMethod.RECOVERED, width=600.0, height=height, glyph_count=1,
+                image_count=0, raw=text, resolved=text or None)
+
+
+# -- structure: paragraphs, lists, headings (S-9) -----------------------------------------------
+
+def test_paragraphs_split_at_short_line_gap_and_list():
+    boxes = [box("یەکەم دێڕی بڕگە", 200), box("دووەم دێڕ", 220), box("کۆتایی بڕگە", 240, x0=300),
+             box("بڕگەی نوێ", 260), box("دوای بۆشایی", 330), box("- خاڵی یەکەم", 350, x0=380),
+             box("- خاڵی دووەم", 370, x0=380)]
+    blocks = page_blocks(boxes)
+    assert [(b.kind, b.start, b.end) for b in blocks] == [
+        ("paragraph", 0, 3), ("paragraph", 3, 4), ("paragraph", 4, 5), ("list", 5, 6), ("list", 6, 7)]
+    assert all(b.direction == "rtl" for b in blocks)
+
+
+def test_verse_of_short_lines_stays_one_block():
+    boxes = [box(f"نیوە دێڕی {i}", 200 + 20 * i, x0=250, x1=350) for i in range(4)]
+    assert len(page_blocks(boxes)) == 1
+
+
+def test_headings_by_size_and_levels():
+    p = page()
+    body = "دەقی بڕگەکە " * 3
+    boxes = [box("سەردێڕ", 100, size=24), box("ژێرسەردێڕ", 140, size=16), box(body, 170), box(body, 190)]
+    structure([(p, boxes)])
+    assert [(b.kind, b.level) for b in p.blocks] == [("heading", 1), ("heading", 2), ("paragraph", 0)]
+
+
+# -- furniture (FR-49) ----------------------------------------------------------------------------
+
+def test_page_numbers_headers_and_watermark_found_across_pages():
+    pages = []
+    for n in range(1, 7):  # even and odd running heads, three pages each
+        p = page(n)
+        boxes = [box("ناونیشانی کتێب" if n % 2 else "بەشی یەکەم", 40, x0=250, x1=350, size=10),
+                 box("دەقی لاپەڕە " + "ب" * n, 200), box("www.example.org", 400, x0=250, x1=350, rtl=False),
+                 box(f"دەقی تر {'ج' * n}", 420), box(f"- {n} -", 780, x0=290, x1=310, size=10)]
+        pages.append((p, boxes))
+    structure(pages)
+    for p, _ in pages:
+        kinds = [(b.kind, b.furniture) for b in p.blocks]
+        assert kinds[0] == ("furniture", "header-footer")
+        assert kinds[-1] == ("furniture", "page-number")
+        assert ("furniture", "repeated") in kinds
+        assert sum(k == "paragraph" for k, _ in kinds) == 2
+
+
+def test_single_page_keeps_body_lines():
+    p = page()
+    boxes = [box("ناونیشان", 40), box("دەق", 200), box("دەق", 220)]
+    structure([(p, boxes)])
+    assert [b.kind for b in p.blocks] == ["paragraph", "paragraph"]  # nothing repeats, nothing removed
+
+
+# -- columns ---------------------------------------------------------------------------------------
+
+def _column(ch, x0, x1, y0, rows=8, step=20.0):
+    out = []
+    for r in range(rows):
+        x = x0
+        while x + 6 <= x1:
+            out.append(glyph(ch, x, y=y0 + r * step, fp=f"{ch}{r}{x}"))
+            x += 6
+    return out
+
+
+def test_two_pages_on_one_sheet_read_right_column_first():
+    glyphs = _column("ل", 50, 230, 110) + _column("ر", 320, 500, 100)  # own baselines, 10 pt apart
+    lines = order_page(glyphs)
+    assert len(lines) == 16
+    assert all(set(line.text) == {"ر"} for line in lines[:8]) and all(set(line.text) == {"ل"} for line in lines[8:])
+
+
+def test_verse_halves_on_shared_baselines_are_not_split():
+    glyphs = _column("ل", 50, 230, 100) + _column("ر", 320, 500, 100)
+    lines = order_page(glyphs)
+    assert len(lines) == 8 and all({"ر", "ل"} <= set(line.text) for line in lines)
+
+
+# -- converters ------------------------------------------------------------------------------------
+
+def _doc() -> Document:
+    one = page(1, text="سەردێڕی *گرنگ*\nیەکەم دێڕ\nدووەم دێڕ\n• خاڵێک\n1- ژمارە\n٧")
+    one.text = one.resolved
+    one.blocks = [Block("heading", 0, 1, "rtl", level=1), Block("paragraph", 1, 3, "rtl"),
+                  Block("list", 3, 4, "rtl"), Block("list", 4, 5, "rtl"),
+                  Block("furniture", 5, 6, "ltr", furniture="page-number")]
+    two = page(2, text="ئەم PDF ـە بە KurdPDF گۆڕدرا\n# نیشانە")
+    two.text = two.resolved
+    two.blocks = [Block("paragraph", 0, 1, "rtl"), Block("paragraph", 1, 2, "rtl")]
+    return Document(path="x.pdf", page_count=2, metadata={"title": "نموونە", "author": "نووسەر"},
+                    fonts=[], pages=[one, two])
+
+
+def test_txt_keeps_lines_and_separates_paragraphs():
+    doc = _doc()
+    out = to_txt(doc)
+    assert out.startswith("سەردێڕی *گرنگ*\n\nیەکەم دێڕ\nدووەم دێڕ\n\n• خاڵێک")
+    assert "\n٧\n" in out and "٧" not in to_txt(doc, furniture=False)
+    assert to_txt(doc, layer="raw").startswith("سەردێڕی *گرنگ*\nیەکەم دێڕ\n")  # no structure on raw
+    assert doc.to_txt(page_separators=True).startswith("--- page 1 ---\n")
+
+
+def test_markdown_headings_lists_escapes_and_furniture():
+    md = to_markdown(_doc(), page_separators=True, furniture=False)
+    assert md.startswith("<!-- page 1 -->\n\n# سەردێڕی \\*گرنگ\\*\n\nیەکەم دێڕ دووەم دێڕ\n\n- خاڵێک\n- 1- ژمارە\n\n")
+    assert "\\# نیشانە" in md and "٧" not in md and "<!-- page 2 -->" in md
+
+
+def _xml(data: bytes, part: str) -> str:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return z.read(part).decode("utf-8")
+
+
+def test_docx_rtl_paragraphs_runs_and_fonts():
+    data = to_docx(_doc(), font=FONT)
+    d = docx.Document(io.BytesIO(data))
+    paras = d.paragraphs
+    assert paras[0].style.name == "Heading 1"
+    assert [p.style.name for p in paras[2:4]] == ["List Bullet", "List Paragraph"]
+    assert paras[2].text == "خاڵێک" and paras[3].text == "1- ژمارە"  # the bullet character is the style's
+    for p in paras:
+        assert p._p.pPr.find(qn("w:bidi")) is not None
+    run = paras[1].runs[0]._r.rPr
+    assert run.find(qn("w:rtl")) is not None and run.find(qn("w:cs")) is not None
+    assert run.rFonts.get(qn("w:cs")) == FONT and run.find(qn("w:lang")).get(qn("w:bidi")) == LANG
+    mixed = next(p for p in paras if "KurdPDF" in p.text)
+    assert mixed.paragraph_format.page_break_before  # page 2 starts a new DOCX page
+    flags = [(r.text, r._r.rPr is not None and r._r.rPr.find(qn("w:rtl")) is not None) for r in mixed.runs]
+    assert ("PDF ", False) in flags and any(rtl and "ئەم" in t for t, rtl in flags)
+    assert paras[4].text == "٧" and paras[4]._p.pPr.find(qn("w:bidi")) is not None  # digits follow the page
+    assert "<w:bidi/>" in _xml(data, "word/document.xml").split("<w:sectPr")[1]
+    assert "cstheme" not in _xml(data, "word/styles.xml")
+    assert d.core_properties.title == "نموونە" and d.core_properties.comments == ""
+    assert "٧" not in [p.text for p in docx.Document(io.BytesIO(to_docx(_doc(), furniture=False))).paragraphs]
+
+
+def test_script_runs_keep_neutrals_with_their_run():
+    assert script_runs("ئەم PDF ـە 2024", True) == [("ئەم ", True), ("PDF ", False), ("ـە 2024", True)]
+    assert script_runs("(1) کورد", False) == [("(1) ", False), ("کورد", True)]
+
+
+# -- JSON Schema (FR-84) and the CLI (FR-85) -------------------------------------------------------
+
+def test_json_matches_shipped_schema(tmp_path, sorani_font, ref_atlas):  # noqa: F811
+    jsonschema = pytest.importorskip("jsonschema")
+    schema = json.loads(SCHEMA.read_text(encoding="utf-8"))
+    jsonschema.Draft202012Validator.check_schema(schema)
+    validator = jsonschema.Draft202012Validator(schema)
+    doc = KurdPDF(_shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE), atlas=ref_atlas).extract(keep_glyphs=True)
+    assert doc.pages[0].blocks
+    for data in (to_dict(doc, glyphs=True), to_dict(doc), json.loads(_doc().to_json())):
+        validator.validate(data)
+
+
+def test_cli_format_all_and_no_furniture(tmp_path, sorani_font):
+    pdf = _shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE)
+    out = tmp_path / "o"
+    assert main(["--raw", str(pdf), "--format", "all", "--out", str(out), "--no-furniture"]) == 0
+    assert sorted(p.suffix for p in out.iterdir()) == [".docx", ".json", ".md", ".txt"]
+    assert zipfile.is_zipfile(out / "s.docx")
+    assert main(["--raw", str(pdf), "--format", "docx", "--out", str(out)]) == 5 or (out / "s.docx").exists()

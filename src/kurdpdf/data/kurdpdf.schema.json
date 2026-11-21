@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kurdpdf.invalid/schema/kurdpdf-1.json",
+  "title": "KurdPDF JSON export",
+  "description": "Output of kurdpdf --format json (schema_version 1).",
+  "type": "object",
+  "required": ["schema_version", "kurdpdf_version", "document"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1},
+    "kurdpdf_version": {"type": "string"},
+    "document": {"$ref": "#/$defs/document"}
+  },
+  "$defs": {
+    "nullableString": {"type": ["string", "null"]},
+    "nullableNumber": {"type": ["number", "null"]},
+    "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
+    "point": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "counts": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
+    "warning": {
+      "type": "object",
+      "required": ["code", "message", "page"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {"type": "string"},
+        "message": {"type": "string"},
+        "page": {"type": ["integer", "null"], "minimum": 1}
+      }
+    },
+    "document": {
+      "type": "object",
+      "required": ["path", "page_count", "metadata", "fonts", "pages", "warnings", "tools"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {"type": "string"},
+        "page_count": {"type": "integer", "minimum": 0},
+        "metadata": {"type": "object", "additionalProperties": {"type": "string"}},
+        "fonts": {"type": "array", "items": {"$ref": "#/$defs/font"}},
+        "pages": {"type": "array", "items": {"$ref": "#/$defs/page"}},
+        "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
+        "tools": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "font": {
+      "type": "object",
+      "required": ["xref", "name", "subset_tag", "internal_name", "type", "encoding", "program", "embedded",
+                   "to_unicode", "loadable", "glyph_count", "upem", "tables", "font_class", "evidence", "pages",
+                   "glyphs_used", "distinct_fingerprints"],
+      "additionalProperties": false,
+      "properties": {
+        "xref": {"type": "integer"},
+        "name": {"type": "string"},
+        "subset_tag": {"$ref": "#/$defs/nullableString"},
+        "internal_name": {"$ref": "#/$defs/nullableString"},
+        "type": {"type": "string"},
+        "encoding": {"type": "string"},
+        "program": {"type": "string"},
+        "embedded": {"type": "boolean"},
+        "to_unicode": {"type": "boolean"},
+        "loadable": {"type": "boolean"},
+        "glyph_count": {"type": "integer", "minimum": 0},
+        "upem": {"type": "integer", "minimum": 0},
+        "tables": {"type": "array", "items": {"type": "string"}},
+        "font_class": {"enum": ["C1", "C2", "C3", "C4", "C5", "C6", "latin", "unused"]},
+        "evidence": {"type": "string"},
+        "pages": {"type": "array", "items": {"type": "integer", "minimum": 1}},
+        "glyphs_used": {"type": "integer", "minimum": 0},
+        "distinct_fingerprints": {"type": "integer", "minimum": 0}
+      }
+    },
+    "page": {
+      "type": "object",
+      "required": ["number", "method", "width", "height", "glyph_count", "image_count", "raw", "resolved", "text",
+                   "languages", "coverage", "sources", "verification", "warnings", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "number": {"type": "integer", "minimum": 1},
+        "method": {"enum": ["raw", "unicode", "recovered", "ocr", "mixed", "no-text"]},
+        "width": {"type": "number"},
+        "height": {"type": "number"},
+        "glyph_count": {"type": "integer", "minimum": 0},
+        "image_count": {"type": "integer", "minimum": 0},
+        "raw": {"type": "string"},
+        "resolved": {"$ref": "#/$defs/nullableString"},
+        "text": {"$ref": "#/$defs/nullableString"},
+        "languages": {"$ref": "#/$defs/counts"},
+        "coverage": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "sources": {"$ref": "#/$defs/counts"},
+        "verification": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
+        "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+        "glyphs": {"type": ["array", "null"], "items": {"$ref": "#/$defs/glyph"}}
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": ["kind", "start", "end", "direction", "level", "size", "bbox", "furniture"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["paragraph", "heading", "list", "furniture"]},
+        "start": {"type": "integer", "minimum": 0},
+        "end": {"type": "integer", "minimum": 1},
+        "direction": {"enum": ["rtl", "ltr"]},
+        "level": {"type": "integer", "minimum": 0, "maximum": 3},
+        "size": {"type": "number", "minimum": 0},
+        "bbox": {"$ref": "#/$defs/box"},
+        "furniture": {"enum": ["", "page-number", "header-footer", "repeated"]}
+      }
+    },
+    "glyph": {
+      "type": "object",
+      "required": ["gid", "unicode", "font_xref", "origin", "bbox", "size", "color", "invisible", "fingerprint",
+                   "chars", "source", "confidence", "form", "alternatives"],
+      "additionalProperties": false,
+      "properties": {
+        "gid": {"type": "integer"},
+        "unicode": {"type": "string"},
+        "font_xref": {"type": ["integer", "null"]},
+        "origin": {"$ref": "#/$defs/point"},
+        "bbox": {"$ref": "#/$defs/box"},
+        "size": {"type": "number"},
+        "color": {"type": ["integer", "null"]},
+        "invisible": {"type": "boolean"},
+        "fingerprint": {"$ref": "#/$defs/nullableString"},
+        "chars": {"type": "string"},
+        "source": {"$ref": "#/$defs/nullableString"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "form": {"type": "string"},
+        "alternatives": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

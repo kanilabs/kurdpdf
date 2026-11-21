@@ -3,26 +3,99 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict
 from enum import Enum
+from pathlib import Path
 
 from .. import __version__
-from ..model import Document
+from ..layout.blocks import BULLETS
+from ..model import Block, Document, Page
 
 SCHEMA_VERSION = 1
-FORMATS = ("txt", "json")  # md and docx arrive in phase 5
+SCHEMA = Path(__file__).resolve().parent.parent / "data" / "kurdpdf.schema.json"  # JSON Schema of to_json
+FORMATS = ("txt", "md", "docx", "json")
+BINARY = {"docx"}
 
 
-def to_txt(doc: Document, *, page_separators: bool = False, layer: str = "best") -> str:
-    """UTF-8 text, no BOM; pages joined by a blank line or a ``--- page N ---`` marker (FR-80)."""
+def page_parts(page: Page, layer: str = "best", furniture: bool = True) -> list[tuple[Block | None, list[str]]]:
+    """The page's text as (block, lines). Without blocks (raw layer, raw pages) one part holds all lines."""
+    text = page.best_text(layer)
+    lines = text.split("\n") if text else []
+    if layer == "raw" or not page.blocks or page.blocks[-1].end != len(lines):
+        return [(None, lines)] if lines else []
+    return [(b, lines[b.start:b.end]) for b in page.blocks if furniture or b.kind != "furniture"]
+
+
+def to_txt(doc: Document, *, page_separators: bool = False, layer: str = "best", furniture: bool = True) -> str:
+    """UTF-8 text, no BOM. Lines as on the page, a blank line between paragraphs and pages (FR-80).
+
+    ``page_separators`` adds a ``--- page N ---`` line; ``furniture=False`` drops page numbers,
+    running headers and footers, and repeated lines (FR-49).
+    """
     parts = []
     for page in doc.pages:
-        text = page.best_text(layer).rstrip("\n")
+        text = "\n\n".join("\n".join(lines) for _, lines in page_parts(page, layer, furniture)).strip("\n")
+        parts.append(f"--- page {page.number} ---\n{text}" if page_separators else text)
+    return "\n\n".join(p for p in parts if p).rstrip("\n") + "\n"
+
+
+_MD_INLINE = re.compile(r"([\\`*_\[\]<>|])")
+_MD_START = re.compile(r"^(\s*)([#>+=~-]|\d+[.)])")
+
+
+def _md_escape(text: str) -> str:
+    return _MD_START.sub(lambda m: m.group(1) + "\\" + m.group(2), _MD_INLINE.sub(r"\\\1", text))
+
+
+def _bullet(text: str) -> str:
+    """List text without a bullet character (the Markdown marker replaces it); numbers are kept."""
+    stripped = text.lstrip()
+    if stripped[:1] in BULLETS and stripped[1:2].isspace():
+        return stripped[2:].lstrip()
+    return stripped
+
+
+def join_lines(lines: list[str]) -> str:
+    return " ".join(line.strip() for line in lines if line.strip())
+
+
+def to_markdown(doc: Document, *, page_separators: bool = False, layer: str = "best",
+                furniture: bool = True) -> str:
+    """Markdown: headings, paragraphs and list items from the page blocks (FR-81).
+
+    A paragraph's lines are joined into one line. Text is escaped, never changed. Page starts
+    are marked with an HTML comment when ``page_separators`` is set.
+    """
+    out = []
+    for page in doc.pages:
         if page_separators:
-            parts.append(f"--- page {page.number} ---\n{text}")
-        else:
-            parts.append(text)
-    return ("\n\n" if not page_separators else "\n").join(parts).rstrip("\n") + "\n"
+            out.append(f"<!-- page {page.number} -->")
+        for block, lines in page_parts(page, layer, furniture):
+            if block is None:  # no structure: keep the lines, one paragraph each
+                out.extend(_md_escape(line.strip()) for line in lines if line.strip())
+                continue
+            text = join_lines(lines)
+            if not text:
+                continue
+            if block.kind == "heading":
+                out.append("#" * max(block.level, 1) + " " + _md_escape(text))
+            elif block.kind == "list":
+                item = "- " + _md_escape(_bullet(text))
+                if out and out[-1].startswith("- "):  # one tight list, not a paragraph per item
+                    out[-1] += "\n" + item
+                else:
+                    out.append(item)
+            else:
+                out.append(_md_escape(text))
+    return "\n\n".join(out).rstrip("\n") + "\n" if out else ""
+
+
+def to_docx(doc: Document, *, layer: str = "best", furniture: bool = True, font: str | None = None) -> bytes:
+    """DOCX bytes with right-to-left paragraphs and a complex-script font (FR-82); see ``docx.py``."""
+    from .docx import DEFAULT_FONT, render
+
+    return render(doc, layer=layer, furniture=furniture, font=font or DEFAULT_FONT)
 
 
 def _plain(obj):

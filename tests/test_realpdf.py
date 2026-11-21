@@ -80,3 +80,20 @@ def test_rotated_distiller_book_reads_in_lines():
     doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf").extract(pages=[7])
     page = doc.pages[0]  # /Rotate 90: glyph positions must be turned before ordering
     assert page.coverage >= 0.95 and "گرووشنكا" in page.resolved
+
+
+def test_textbook_running_heads_and_page_numbers_are_furniture():
+    doc = KurdPDF(REAL_PDFS / "کوردی پۆلی نۆیەم.pdf").extract(pages=[10, 11, 12, 13])
+    for page in doc.pages:
+        lines = page.resolved.split("\n")
+        furniture = {(b.furniture, lines[b.start]) for b in page.blocks if b.kind == "furniture"}
+        assert ("page-number", str(page.number)) in furniture
+        assert any(kind == "header-footer" for kind, _ in furniture)
+        assert any(b.kind == "paragraph" for b in page.blocks)
+
+
+def test_two_book_pages_on_one_sheet_read_right_page_first():
+    doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf").extract(pages=[7])
+    lines = doc.pages[0].resolved.split("\n")
+    numbers = [lines[b.start] for b in doc.pages[0].blocks if b.furniture == "page-number"]
+    assert numbers == ["٦٠٥", "٦٠٦"]  # the right-hand page comes first in a right-to-left book

@@ -80,6 +80,23 @@ class Glyph:
 
 
 @dataclass(slots=True)
+class Block:
+    """A run of lines with one role (FR-49, FR-70). ``start``/``end`` index the page's text lines.
+
+    The resolved and text layers have the same lines, so one block list serves both.
+    """
+
+    kind: str  # paragraph, heading, list, furniture
+    start: int  # first line (0-based) of ``Page.resolved`` / ``Page.text``
+    end: int  # one past the last line
+    direction: str  # rtl or ltr
+    level: int = 0  # heading level 1-3; 0 for other kinds
+    size: float = 0.0  # median font size of the block's glyphs
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    furniture: str = ""  # page-number, header-footer or repeated, when kind is furniture
+
+
+@dataclass(slots=True)
 class Page:
     number: int  # 1-based
     method: PageMethod
@@ -95,6 +112,7 @@ class Page:
     sources: dict[str, int] = field(default_factory=dict)  # glyph count per resolution source
     verification: float | None = None  # shape-back score 0..1, None when nothing could be shaped (FR-50)
     warnings: list[ExtractionWarning] = field(default_factory=list)
+    blocks: list[Block] = field(default_factory=list)  # paragraphs, headings, lists, furniture (FR-49)
     glyphs: list[Glyph] | None = None
 
     def best_text(self, layer: str = "best") -> str:
@@ -121,3 +139,24 @@ class Document:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    # exports (FR-73); the converters read this same result (FR-72)
+    def to_txt(self, **options) -> str:
+        from .converters import to_txt
+
+        return to_txt(self, **options)
+
+    def to_markdown(self, **options) -> str:
+        from .converters import to_markdown
+
+        return to_markdown(self, **options)
+
+    def to_docx(self, **options) -> bytes:
+        from .converters import to_docx
+
+        return to_docx(self, **options)
+
+    def to_json(self, **options) -> str:
+        from .converters import to_json
+
+        return to_json(self, **options)

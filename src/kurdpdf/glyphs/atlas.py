@@ -21,13 +21,13 @@ import gzip
 import hashlib
 import json
 import os
-import sys
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import uharfbuzz as hb
 
+from ..config import user_data_dir
 from .charset import (
     ARABIC_PUNCT,
     ASCII_PUNCT,
@@ -310,13 +310,7 @@ def user_atlas_path() -> Path:
     """``$KURDPDF_ATLAS``, else the per-user data directory."""
     if env := os.environ.get("KURDPDF_ATLAS"):
         return Path(env)
-    if sys.platform == "win32":
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
-    elif sys.platform == "darwin":
-        base = Path.home() / "Library" / "Application Support"
-    else:
-        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return base / "kurdpdf" / "atlas.json.gz"
+    return user_data_dir() / "atlas.json.gz"
 
 
 SHIPPED_ATLAS = Path(__file__).resolve().parent.parent / "data" / "atlas.json.gz"

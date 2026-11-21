@@ -35,8 +35,10 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def _isolated_atlas(tmp_path_factory, monkeypatch):
-    """Tests never read or write the developer's own atlas."""
-    monkeypatch.setenv("KURDPDF_ATLAS", str(tmp_path_factory.getbasetemp() / "no-user-atlas.json.gz"))
+    """Tests never read or write the developer's own atlas, word list or config."""
+    base = tmp_path_factory.getbasetemp()
+    monkeypatch.setenv("KURDPDF_ATLAS", str(base / "no-user-atlas.json.gz"))
+    monkeypatch.setenv("KURDPDF_LEXICON", str(base / "no-user-lexicon.tsv.gz"))
 
 
 def _find_font() -> Path | None:

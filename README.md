@@ -6,21 +6,25 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 2 (resolution core). What works now:
+Phase 3 (Kurdish text). What works now:
 
 - Validation of the input PDF.
 - A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
 - A glyph atlas built from Unicode reference fonts you supply (`kurdpdf atlas build`). Glyphs are matched by outline. ToUnicode values are checked against the atlas and corrected when they name a different letter.
 - Reading order rebuilt from glyph positions: lines, word spaces, ZWNJ, mixed right-to-left and left-to-right text, numbers and brackets.
 - Shape-back verification: the recovered text is shaped again with HarfBuzz and compared with the glyphs drawn on the page. Each page gets a score.
-- TXT and JSON export with the raw and resolved text layers, coverage, sources and verification per page.
+- Look-alike letters (ک/ك, ی/ي, ە/ه) settled with a Sorani word list you import (`kurdpdf lexicon import`). No word list is shipped.
+- A separate orthography layer made with zimankit's Sorani rules, only on lines identified as Central Kurdish. Digits, URLs, e-mail addresses, emoji, harakat, tatweel and ZWNJ are kept. Each rule can be turned off.
+- Warnings for lines that fail shape-back verification, and `--strict` to fail the run (exit code 6).
+- TXT and JSON export with the raw, resolved and orthography text layers, coverage, sources, languages and verification per page.
 
-Legacy fonts (Ali-K and others), Kurdish orthography, OCR, Markdown and DOCX come in later phases.
+Legacy fonts (Ali-K and others), OCR, Markdown and DOCX come in later phases.
 
 ## Install
 
 ```sh
 uv sync            # Python 3.14+
+uv sync --extra lexicon   # optional: pyarrow, to import Parquet word lists
 uv run kurdpdf --help
 ```
 
@@ -28,6 +32,7 @@ uv run kurdpdf --help
 
 ```sh
 kurdpdf atlas build --font ~/fonts/kurdish   # once: reference fonts for glyph recovery
+kurdpdf lexicon import words.tsv         # optional: a Sorani word list for look-alike letters
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
 kurdpdf convert books/ --recursive --format txt,json --out out/

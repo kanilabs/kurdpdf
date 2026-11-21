@@ -5,10 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..converters import FORMATS, to_json, to_txt
-from ..errors import InputError, KurdPDFError, OutputError
+from ..errors import InputError, KurdPDFError, OutputError, VerificationError
 from ..extract import KurdPDF
 from ..output import Output
-from .atlas import load_atlas
+from . import extractor_options
 
 
 def expand_inputs(items: list[str], recursive: bool) -> list[Path]:
@@ -51,15 +51,14 @@ def run(args, cfg, out: Output) -> int:
     if not files:
         raise InputError("no PDF files found", "Pass PDF files or a folder (add --recursive for subfolders).")
     out_dir = Path(args.out) if args.out else (Path(cfg.output.dir) if cfg.output.dir else None)
-    atlas = load_atlas(args.atlas)  # once for the whole batch
+    options = extractor_options(args, cfg)  # the atlas is loaded once for the whole batch
+    strict = args.strict or cfg.checks.strict
     done = warned = 0
     failed: list[tuple[Path, KurdPDFError]] = []
     for src in files:
         out.info(f"converting {src}")
         try:
-            doc = KurdPDF(src, args.password, max_pages=args.max_pages or cfg.limits.max_pages,
-                          max_file_mb=args.max_file_mb or cfg.limits.max_file_mb, atlas=atlas,
-                          mark_unresolved=args.mark_unresolved).extract(
+            doc = KurdPDF(src, args.password, mark_unresolved=args.mark_unresolved, **options).extract(
                 keep_glyphs=args.glyphs, pages=args.pages)
             written = write_outputs(
                 doc, src, formats, out_dir,
@@ -77,6 +76,14 @@ def run(args, cfg, out: Output) -> int:
                 out.warn(f"{src.name}{f' p{w.page}' if w.page else ''}: {w.message}")
         for p in written:
             out.info(f"  wrote {p}")
+        low = [p.number for p in doc.pages
+               if p.verification is not None and p.verification < options["min_verification"]]
+        if strict and low:  # FR-51: the files are written, but the run fails
+            exc = VerificationError(f"{src}: page(s) {', '.join(map(str, low))} scored below "
+                                    f"{options['min_verification']:.2f} on shape-back verification")
+            failed.append((src, exc))
+            out.error(str(exc), exc.hint)
+            done -= 1
     if len(files) > 1:
         out.info(f"done {done}, with warnings {warned}, failed {len(failed)}")
     if failed:

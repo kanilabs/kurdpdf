@@ -1,0 +1,199 @@
+"""Phase 3 Kurdish text: orthography layer, language gating, word list, ambiguity, verification checks."""
+
+from __future__ import annotations
+
+import gzip
+import io
+import json
+import tarfile
+
+import pytest
+
+from kurdpdf import KurdPDF
+from kurdpdf.cli import main
+from kurdpdf.layout.order import order_page
+from kurdpdf.metrics import cer
+from kurdpdf.text.ambiguity import settle
+from kurdpdf.text.lexicon import Lexicon, import_lexicon, load_lexicon
+from kurdpdf.text.orthography import RULES, Orthography, parse_rules
+
+from .conftest import SORANI_SAMPLE
+from .test_resolution import _shaped, ref_atlas, visual  # noqa: F401  (ref_atlas is a fixture)
+
+ZWNJ = "‌"
+CKB = "ئەم کتێبە لە ساڵی 2024 نووسراوە"
+
+
+def ortho(text, rules=None):
+    return Orthography(parse_rules(rules)).page(text)[0]
+
+
+# -- orthography wrapper (FR-52, FR-53, FR-04) ----------------------------------------------
+
+def test_orthography_applies_zimankit_rules():
+    assert ortho("كوردستان و رووبار و ئەم كتێبە چییە?") == "کوردستان و ڕووبار و ئەم کتێبە چییە؟"
+    assert ortho("ده‌ڕوات بۆ ماڵه‌وه لەگەڵ هاوڕێکانی").startswith("دەڕوات بۆ ماڵەو")  # HEH+ZWNJ is AE
+
+
+def test_orthography_never_removes_text():
+    line = f"{CKB} سەردانی https://example.org/a?b=1 بکە یان a@b.com 😀 بنووسە"
+    out = ortho(line)
+    for kept in ("2024", "https://example.org/a?b=1", "a@b.com", "😀"):
+        assert kept in out
+    assert ortho("ساڵی ٢٠٢٤ لە کوردستان بوو") == "ساڵی ٢٠٢٤ لە کوردستان بوو"  # digits as written
+
+
+def test_harakat_tatweel_and_zwnj_kept_by_default():
+    text = "مُحَمَّد لە کـــوردستان دەژی و دەیەوێت بڕوات"
+    assert ortho(text) == text
+    assert ortho("ئەو کتێبی نوێ‌ی کڕی لە بازاڕ") == "ئەو کتێبی نوێ‌ی کڕی لە بازاڕ"
+
+
+def test_rules_can_be_turned_off_one_by_one():
+    text = "رووبار و ئێمە مُحَمَّد کـــورد دەبینین?"
+    assert ortho(text, "+strip-harakat,+strip-tatweel") == "ڕووبار و ئێمە محمد کورد دەبینین؟"
+    assert ortho(text, "-initial-r").startswith("رووبار")
+    assert ortho(text, "-punctuation").endswith("?")
+    assert ortho("ئەم پیاوە ئاو دەخوات و اسپ", "-initial-hamza").endswith(" اسپ")
+    with pytest.raises(ValueError, match="unknown orthography rule"):
+        parse_rules("-nope")
+    assert set(parse_rules(None)) == set(RULES)
+
+
+def test_rules_run_only_on_kurdish_lines():
+    english = "This line is English, isn't it? Yes."
+    text, langs = Orthography().page(f"{CKB}\n{english}\nرووبار")
+    lines = text.split("\n")
+    assert lines[1] == english  # Latin punctuation untouched
+    assert lines[2] == "ڕووبار"  # a short line takes the page language
+    assert langs["ckb"] == 2
+
+
+
+def test_legacy_spelling_is_identified_as_kurdish():
+    # HEH+ZWNJ, Arabic KAF and YEH make raw text look Persian; identification runs on normalized text
+    text, langs = Orthography().page("ئه‌م كتێبه‌ له‌ ساڵی ٢٠٠٥ نووسراوه‌ و زۆر باشه‌")
+    assert langs == {"ckb": 1} and text.startswith("ئەم کتێبە لە")
+
+# -- word list ----------------------------------------------------------------------------------
+
+def test_lexicon_import_formats_and_notice(tmp_path):
+    src = tmp_path / "words.csv"
+    src.write_text("word,frequency\nكوردستان,10\nکوردستان,5\nلە,100\n", encoding="utf-8")
+    (tmp_path / "NOTICE").write_text("CC BY-SA 4.0", encoding="utf-8")
+    dest, count = import_lexicon(src, tmp_path / "out" / "lexicon-ckb.tsv.gz")
+    assert count == 2  # the Arabic-KAF spelling is merged into the Sorani one
+    lex = load_lexicon(dest)
+    assert lex.frequency("کوردستان") == 15 and lex.frequency("كوردستان") == 15 and "ڵە" not in lex
+    assert (dest.parent / "lexicon-ckb.NOTICE").read_text(encoding="utf-8") == "CC BY-SA 4.0"
+
+
+def test_lexicon_bundle_import(tmp_path):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    table = pa.table({"word": ["لە", "کە", "خراپ"], "frequency": [9, 7, 3],
+                      "quality_tier": ["gold", "silver", "bronze"]})
+    buf = io.BytesIO()
+    pq.write_table(table, buf)
+    from compression import zstd
+
+    bundle = tmp_path / "lex.tar.zst"
+    with zstd.open(bundle, "wb") as raw, tarfile.open(fileobj=raw, mode="w|") as tar:
+        for name, data in (("lex/kurdish_words_ckb.parquet", buf.getvalue()), ("lex/NOTICE", b"notice")):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    dest, count = import_lexicon(bundle, tmp_path / "l.tsv.gz")
+    assert count == 2 and "خراپ" not in load_lexicon(dest)  # the bronze tier is left out
+
+
+def test_fallback_word_list():
+    lex = load_lexicon()  # the test environment has no imported list
+    assert lex.source == "fallback" and "لە" in lex and "کوردستان" in lex
+
+
+def _word_glyphs(drawn: str, index: int, chars: str, alternatives: tuple[str, ...]):
+    glyphs = visual(drawn)
+    glyphs[index].chars, glyphs[index].alternatives = chars, alternatives
+    return glyphs
+
+
+def test_word_list_settles_ambiguity_class():
+    # "ماڵەوە" drawn right to left; its last letter is a HEH/AE glyph left on HEH
+    glyphs = _word_glyphs("ەوەڵام", 0, "ه", ("ه", "ە"))
+    lines = order_page(glyphs)
+    assert lines[0].text == "ماڵەوه"
+    result = settle(lines, Lexicon({"ماڵەوە": 10}))
+    assert (result.glyphs, result.undecided) == (1, 0)
+    assert lines[0].text == "ماڵەوە" and glyphs[0].source == "wordlist" and not glyphs[0].alternatives
+
+
+def test_word_list_prefers_frequent_word_and_keeps_default_when_unknown():
+    glyphs = _word_glyphs("ەوەڵام", 0, "ه", ("ه", "ە"))
+    lines = order_page(glyphs)
+    settle(lines, Lexicon({"ماڵەوە": 2, "ماڵەوه": 50}))
+    assert lines[0].text == "ماڵەوه"  # the more frequent known spelling wins
+    glyphs = _word_glyphs("ەوەڵام", 0, "ه", ("ه", "ە"))
+    lines = order_page(glyphs)
+    result = settle(lines, Lexicon({"کورد": 1}))
+    assert result.undecided == 1 and lines[0].text == "ماڵەوه" and glyphs[0].source == "atlas"
+
+
+# -- extraction: the C3 fixture and the three layers (FR-03) -------------------------------------
+
+def test_c3_fixture_text_layer(tmp_path, sorani_font, ref_atlas):  # noqa: F811
+    doc = KurdPDF(_shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE), atlas=ref_atlas).extract()
+    page = doc.pages[0]
+    assert page.text is not None and cer(page.text, SORANI_SAMPLE) == 0.0
+    assert page.languages == {"ckb": 1} and doc.tools["zimankit"]
+    assert page.best_text() == page.text
+    off = KurdPDF(tmp_path / "s.pdf", atlas=ref_atlas, orthography=False).extract().pages[0]
+    assert off.text is None and off.best_text() == off.resolved
+
+
+def test_json_has_three_layers_and_versions(tmp_path, sorani_font, ref_atlas):  # noqa: F811
+    pdf = _shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE)
+    atlas = str(ref_atlas)
+    assert main(["--raw", str(pdf), "--format", "json", "--out", str(tmp_path / "o"), "--atlas", atlas]) == 0
+    data = json.loads((tmp_path / "o" / "s.json").read_text(encoding="utf-8"))
+    page = data["document"]["pages"][0]
+    assert {"raw", "resolved", "text", "languages"} <= set(page)
+    assert "zimankit" in data["document"]["tools"]
+
+
+# -- verification checks (FR-51) ------------------------------------------------------------------
+
+def test_low_verification_warns_and_strict_fails(tmp_path, sorani_font, ref_atlas, monkeypatch):  # noqa: F811
+    pdf = _shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE)
+    monkeypatch.setattr("kurdpdf.extract.Verifier.line", lambda self, line: (1, 10))
+    page = KurdPDF(pdf, atlas=ref_atlas).extract().pages[0]
+    assert page.verification == 0.1 and any(w.code == "low-verification" for w in page.warnings)
+    args = ["--raw", str(pdf), "--out", str(tmp_path / "o"), "--atlas", str(ref_atlas)]
+    assert main(args) == 0  # a warning only
+    assert main([*args, "--overwrite", "--strict"]) == 6
+    assert (tmp_path / "o" / "s.txt").exists()  # the files are still written
+    assert main([*args, "--overwrite", "--strict", "--min-verification", "0.05"]) == 0
+
+
+def test_cli_rule_and_lexicon_errors(tmp_path, latin_pdf, monkeypatch):
+    assert main(["--raw", str(latin_pdf), "--out", str(tmp_path), "--rules=-nope"]) == 3
+    assert main(["--raw", str(latin_pdf), "--out", str(tmp_path), "--lexicon", str(tmp_path / "x")]) == 3
+    assert main(["--raw", str(latin_pdf), "--out", str(tmp_path), "--min-verification", "2"]) == 3
+    cfg = tmp_path / "c.toml"
+    cfg.write_text('[orthography]\nrules = ["-nope"]\n', encoding="utf-8")
+    monkeypatch.setenv("KURDPDF_CONFIG", str(cfg))
+    assert main(["--raw", "inspect", str(latin_pdf)]) == 4
+
+
+def test_cli_lexicon_import_and_list(tmp_path, capsys, monkeypatch):
+    target = tmp_path / "lex.tsv.gz"
+    monkeypatch.setenv("KURDPDF_LEXICON", str(target))
+    src = tmp_path / "w.txt"
+    src.write_text("کوردستان\t3\nزمان\n", encoding="utf-8")
+    assert main(["--raw", "lexicon", "import", str(src)]) == 0
+    assert "2 words" in capsys.readouterr().out
+    with gzip.open(target, "rt", encoding="utf-8") as fh:
+        assert fh.readline() == "کوردستان\t3\n"
+    assert main(["--raw", "lexicon", "list"]) == 0
+    assert str(target) in capsys.readouterr().out
+    assert main(["--raw", "lexicon", "import", str(tmp_path / "missing.txt")]) == 3

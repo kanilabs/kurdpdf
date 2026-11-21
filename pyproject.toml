@@ -13,10 +13,16 @@ dependencies = [
     "pymupdf>=1.26,<2",
     "rich>=14,<15",
     "uharfbuzz>=0.50,<1",
+    "zimankit>=0.5.1,<0.6",
 ]
 
 [project.scripts]
 kurdpdf = "kurdpdf.cli:main"
+
+[project.optional-dependencies]
+lexicon = [
+    "pyarrow>=20",
+]
 
 [build-system]
 requires = ["uv_build>=0.13.5,<0.14.0"]

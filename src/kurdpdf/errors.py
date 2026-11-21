@@ -51,3 +51,10 @@ class ConfigError(KurdPDFError):
 class OutputError(KurdPDFError):
     exit_code = 5
     hint = "Use --overwrite to replace existing files, or choose another --out folder."
+
+
+class VerificationError(KurdPDFError):
+    """``--strict``: a page scored below the verification threshold (FR-51)."""
+
+    exit_code = 6
+    hint = "Check the pages named above, lower --min-verification, or run without --strict."

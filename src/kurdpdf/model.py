@@ -76,6 +76,7 @@ class Glyph:
     source: str | None = None  # tounicode, atlas, labels, self, name, blank; None = unresolved
     confidence: float = 0.0
     form: str = ""  # joining form when known: isol, init, medi, fina, liga, mark
+    alternatives: tuple[str, ...] = ()  # other characters of an undecided ambiguity class (FR-34)
 
 
 @dataclass(slots=True)
@@ -88,7 +89,8 @@ class Page:
     image_count: int
     raw: str
     resolved: str | None = None  # text rebuilt from resolved glyphs in logical order (FR-48)
-    text: str | None = None  # resolved text after orthography rules (phase 3)
+    text: str | None = None  # resolved text after the orthography rules (FR-03, FR-52)
+    languages: dict[str, int] = field(default_factory=dict)  # lines per language (FR-54)
     coverage: float | None = None  # resolved glyphs / visible glyphs with an outline or a code (FR-25)
     sources: dict[str, int] = field(default_factory=dict)  # glyph count per resolution source
     verification: float | None = None  # shape-back score 0..1, None when nothing could be shaped (FR-50)
@@ -115,6 +117,7 @@ class Document:
     fonts: list[FontInfo]
     pages: list[Page]
     warnings: list[ExtractionWarning] = field(default_factory=list)
+    tools: dict[str, str] = field(default_factory=dict)  # versions of the tools behind the text layers
 
     def to_dict(self) -> dict:
         return asdict(self)

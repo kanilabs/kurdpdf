@@ -10,15 +10,18 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation) and 2 (resolution core) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core) and 3 (Kurdish text) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
 - the resolver chain: ToUnicode checked against the atlas, the joining-form map check, labels, self-shaping, glyph names
 - position-based reading order and shape-back verification
 - TXT and JSON export
+- the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
+- the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules
+- the verification threshold warning and `--strict` (exit code 6)
 
-C4 legacy tables, zimankit orthography, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
+C4 legacy tables, OCR, Markdown and DOCX are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
 ## Commands
 
@@ -38,7 +41,7 @@ Filter long output (`| tail -40`). Never paste full logs or whole JSON exports i
 2. **HarfBuzz is the only glyph engine.** Load, draw, measure and shape font programs with `uharfbuzz`. Do not add fontTools, FreeType bindings or other font parsers for glyph work. PyMuPDF is used for PDF structure, text traces, rendering and font-program extraction.
 3. **Identify fonts by glyph outline fingerprints, not by names.** Subset tags and internal names differ between producers (BaseFont `UnikurHI` is internally `Unikugor`). Use names only as hints.
 4. **Kurdish language logic goes through zimankit** (`pip install zimankit`): normalization, orthography and the word list. Do not write your own Sorani normalizer or word list.
-5. **Faithful first.** Raw output must not change the text. Normalization is a separate, opt-in step.
+5. **Faithful first.** The `raw` and `resolved` layers never change the text. Normalization happens only in the separate `text` layer, through the zimankit wrapper in `text/orthography.py`. That wrapper never removes content (digits, URLs, emails, emoji, harakat, tatweel, ZWNJ). Every rule is named and can be turned off, and `--no-orthography` or `--layer resolved` gives the untouched text.
 6. **No attribution to AI tools** in commits, PRs, issues, code comments or docs. Do not cite or credit other Kurdish PDF projects in code or docs.
 7. Commit only when the maintainer asks.
 
@@ -61,7 +64,7 @@ Page methods: `raw`, `unicode`, `recovered`, `ocr`, `mixed`, `no-text` (scanned 
 
 ```
 src/kurdpdf/
-  cli.py, commands/      argparse CLI: convert, inspect, atlas, manual
+  cli.py, commands/      argparse CLI: convert, inspect, atlas, lexicon, manual
   extract.py             KurdPDF API: open, census, pages, warnings
   pdf/document.py        validation and opening (limits, password, encryption)
   pdf/runs.py            texttrace spans -> glyphs, span to font matching
@@ -74,6 +77,9 @@ src/kurdpdf/
   glyphs/verify.py       shape-back verification score
   layout/order.py        lines, spaces, joiners, bidi from glyph positions
   metrics.py             CER and WER
+  text/orthography.py    zimankit orthography wrapper, named rules, language gating (text layer)
+  text/lexicon.py        word list import, storage and lookup
+  text/ambiguity.py      settles ambiguity classes per word with the word list
   converters/            txt and json export (schema_version 1)
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)
 tests/                   pytest; fixtures generated at runtime

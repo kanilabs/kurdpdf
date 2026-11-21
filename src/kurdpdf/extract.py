@@ -2,7 +2,8 @@
 
 Pass 1 reads every page once for the font census and the document-local labels. Pass 2 traces
 the pages again, resolves each glyph, rebuilds the reading order from positions and verifies the
-result by shaping it back. Orthography (``Page.text``) comes in a later phase.
+result by shaping it back. Ambiguity classes are settled with the word list, and the zimankit
+orthography rules make the ``text`` layer from the resolved one (phase 3).
 """
 
 from __future__ import annotations
@@ -19,16 +20,21 @@ from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
 from .glyphs.gsub import check_font
 from .glyphs.resolve import FontContext, Resolver, document_labels
-from .glyphs.verify import Verifier, page_score
+from .glyphs.verify import Verifier
 from .layout.order import order_page
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
 from .pdf.census import classify_font, has_symbol_cmap
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
+from .text.ambiguity import settle
+from .text.lexicon import Lexicon, load_lexicon
+from .text.orthography import Orthography, zimankit_version
 
 SCANNED_IMAGE_SHARE = 0.5  # image area / page area above which a text-less page counts as scanned
 NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontClass.C6}
 MIN_COVERAGE = 0.6  # below this the resolved layer is not used and the page stays raw (FR-25)
+MIN_VERIFICATION = 0.8  # shape-back score below which a line or page is reported (FR-51)
+MIN_LINE_GLYPHS = 5  # shorter lines are too noisy to report on their own
 
 
 def _image_share(page: pymupdf.Page) -> tuple[int, float]:
@@ -114,6 +120,9 @@ class KurdPDF:
         max_file_mb: float | None = None,
         atlas: Atlas | str | Path | None = None,
         mark_unresolved: bool = False,
+        orthography: Orthography | bool | None = True,
+        lexicon: Lexicon | str | Path | None = None,
+        min_verification: float = MIN_VERIFICATION,
     ) -> None:
         self.path = Path(path)
         self._password = password
@@ -121,6 +130,11 @@ class KurdPDF:
         self._atlas_arg = atlas
         self._atlas: Atlas | None = None
         self.mark_unresolved = mark_unresolved
+        # True: the default rules; False or None: no text layer, the resolved layer is the best one
+        self.orthography = Orthography() if orthography is True else (orthography or None)
+        self._lexicon_arg = lexicon
+        self._lexicon: Lexicon | None = None
+        self.min_verification = min_verification
 
     @property
     def atlas(self) -> Atlas:
@@ -128,6 +142,13 @@ class KurdPDF:
             arg = self._atlas_arg
             self._atlas = arg if isinstance(arg, Atlas) else Atlas.load(arg) if arg else default_atlas()
         return self._atlas
+
+    @property
+    def lexicon(self) -> Lexicon:
+        if self._lexicon is None:
+            arg = self._lexicon_arg
+            self._lexicon = arg if isinstance(arg, Lexicon) else load_lexicon(arg)
+        return self._lexicon
 
     def extract(self, *, keep_glyphs: bool = False, pages: list[int] | None = None) -> Document:
         """Run extraction once. ``pages`` is a list of 1-based page numbers (default: all)."""
@@ -230,10 +251,33 @@ class KurdPDF:
                     f"{fi.name}: class {fi.font_class.value} ({fi.evidence})",
                 ))
         meta = {k: v for k, v in (doc.metadata or {}).items() if v}
+        tools = {"zimankit": zimankit_version()} if self.orthography else {}
+        if self._lexicon is not None:
+            tools["lexicon"] = f"{self._lexicon.source} ({len(self._lexicon)} words)"
         return Document(
             path=str(self.path), page_count=doc.page_count, metadata=meta,
-            fonts=infos, pages=out_pages, warnings=warnings,
+            fonts=infos, pages=out_pages, warnings=warnings, tools=tools,
         )
+
+    def _verify(self, page: Page, lines, verifier: Verifier) -> None:
+        """Shape-back score for the page, and a warning for lines below the threshold (FR-50, FR-51)."""
+        matched = total = low = 0
+        try:
+            for line in lines:
+                m, t = verifier.line(line)
+                matched += m
+                total += t
+                if t >= MIN_LINE_GLYPHS and m / t < self.min_verification:
+                    low += 1
+        except Exception as exc:  # verification is a check, never a reason to lose the text
+            page.warnings.append(ExtractionWarning(
+                "verify-failed", f"shape-back verification failed: {exc}", page.number))
+            return
+        page.verification = round(matched / total, 4) if total else None
+        if low:
+            page.warnings.append(ExtractionWarning(
+                "low-verification", f"{low} line(s) scored below {self.min_verification:.2f} when shaped back; "
+                "their text may be wrong", page.number))
 
     def _resolve_page(self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier,
                       keep_glyphs: bool) -> None:
@@ -255,11 +299,22 @@ class KurdPDF:
             page.warnings.append(ExtractionWarning(
                 "low-coverage", f"only {page.coverage:.0%} of the glyphs could be resolved; raw text kept", n))
             return
+        if any(g.alternatives for g in glyphs):
+            settled = settle(lines, self.lexicon)
+            if settled.glyphs:
+                page.sources = dict(Counter(g.source for g in glyphs if not g.invisible
+                                            and g.source not in (None, "blank")).most_common())
+            if settled.undecided:
+                page.warnings.append(ExtractionWarning(
+                    "ambiguous", f"{settled.undecided} word(s) with glyphs that draw more than one letter "
+                    "were not found in the word list; the Sorani default was kept", n))
         page.resolved = "\n".join(line.text for line in lines if line.text)
-        try:
-            page.verification = page_score(verifier, lines)
-        except Exception as exc:  # verification is a check, never a reason to lose the text
-            page.warnings.append(ExtractionWarning("verify-failed", f"shape-back verification failed: {exc}", n))
+        self._verify(page, lines, verifier)
+        if self.orthography is not None and page.resolved:
+            try:
+                page.text, page.languages = self.orthography.page(page.resolved)
+            except Exception as exc:  # the text layer is optional; the resolved layer stays
+                page.warnings.append(ExtractionWarning("orthography-failed", f"orthography rules failed: {exc}", n))
         only_map = set(page.sources) <= {"tounicode"} and not stats.replaced and not stats.partial
         page.method = PageMethod.UNICODE if only_map else PageMethod.RECOVERED
         if stats.unresolved:

@@ -43,6 +43,7 @@ class Line:
     items: list[Item] = field(default_factory=list)  # visual order, left to right
     rtl: bool = True
     text: str = ""  # logical order
+    logical: list[Item] = field(default_factory=list)  # items in logical order
 
 
 def _char_kind(ch: str) -> str:
@@ -255,7 +256,7 @@ def _add_joiners(logical: list[Item]) -> None:
             it.text += ZWNJ
 
 
-def _join_text(logical: list[Item]) -> str:
+def join_text(logical: list[Item]) -> str:
     return "".join(MIRROR[it.text] if it.visual and it.level % 2 == 1 and it.text in MIRROR else it.text
                    for it in logical)
 
@@ -270,7 +271,8 @@ def order_line(glyphs: list[Glyph], mark_unresolved: bool = False) -> Line:
     line = Line(y=glyphs[0].origin[1] if glyphs else 0.0, items=items, rtl=rtl)
     logical = to_logical(items)
     _add_joiners(logical)
-    line.text = _join_text(logical).strip()
+    line.logical = logical
+    line.text = join_text(logical).strip()
     return line
 
 

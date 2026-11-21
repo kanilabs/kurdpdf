@@ -22,7 +22,7 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 | Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
 | `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
 | `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Raw text is gibberish. Legacy tables come in phase 4. Report the font names from `inspect`. |
-| `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode stay partial until the word list (phase 3). |
+| `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode (rezman.pdf) still stay partial: the document-wide word-list choice for those glyphs is not done yet. |
 | `font-c5` warning: MSTT31 or Type 3 font | C5 | Needs glyph OCR (phase 6). |
 | `font-c6` warning: font not embedded or not loadable | C6 | Needs OCR (phase 6). |
 | method `no-text` with warning `scanned` | C7 | Scanned page; needs OCR (phase 6). |
@@ -51,6 +51,7 @@ Exit codes:
 | 3 | input error (not a PDF, corrupt, password, limits, page range) |
 | 4 | config error |
 | 5 | output error |
+| 6 | `--strict`: a page scored below `--min-verification` |
 
 From Python:
 
@@ -74,4 +75,5 @@ for f in doc.fonts:
 
 - Never commit or upload the user's PDFs. They are private test material.
 - Report the classes found and what is not recoverable yet. Do not present broken text as a result.
-- Kurdish normalization (zimankit) is opt-in and separate from faithful extraction.
+- The `text` layer (zimankit orthography) is a separate layer. `raw` and `resolved` are never normalized. Use `--layer resolved` or `--no-orthography` for the untouched recovered text, and `--rules=-name` to turn off a single rule.
+- An `ambiguous` warning means look-alike letters were left on the Sorani default. Importing a word list (`kurdpdf lexicon import`) usually settles them.

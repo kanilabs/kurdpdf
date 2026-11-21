@@ -110,11 +110,3 @@ def _segments(items: list[Item]) -> list[list[Item]]:
             seg.pop()
     return [s for s in segs if s]
 
-
-def page_score(verifier: Verifier, lines: list[Line]) -> float | None:
-    matched = total = 0
-    for line in lines:
-        m, t = verifier.line(line)
-        matched += m
-        total += t
-    return round(matched / total, 4) if total else None

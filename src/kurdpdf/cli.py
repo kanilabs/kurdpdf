@@ -18,8 +18,9 @@ from .config import VIEWS, load_config
 from .converters import FORMATS
 from .errors import KurdPDFError, PasswordError
 from .output import Output
+from .text.orthography import RULES
 
-COMMANDS = ("convert", "inspect", "atlas", "manual")
+COMMANDS = ("convert", "inspect", "atlas", "lexicon", "manual")
 
 EXIT_CODES = """exit codes:
   0  success
@@ -28,6 +29,7 @@ EXIT_CODES = """exit codes:
   3  input problem: not a PDF, damaged, password, empty, over a limit
   4  config file problem
   5  output problem: file exists (use --overwrite)
+  6  --strict: a page scored below the verification threshold
 """
 
 
@@ -65,6 +67,17 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--compact", action="store_true", help="one-line JSON. Example: --compact")
     p.add_argument("--atlas", metavar="FILE",
                    help="glyph atlas to use instead of the user and shipped ones. Example: --atlas my.json.gz")
+    p.add_argument("--lexicon", metavar="FILE",
+                   help="word list to use instead of the imported one. Example: --lexicon words.tsv.gz")
+    p.add_argument("--no-orthography", action="store_true",
+                   help="do not make the orthography (text) layer; the resolved layer is the best one. "
+                        "Example: --no-orthography")
+    p.add_argument("--rules", metavar="LIST",
+                   help=f"turn orthography rules off (-name) or on (+name): {', '.join(RULES)}. "
+                        "Example: --rules=-initial-r,+strip-harakat")
+    p.add_argument("--min-verification", type=float, metavar="X",
+                   help="shape-back score (0-1) below which lines and pages are reported (default 0.8). "
+                        "Example: --min-verification 0.9")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -105,6 +118,8 @@ def build_parser() -> argparse.ArgumentParser:
                            "(the PDF's text layer). Example: --layer raw")
     conv.add_argument("--mark-unresolved", action="store_true",
                       help="write U+FFFD for glyphs no source could identify. Example: --mark-unresolved")
+    conv.add_argument("--strict", action="store_true",
+                      help="fail (exit code 6) when a page scores below --min-verification. Example: --strict")
     _common(conv)
 
     ins = sub.add_parser(
@@ -138,6 +153,25 @@ def build_parser() -> argparse.ArgumentParser:
     ab.add_argument("--fresh", action="store_true", help="start empty instead of adding to the file. Example: --fresh")
     al = atl_sub.add_parser("list", help="show the atlases in use", description="Show the atlases in use.")
     al.add_argument("--fonts", action="store_true", help="also list every reference font. Example: --fonts")
+    lex = sub.add_parser(
+        "lexicon", help="import or show the Sorani word list",
+        description="The word list settles glyphs that draw more than one letter (HEH/AE, YEH, KAF). "
+                    "KurdPDF ships none: import one you have, such as the zimankit lexicon bundle. "
+                    "It is stored in your user data folder with its licence notice.",
+        epilog="examples:\n  kurdpdf lexicon import zimankit-lexicon-0.5.0.tar.zst\n"
+               "  kurdpdf lexicon import words.csv\n  kurdpdf lexicon list",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    lex_sub = lex.add_subparsers(dest="lexicon_command", metavar="action", required=True)
+    li = lex_sub.add_parser("import", help="import a word list",
+                            description="Import a zimankit lexicon bundle (.tar.zst), a Parquet file with "
+                                        "word/frequency columns (needs the 'lexicon' extra), or a CSV/TSV/TXT "
+                                        "list of words with optional frequencies.")
+    li.add_argument("path", help="word list file. Example: words.tsv")
+    li.add_argument("--output", metavar="FILE", help="file to write (default: the user word list). "
+                    "Example: --output words.tsv.gz")
+    ll = lex_sub.add_parser("list", help="show the word list in use", description="Show the word list in use.")
+    ll.add_argument("--lexicon", metavar="FILE", help="word list file to show. Example: --lexicon words.tsv.gz")
     sub.add_parser("manual", help="print the full manual", description="Print the full manual.")
     return parser
 
@@ -170,6 +204,10 @@ def _run_command(args, cfg, out: Output) -> int:
         from .commands import atlas
 
         return atlas.run(args, cfg, out)
+    if args.command == "lexicon":
+        from .commands import lexicon
+
+        return lexicon.run(args, cfg, out)
     from .commands import inspect
 
     return inspect.run(args, cfg, out)

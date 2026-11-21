@@ -43,8 +43,8 @@ Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are 
 
 1. Foundation: done.
 2. Resolution core: done. Atlas, resolver chain, joining-form map check, position ordering, verification. Measure with `kurdpdf.metrics.cer` on generated fixtures (`tests/test_resolution.py`).
-3. Kurdish text (next): zimankit orthography, ambiguity classes, word list (also needed for Word glyph-order maps such as rezman.pdf).
-4. Legacy fonts: C4 tables, fuzzy matching for C5.
+3. Kurdish text: done. zimankit orthography wrapper (`text/orthography.py`), language gating, word list import (`text/lexicon.py`), ambiguity classes per word (`text/ambiguity.py`), verification threshold and `--strict`. Still open: a document-wide word-list choice for glyph ids in bad joining-form groups (Word glyph-order maps such as rezman.pdf).
+4. Legacy fonts (next): C4 tables, fuzzy matching for C5.
 5. Exports: DOCX, Markdown, furniture removal.
 6. OCR: C5, C6 and scanned pages. Scanned pages are about 35% of the corpus.
 

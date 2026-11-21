@@ -5,13 +5,11 @@ from __future__ import annotations
 from ..converters import to_json
 from ..extract import KurdPDF
 from ..output import Output
-from .atlas import load_atlas
+from . import extractor_options
 
 
 def run(args, cfg, out: Output) -> int:
-    doc = KurdPDF(args.input, args.password, max_pages=args.max_pages or cfg.limits.max_pages,
-                  max_file_mb=args.max_file_mb or cfg.limits.max_file_mb,
-                  atlas=load_atlas(args.atlas)).extract(pages=args.pages)
+    doc = KurdPDF(args.input, args.password, **extractor_options(args, cfg)).extract(pages=args.pages)
     if args.json:
         out.text(to_json(doc, compact=args.compact))
         return 0

@@ -245,10 +245,12 @@ class Resolver:
             stats.ambiguous += 1
             conf = min(conf, 0.75)
         self._set(g, chars, source, conf, "" if form == "label" else form)
+        if entry.ambiguous and hint not in entry.chars:  # the word list may settle it later
+            g.alternatives = (chars, *sorted(c for c in entry.chars if c != chars))
 
     @staticmethod
     def _set(g: Glyph, chars: str, source: str | None, conf: float, form: str) -> None:
-        g.chars, g.source, g.confidence, g.form = chars, source, conf, form
+        g.chars, g.source, g.confidence, g.form, g.alternatives = chars, source, conf, form, ()
 
 
 def _compatible(value: str, entry: Entry) -> bool:

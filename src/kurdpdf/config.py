@@ -44,11 +44,31 @@ class AtlasConfig:
 
 
 @dataclass(slots=True)
+class OrthographyConfig:
+    enabled: bool = True  # make the text layer with the zimankit rules (FR-52)
+    rules: list[str] = field(default_factory=list)  # e.g. ["-initial-r", "+strip-harakat"] (FR-04)
+
+
+@dataclass(slots=True)
+class LexiconConfig:
+    path: str | None = None  # word list file (default: the imported one in the user data folder)
+
+
+@dataclass(slots=True)
+class ChecksConfig:
+    min_verification: float = 0.8  # shape-back score below which lines and pages are reported (FR-51)
+    strict: bool = False  # a page below the threshold fails the run (exit code 6)
+
+
+@dataclass(slots=True)
 class Config:
     output: OutputConfig = field(default_factory=OutputConfig)
     console: ConsoleConfig = field(default_factory=ConsoleConfig)
     limits: LimitsConfig = field(default_factory=LimitsConfig)
     atlas: AtlasConfig = field(default_factory=AtlasConfig)
+    orthography: OrthographyConfig = field(default_factory=OrthographyConfig)
+    lexicon: LexiconConfig = field(default_factory=LexiconConfig)
+    checks: ChecksConfig = field(default_factory=ChecksConfig)
     source: str | None = None  # file the values came from
 
 
@@ -60,6 +80,17 @@ def config_path() -> Path:
     else:
         base = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config"))
     return base / "kurdpdf" / "config.toml"
+
+
+def user_data_dir() -> Path:
+    """Per-user data folder for the atlas and the word list (never inside the package)."""
+    if sys.platform == "win32":
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / "kurdpdf"
 
 
 def _check_type(section: str, key: str, value, default) -> None:

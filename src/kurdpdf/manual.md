@@ -5,9 +5,10 @@ broken text layer: wrong letters, Arabic presentation forms, legacy Latin-mapped
 at all. KurdPDF does not trust that layer. It reads the font programs embedded in the PDF with
 HarfBuzz and identifies glyphs by their outlines.
 
-Status: phase 2. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
-reading order from glyph positions, and verifies the result by shaping it again. Legacy fonts
-(Ali-K and others), Kurdish orthography, Markdown, DOCX and OCR come in later releases. The census
+Status: phase 3. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
+reading order from glyph positions, verifies the result by shaping it again, settles look-alike
+letters with a word list, and applies the Sorani orthography rules in a separate text layer.
+Legacy fonts (Ali-K and others), Markdown, DOCX and OCR come in later releases. The census
 already tells you which pages need them.
 
 Build an atlas once before converting. Without one, only the PDF's own text layer is used:
@@ -20,6 +21,7 @@ Build an atlas once before converting. Without one, only the PDF's own text laye
     kurdpdf convert INPUT... [options]   extract and write files
     kurdpdf inspect FILE.pdf [options]   show fonts, classes, pages, warnings; writes nothing
     kurdpdf atlas build|list [options]   build or show the glyph atlas
+    kurdpdf lexicon import|list [...]    import or show the Sorani word list
     kurdpdf manual                       this text
 
 Global options (before the command): `--raw`, `--verbose`, `--view table|console|pprint`,
@@ -42,6 +44,11 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--layer best\|resolved\|raw` | text written to TXT: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer |
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
 | `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
+| `--lexicon FILE` | use this word list instead of the imported one (also for `inspect`) |
+| `--no-orthography` | no `text` layer; the resolved layer is the best one |
+| `--rules=-name,+name` | turn orthography rules off or on (see "Orthography") |
+| `--min-verification X` | shape-back score (0 to 1, default 0.8) below which lines and pages are reported |
+| `--strict` | exit code 6 when a page scores below `--min-verification`; files are still written |
 
 A failed file does not stop a batch. The summary lists done, warned and failed files.
 
@@ -60,6 +67,21 @@ under PATH with HarfBuzz and adds its glyphs to the user atlas (`$KURDPDF_ATLAS`
 starts over and `--output FILE` writes elsewhere. Use fonts you have the right to use.
 `kurdpdf atlas list [--fonts]` shows the atlases in use.
 
+### lexicon
+
+The word list settles glyphs that draw more than one letter. KurdPDF ships none.
+`kurdpdf lexicon import FILE` reads one you have and stores it as `word<TAB>frequency` in
+`$KURDPDF_LEXICON`, or `~/.local/share/kurdpdf/lexicon-ckb.tsv.gz` on Linux. A `NOTICE` file
+from the source is kept next to it as `lexicon-ckb.NOTICE`; respect its licence. Accepted:
+
+- the zimankit lexicon bundle (`zimankit-lexicon-*.tar.zst`). Its lowest quality tier is skipped.
+- a Parquet file with `word` and optional `frequency` and `quality_tier` columns. This needs
+  pyarrow: `pip install 'kurdpdf[lexicon]'`.
+- CSV, TSV or TXT (optionally `.gz`): one word per row, with an optional frequency column.
+
+Without an imported list, a few dozen common function words are used. `kurdpdf lexicon list`
+shows the list in use.
+
 ## How glyphs are resolved
 
 For each glyph the first source that passes its check wins:
@@ -71,12 +93,53 @@ For each glyph the first source that passes its check wins:
 4. Labels learned from trusted fonts in the same document.
 5. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
 
-Anything else stays unresolved; it is never guessed. When one outline stands for several
-characters (ک/ك, ی/ي, ە/ه), the ToUnicode value decides if it is one of them, else the Sorani
-letter. Pages where less than 60% of glyphs resolve keep the raw text (`low-coverage`).
+Anything else stays unresolved; it is never guessed. Pages where less than 60% of glyphs resolve
+keep the raw text (`low-coverage`).
+
+When one outline stands for several characters (ک/ك, ی/ي, ە/ه), the choice is made in this order:
+
+1. The ToUnicode value, if it is one of them.
+2. The word list. Each combination of the word's letters is tried, and the most frequent known
+   word wins (source `wordlist`).
+3. Otherwise the Sorani letter, with an `ambiguous` warning.
+
+Every line is shaped back with HarfBuzz and compared with the drawn glyphs. Lines of five or more
+glyphs that score below `--min-verification` give a `low-verification` warning.
 
 Methods: `unicode` (ToUnicode only, all checked), `recovered` (other sources were needed),
 `raw` (too little resolved), `no-text`.
+
+## Orthography
+
+The `text` layer is the resolved text after zimankit's Sorani orthography rules. It is made only
+for lines identified as Central Kurdish. Lines shorter than three words take the page's language.
+The `raw` and `resolved` layers are never changed.
+
+These are always applied:
+
+- Arabic letters become their Sorani forms (ك→ک, ي→ی).
+- ه+ZWNJ becomes ە.
+- Spacing and joiners are cleaned.
+
+These are always kept:
+
+- digits, as written
+- URLs, e-mail addresses and emoji
+- ZWNJ between letters
+
+Named rules:
+
+| Rule | Default | Effect |
+|---|---|---|
+| `punctuation` | on | `, ; ?` and `٪` become `، ؛ ؟ %` |
+| `legacy-heh` | on | word-final ه becomes ە, only in text zimankit detects as legacy encoded |
+| `initial-r` | on | word-initial ر becomes ڕ |
+| `initial-hamza` | on | ئ is added before a word-initial vowel |
+| `strip-harakat` | off | remove short-vowel marks |
+| `strip-tatweel` | off | remove tatweel |
+
+Example: `--rules=-initial-r,+strip-harakat`. In the config file: `[orthography] rules = [...]`.
+The zimankit version is recorded in the JSON under `tools`.
 
 ## Font classes
 
@@ -102,11 +165,19 @@ warning and need OCR.
                   to_unicode, loadable, glyph_count, upem, tables, font_class, evidence,
                   pages, glyphs_used, distinct_fingerprints}],
        "pages": [{number, method, width, height, glyph_count, image_count,
-                  raw, resolved, text, warnings, glyphs?}],
-       "warnings": [{code, message, page}]}}
+                  raw, resolved, text, languages, coverage, sources, verification,
+                  warnings, glyphs?}],
+       "warnings": [{code, message, page}],
+       "tools": {"zimankit": "...", "lexicon": "..."}}}
 
-`raw` is the PDF text layer. `resolved` (glyph recovery) and `text` (orthography) are `null`
-until those phases exist. Text output uses the most processed layer available.
+There are three text layers:
+
+- `raw` is the PDF's text layer.
+- `resolved` is the text rebuilt from the identified glyphs.
+- `text` is the resolved text after the orthography rules.
+
+A layer that could not be made is `null`. Text output uses the most processed layer available.
+`languages` counts the page's lines per language.
 
 ## Config file
 
@@ -132,6 +203,17 @@ Unknown keys are an error.
     [atlas]
     font_dirs = ["/path/to/reference/fonts"]   # used by `atlas build` when --font is not given
 
+    [orthography]
+    enabled = true
+    rules = ["-initial-r"]
+
+    [lexicon]
+    path = "/path/to/words.tsv.gz"   # default: the imported word list
+
+    [checks]
+    min_verification = 0.8
+    strict = false
+
 ## Exit codes
 
 | Code | Meaning |
@@ -142,6 +224,7 @@ Unknown keys are an error.
 | 3 | input problem: not a PDF, damaged, password, empty, over a limit |
 | 4 | config file problem |
 | 5 | output file exists (use `--overwrite`) |
+| 6 | `--strict`: a page scored below the verification threshold |
 
 ## Privacy and safety
 

@@ -6,7 +6,7 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 6 (OCR). What works now:
+Phase 7 (batch and release). What works now:
 
 - Validation of the input PDF.
 - A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
@@ -22,16 +22,15 @@ Phase 6 (OCR). What works now:
 - Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag) and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
 
 - OCR with Tesseract, when it is installed: scanned pages, pages where too few glyphs could be identified, and single lines with many unidentified glyphs (opaque C5 fonts). The OCR text goes through the same orthography layer and page structure; the PDF's own text layer is kept. Accuracy is measured in [docs/ocr.md](docs/ocr.md). Without Tesseract you get a warning with install steps.
-
-Other legacy families (Mewlewi, Halabja) come in later phases.
+- Batch conversion of files, folders and globs with a progress bar. A file that fails, for any reason, does not stop the others.
 
 ## Install
 
 ```sh
-uv sync            # Python 3.14+
-uv sync --extra lexicon   # optional: pyarrow, to import Parquet word lists
-uv run kurdpdf --help
+pipx install kurdpdf      # or: uv tool install kurdpdf (Python 3.14+)
 ```
+
+From source: `uv sync`, then `uv run kurdpdf --help`. See [docs/install.md](docs/install.md).
 
 For OCR, install Tesseract 5 (`apt install tesseract-ocr`, `brew install tesseract`) and put a Central Kurdish model (`ckb.traineddata`) in `~/.local/share/kurdpdf/tessdata` or a folder named with `--tessdata`. See [docs/ocr.md](docs/ocr.md).
 
@@ -67,17 +66,36 @@ print(doc.pages[0].best_text())
 | C5 | Opaque font program (MSTT31, Type 3) |
 | C6 | Font not embedded or not loadable |
 
-Scanned pages are reported as page method `no-text`.
+Scanned pages are reported as page method `no-text` and read by OCR when Tesseract is installed. Details in [docs/fonts-and-atlas.md](docs/fonts-and-atlas.md).
+
+## Known limits
+
+- Without an atlas built from fonts like the ones in your PDFs, broken text layers (C2) can only be partly recovered.
+- Legacy families other than Ali-K, Ali-A and Zanest (Mewlewi, Halabja) are not read yet.
+- OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](docs/ocr.md).
+- Tables are read as lines of text; their cells are not kept.
+- Pages with two columns on the same baselines are read across.
+
+## Roadmap
+
+- Tables for more legacy families.
+- Table structure in the exports.
+- Desktop and web apps on the same API.
+
+## Documentation
+
+[Install](docs/install.md) · [Usage](docs/usage.md) · [Fonts and atlas](docs/fonts-and-atlas.md) · [OCR](docs/ocr.md) · [Architecture](docs/architecture.md) · [Kurdish support checks](docs/kurdish-support.md) · [Development](docs/development.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md). The full manual: `kurdpdf manual`.
 
 ## Development
 
 ```sh
 uv run pytest
-uv run ruff check
+uv run ruff check .
+uv run ruff format --check .
 ```
 
 Test PDFs are generated at test time. Real sample PDFs and fonts are kept locally and never committed. See [AGENTS.md](AGENTS.md).
 
 ## License
 
-GPL-3.0-or-later.
+GPL-3.0-or-later; see [LICENSE](LICENSE). PyMuPDF is AGPL-3.0: running KurdPDF as a network service also means meeting the AGPL terms for PyMuPDF.

@@ -1,0 +1,26 @@
+# Changelog
+
+## 0.1.0 (unreleased)
+
+First release.
+
+- Font census: every font gets a class (C1–C6, latin, unused) from its map, its program and its
+  glyph outlines. ToUnicode maps that disagree with the font's own joining forms are caught.
+- Glyph atlas built locally from Unicode reference fonts (`kurdpdf atlas build`); glyphs are
+  matched by HarfBuzz outline fingerprints.
+- Per-glyph resolution: ToUnicode checked against the atlas, the atlas, document labels, the
+  font's own cmap and GSUB, glyph names. Unresolved glyphs are reported, never guessed.
+- Reading order from glyph positions: lines, spaces, ZWNJ, mixed right-to-left and left-to-right
+  text; pages with `/Rotate`.
+- Shape-back verification score per line and page; `--strict`.
+- Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
+  separate marks joined to their letters.
+- Sorani word list import (`kurdpdf lexicon import`) to settle look-alike letters.
+- Orthography layer with zimankit, per line by language, with named rules.
+- Page structure: paragraphs, headings, lists, furniture; two-page scans read right page first.
+- Export to TXT, Markdown, DOCX (right-to-left, complex-script font, Kurdish language tag) and
+  JSON with a shipped JSON Schema.
+- OCR with Tesseract for scanned pages, low-coverage pages and lines with many unresolved glyphs
+  (method `mixed`); measured accuracy in `docs/ocr.md`.
+- Batch conversion of files, folders and globs, with a progress bar; a failed file does not stop
+  the batch.

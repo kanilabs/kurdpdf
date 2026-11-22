@@ -1,0 +1,70 @@
+# Architecture
+
+How a PDF becomes text. Module paths are under `src/kurdpdf/`.
+
+## Pipeline
+
+```
+open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
+                                       │
+                 per page (pass 2) ◄───┘
+                   │
+                   ├─ no visible glyphs, mostly image ─► OCR page
+                   ├─ glyphs ─► resolve ─► order ─► verify ─► weak lines? ─► OCR lines / page
+                   │                                          low coverage? ─► OCR page
+                   └─ text layers: raw, resolved, text (orthography)
+                                       │
+                 structure: blocks, furniture across pages
+                                       │
+                 export: txt, md, docx, json
+```
+
+1. **Open** (`pdf/document.py`): file size and page limits, password, encryption. PDF actions,
+   JavaScript and attachments are never touched.
+2. **Census** (`pdf/census.py`, `pdf/runs.py`): every page's text trace is turned into glyphs
+   (glyph ID, ToUnicode value, font, position, box). Each font program is loaded with HarfBuzz
+   (`glyphs/faces.py`), each distinct glyph gets an outline fingerprint once per document
+   (`glyphs/fingerprint.py`), and each font gets a class (C1–C6, latin, unused) from its map, its
+   program and what it draws.
+3. **Map checks** (`glyphs/gsub.py`): a ToUnicode map that disagrees with the joining forms in the
+   font's own GSUB table turns a C1 font into C2.
+4. **Legacy tables** (`glyphs/legacy.py`): C4 fonts are matched to a shipped family table by
+   fingerprint.
+5. **Resolve** (`glyphs/resolve.py`): each glyph gets characters from the first source that passes
+   its check: ToUnicode checked against the atlas, the legacy table, the atlas
+   (`glyphs/atlas.py`), labels learned from trusted fonts in the same document, the font's own cmap
+   and GSUB, glyph names. Look-alike letters are settled with the word list
+   (`text/ambiguity.py`, `text/lexicon.py`). Unresolved glyphs stay unresolved.
+6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
+   positions, not from the order in the content stream.
+7. **Verify** (`glyphs/verify.py`): each line's text is shaped again with the document's fonts and
+   compared with the glyphs drawn; each page gets a score.
+8. **OCR** (`ocr/`): pages and lines the steps above could not read (see [ocr.md](ocr.md)).
+9. **Orthography** (`text/orthography.py`): the zimankit Sorani rules make the `text` layer, only
+   on lines identified as Central Kurdish.
+10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists and furniture, using all pages
+    (running headers are found by repetition).
+11. **Export** (`converters/`): TXT, Markdown, DOCX and JSON. The JSON Schema is
+    `data/kurdpdf.schema.json`.
+
+`extract.py` holds the `KurdPDF` class that runs these steps; `cli.py` and `commands/` are the
+command line on top of it.
+
+## Rules the code keeps
+
+- **Faithful layers.** `raw` is the PDF's text layer and `resolved` is the text from identified
+  glyphs; neither is normalized. Only the `text` layer applies orthography, and every rule there
+  has a name and can be turned off.
+- **No guessing.** A glyph no source identifies is reported, not filled in.
+- **HarfBuzz only** for loading, drawing, measuring and shaping fonts. PyMuPDF is used for PDF
+  structure, text traces, rendering and extracting font programs.
+- **Outlines, not names**, identify fonts and glyphs.
+- **Local only.** No network calls. OCR runs the local `tesseract` program on images in a private
+  temporary folder.
+
+## Data model
+
+`model.py`: `Document` has `fonts` (`FontInfo`), `pages` (`Page`), `warnings` and `tools`. A
+`Page` has the method (`raw`, `unicode`, `recovered`, `ocr`, `mixed`, `no-text`), the three text
+layers, coverage, the count of characters per source, the verification score, blocks, warnings,
+OCR details and, on request, every glyph.

@@ -1,0 +1,85 @@
+# Fonts and the glyph atlas
+
+KurdPDF does not trust a PDF's text layer. It reads the font programs embedded in the PDF with
+HarfBuzz and decides, font by font, how far the text layer can be trusted and what to use where it
+cannot.
+
+## Font classes
+
+`kurdpdf inspect book.pdf --fonts` shows each font's class and the evidence for it.
+
+| Class | What it is | How it is read |
+|---|---|---|
+| C1 | Unicode font with a good ToUnicode map | the map, checked against the atlas |
+| C2 | the map is wrong (U+FFFD, private-use characters, or letters that disagree with the font's own joining forms), but the program loads | the atlas by outline, labels learned from other fonts in the document, the font's own cmap and GSUB, the word list |
+| C3 | Arabic presentation forms, often in visual order | mapped back to base letters; order rebuilt from glyph positions |
+| C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A and Zanest |
+| C5 | opaque program (MSTT31 fonts, Type 3) | OCR of the lines it covers |
+| C6 | no usable program (not embedded, or HarfBuzz cannot load it) | OCR |
+| latin | no Arabic-script text | the map as is |
+| unused | listed but draws nothing | ignored |
+
+Fonts are identified by **glyph outline fingerprints**, never by name alone: the same font is
+often renamed or subset differently by each PDF producer. A fingerprint is the glyph outline drawn
+through HarfBuzz, scaled to a 1000-unit em, rounded to whole units and hashed. The same glyph in
+any subset of a font, and in the full font file, gives the same fingerprint.
+
+## The atlas
+
+The atlas maps fingerprints to characters and their joining form. It is built on your machine from
+Unicode Kurdish fonts you have, and is not shipped.
+
+```sh
+kurdpdf atlas build --font ~/fonts/kurdish --font /usr/share/fonts/truetype/noto
+kurdpdf atlas list --fonts
+```
+
+For each font, KurdPDF shapes every Sorani and Arabic letter in each joining form, digits,
+punctuation, marks and common two-letter ligatures with HarfBuzz, and records the fingerprint of
+each glyph it draws. Fonts already in the atlas are skipped; `--fresh` starts over. Fonts without
+the Arabic-script letters are skipped.
+
+The more of the fonts used by your PDFs the atlas holds, the more glyphs can be identified.
+Coverage and the page method in `inspect` show how well it works for a given PDF. A glyph the atlas
+does not know is left unresolved and reported; it is never guessed.
+
+The atlas holds fingerprints and labels, not outlines. Still, build it only from fonts you have the
+right to use.
+
+## Legacy fonts
+
+Ali-K, Ali-A and Zanest fonts put every Kurdish letter in a fixed *slot* (a Latin or symbol code
+point). A legacy table maps each slot to the letter and joining form it draws. The tables ship in
+`src/kurdpdf/data/legacy/` and are identified by fingerprints, so a renamed font still matches.
+Some letters are drawn as a base glyph plus a separate mark (ڕ ڵ ۆ ێ); the mark is joined to the
+letter under or over it by position.
+
+### Adding a legacy family
+
+1. Collect the family's font files and a set of Unicode reference fonts.
+2. Derive the tables: a slot takes the letter of the reference glyph with the same outline.
+
+   ```python
+   from kurdpdf.glyphs.legacy import TABLE_DIR, derive_tables
+
+   tables, stats = derive_tables(legacy=["fonts/legacy/"], reference=["fonts/unicode/"])
+   for family, table in tables.items():
+       table.save(TABLE_DIR / f"{family}.json.gz")
+   ```
+
+   Fonts are sorted into families by name with `NAME_HINTS` in `glyphs/legacy.py`; add a pattern
+   for the new family there (and to `PRIORITY` if it shares outlines with another family).
+3. Slots no reference glyph matches can be set by hand in `EXTRA`, and mark glyphs in `MARKS`.
+4. Make a PDF with the font in `temp-different-pdf-files/` (never committed), run
+   `kurdpdf inspect`, and add a test with the expected class and text to `tests/test_realpdf.py`.
+   Add a synthetic test in `tests/test_legacy.py` as well.
+
+## Reporting a font that fails
+
+Open an issue with:
+
+- the output of `kurdpdf inspect book.pdf --fonts` and `--page-table`
+- the font name and the producer from the PDF metadata
+- a page number, and what the text should say on a line or two
+
+Do not attach the font or the PDF unless you have the right to share them.

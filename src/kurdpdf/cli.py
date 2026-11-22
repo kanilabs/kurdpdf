@@ -10,6 +10,7 @@ import argparse
 import getpass
 import os
 import sys
+import traceback
 from importlib import resources
 from pathlib import Path
 
@@ -332,6 +333,14 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         out.error("interrupted")
         return 130
+    except Exception as exc:  # FR-95, FR-103: one error line, the traceback only with --verbose
+        out.error(
+            f"unexpected error: {type(exc).__name__}: {exc}",
+            "Run with --verbose for details and report it with the inspect output.",
+        )
+        if getattr(args, "verbose", False):
+            out.err.print(traceback.format_exc(), markup=False, highlight=False)
+        return 1
 
 
 if __name__ == "__main__":

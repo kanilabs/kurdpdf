@@ -8,7 +8,7 @@ A table maps slot -> (characters, joining form). It is applied per glyph, before
 string replacement. The family is identified by glyph outline fingerprints (a renamed or subset
 font still matches); the font name is only a fallback hint. Tables hold fingerprints and labels,
 never outlines (FR-35), and are derived from the legacy fonts and Unicode reference fonts with
-``kurdpdf legacy build``: a slot takes the letter of the reference glyph with the same outline.
+``derive_tables()``: a slot takes the letter of the reference glyph with the same outline.
 
 Some legacy letters are a base glyph plus a separate mark glyph (Ali-K draws ڕ as ر with a small v
 below). Mark glyphs are composed with the letter under them by position (``compose_marks``); a mark
@@ -212,7 +212,7 @@ def compose_marks(marks: list[tuple[Glyph, str]], glyphs: list[Glyph]) -> int:
     return left
 
 
-# -- derivation (kurdpdf legacy build) ------------------------------------------------------------
+# -- derivation (derive_tables) --------------------------------------------------------------------
 
 
 def _reference_votes(paths: Iterable[str | Path]) -> tuple[dict[str, Counter], int]:

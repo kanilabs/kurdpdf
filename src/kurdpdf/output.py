@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import os
 import sys
+from contextlib import contextmanager
 
 from rich.console import Console
 from rich.pretty import Pretty
+from rich.progress import BarColumn, MofNCompleteColumn, Progress, TextColumn, TimeElapsedColumn
 from rich.table import Table
 
 
@@ -29,6 +31,40 @@ class Output:
     def info(self, message: str) -> None:
         if not self.raw:
             self.err.print(message, markup=False, style="dim")
+
+    @contextmanager
+    def progress(self, files: int):
+        """Progress per file and per page on stderr (FR-101); a no-op under ``--raw`` or off a terminal.
+
+        Yields ``(start_file(name), page(done, total))``.
+        """
+        if self.raw or not self.err.is_terminal:
+            yield (lambda name: None), (lambda done, total: None)
+            return
+        bar = Progress(
+            TextColumn("{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=self.err,
+            transient=True,
+        )
+        overall = bar.add_task("files", total=files) if files > 1 else None
+        current: list[int] = []
+
+        def start_file(name: str) -> None:
+            if current:
+                bar.remove_task(current.pop())
+                if overall is not None:
+                    bar.advance(overall)
+            current.append(bar.add_task(name, total=None))
+
+        def page(done: int, total: int) -> None:
+            if current:
+                bar.update(current[0], completed=done, total=total)
+
+        with bar:
+            yield start_file, page
 
     def warn(self, message: str) -> None:
         self.err.print(f"warning: {message}", markup=False, style="yellow")

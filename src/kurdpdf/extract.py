@@ -12,6 +12,7 @@ with many unresolved glyphs (method ``mixed``). Without Tesseract these stay as 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -234,11 +235,20 @@ class KurdPDF:
                 self._ocr_notes.append(ExtractionWarning("ocr-model", note))
         return self._provider
 
-    def extract(self, *, keep_glyphs: bool = False, pages: list[int] | None = None) -> Document:
-        """Run extraction once. ``pages`` is a list of 1-based page numbers (default: all)."""
+    def extract(
+        self,
+        *,
+        keep_glyphs: bool = False,
+        pages: list[int] | None = None,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> Document:
+        """Run extraction once. ``pages`` is a list of 1-based page numbers (default: all).
+
+        ``progress(done, total)`` is called with 0 before the first page and after each page.
+        """
         doc = open_pdf(self.path, self._password, **self._limits)
         try:
-            return self._extract(doc, keep_glyphs, pages)
+            return self._extract(doc, keep_glyphs, pages, progress)
         finally:
             doc.close()
 
@@ -309,8 +319,16 @@ class KurdPDF:
             )
         return fonts, scans, labels, gid_labels
 
-    def _extract(self, doc: pymupdf.Document, keep_glyphs: bool, wanted: list[int] | None) -> Document:
+    def _extract(
+        self,
+        doc: pymupdf.Document,
+        keep_glyphs: bool,
+        wanted: list[int] | None,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> Document:
         numbers = self._numbers(doc, wanted)
+        if progress:
+            progress(0, len(numbers))
         cache = FingerprintCache()
         fonts, scans, label_counts, gid_labels = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
@@ -375,6 +393,8 @@ class KurdPDF:
                 laid_out.append((page, boxes))
             out_pages.append(page)
             warnings.extend(page.warnings)
+            if progress:
+                progress(len(out_pages), len(scans))
 
         try:
             structure(laid_out)

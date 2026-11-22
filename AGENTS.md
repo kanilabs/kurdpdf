@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports) and 6 (OCR) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR) and 7 (batch and release preparation) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -24,6 +24,8 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ)
 - `/Rotate` pages mapped to upright coordinates
 - OCR through the system `tesseract` binary (`ocr/`): whole pages for scanned pages, low coverage and `--ocr always`; single lines with many unresolved glyphs (method `mixed`); whole page when most lines need it. `Page.ocr` records provider, model, confidence and the raw OCR output. Measured accuracy in `docs/ocr.md` (spike S-6)
+- batch conversion: files, folders, quoted globs; duplicates converted once; output name clashes are an error; any exception stops one file, not the batch; rich progress per file and page (`Output.progress`, `extract(progress=...)`), hidden under `--raw`
+- docs: `docs/` (install, usage, architecture, fonts-and-atlas, ocr, development, kurdish-support), `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`
 
 C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 lines are read by OCR. Tables for Mewlewi/Halabja are a later phase. No OCR model is shipped. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
@@ -32,7 +34,8 @@ C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 line
 ```sh
 uv sync                                   # install (Python 3.14, uv)
 uv run pytest                             # tests; real-PDF tests skip if the PDFs are absent
-uv run ruff check                         # lint (must pass)
+uv run ruff check .                       # lint (must pass)
+uv run ruff format --check .              # formatting (must pass)
 uv run kurdpdf inspect book.pdf --fonts   # diagnose a PDF
 uv run kurdpdf book.pdf --format txt,json --out out/
 ```

@@ -10,7 +10,7 @@ Read `AGENTS.md` first. Its hard rules apply: no PDFs or fonts committed, HarfBu
 ## Loop
 
 ```sh
-uv run ruff check && uv run pytest 2>&1 | tail -15
+uv run ruff check . && uv run ruff format --check . && uv run pytest 2>&1 | tail -15
 uv run kurdpdf inspect temp/pdfs/<file>.pdf --fonts      # check against a real PDF
 ```
 
@@ -48,5 +48,6 @@ Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are 
 4. Legacy fonts: done for C4 (`glyphs/legacy.py`, tables in `src/kurdpdf/data/legacy/*.json.gz`). Glyphs map to slots (cmap U+F200+slot; PDF byte b → b−0x20, or b−0x21 above 0x7F). Tables are derived by exact fingerprint match against honest Unicode fonts with `derive_tables()`; hand overrides go in `EXTRA`, mark slots in `MARKS`. Identification counts the fingerprints each family holds (Ali-K and Ali-A share most outlines), then unique ones, the name hint and `PRIORITY`. Marks compose by nearest pen origin (texttrace bboxes are advance boxes, not ink). C5 fuzzy raster matching was tried (S-4): across designs the best matches at IoU 0.7–0.9 disagree, so it is not shipped; those glyphs stay unresolved (FR-40) and their lines go to OCR (phase 6). Mewlewi/Halabja need their font files to derive a table.
 5. Exports: done. `layout/blocks.py` builds `Page.blocks` (line ranges of the resolved layer, shared by the text layer) after furniture detection across all pages; `converters/` writes TXT, Markdown, DOCX (`docx.py`: `w:bidi` paragraphs, script-split runs, `w:cstheme` removed from styles so the cs font wins) and JSON validated against `data/kurdpdf.schema.json`. `layout/order.py:split_columns` splits only columns with unaligned baselines (aligned verse stays whole; aligned prose columns are a known limit). Change the schema whenever the model changes.
 6. OCR: done. `ocr/__init__.py` (provider protocol, `to_lines`: pixel boxes to PDF points, bracket mirroring), `ocr/tesseract.py` (system binary, `-c tessedit_create_tsv=1` because the `tsv` config is not found with a custom `--tessdata-dir`; bidi marks dropped), `ocr/preprocess.py` (named steps), `ocr/run.py` (page render at the scan's own dpi, line crops from one 300 dpi render, psm 3 / 7). `extract.py` decides: scanned pages, coverage < 0.6 and `resolve-failed` pages get page OCR; lines with >10% and ≥2 unresolved glyphs get line OCR (`mixed`), or page OCR when more than half the lines need it. No model is shipped; the Central Kurdish model lives in `temp/ocr/tessdata_best` locally. Re-measure with `temp/spikes/s6_ocr.py` (set A: rendered text-layer pages with exact truth, line-aligned CER; set B: real scans, word-list hit rate) and update `docs/ocr.md` with the numbers only.
+7. Batch and release: `commands/convert.py` (`expand_inputs` expands quoted globs and dedupes; `_convert_one` per file, catches every exception), `Output.progress` (rich, stderr, only on a terminal). Release steps are in `docs/development.md`; check the built wheel holds `data/` and `manual.md` and no fonts, PDFs or atlas. Publishing to PyPI needs the maintainer.
 
 Add new dependencies with `uv add` only when a phase needs them, and pin the major version.

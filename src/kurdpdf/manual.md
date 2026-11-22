@@ -5,7 +5,7 @@ broken text layer: wrong letters, Arabic presentation forms, legacy Latin-mapped
 at all. KurdPDF does not trust that layer. It reads the font programs embedded in the PDF with
 HarfBuzz and identifies glyphs by their outlines.
 
-Status: phase 6. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
+Status: phase 7. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
 reading order from glyph positions, verifies the result by shaping it again, settles look-alike
 letters with a word list, and applies the Sorani orthography rules in a separate text layer.
 Legacy Ali-K, Ali-A and Zanest fonts are read through shipped tables, identified by glyph
@@ -58,7 +58,11 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--tessdata DIR` | folder with `.traineddata` models; also `KURDPDF_TESSDATA` |
 | `--ocr-preprocess STEPS` | image steps before OCR, or `none` |
 
-A failed file does not stop a batch. The summary lists done, warned and failed files.
+Inputs are files, folders and globs; a quoted glob such as `"books/**/*.pdf"` is expanded by
+KurdPDF. A file named twice is converted once, and two inputs that would write the same output
+name into one folder are an error for the second. A failed file, even one that hits a bug, does
+not stop a batch. The summary lists done, warned and failed files. On a terminal a progress bar
+shows files and pages; `--raw` hides it.
 
 ### inspect
 

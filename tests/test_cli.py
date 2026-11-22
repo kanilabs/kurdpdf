@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 
@@ -111,3 +112,42 @@ def test_atlas_errors(tmp_path, latin_pdf, capsys):
 def test_convert_layers(latin_pdf, tmp_path):
     assert main(["--raw", "convert", str(latin_pdf), "--out", str(tmp_path), "--layer", "raw"]) == 0
     assert (tmp_path / "latin.txt").read_text(encoding="utf-8").startswith("Hello Kurdish world")
+
+
+def test_quoted_glob_duplicates_and_name_clash(latin_pdf, tmp_path, capsys):
+    other = tmp_path / "sub"
+    other.mkdir()
+    shutil.copy(latin_pdf, other / "latin.pdf")
+    pattern = str(latin_pdf.parent / "*.pdf")  # quoted, so the shell left it alone
+    out = tmp_path / "o"
+    assert main(["--raw", "convert", pattern, str(latin_pdf), "--out", str(out)]) == 0  # converted once
+    assert (out / "latin.txt").exists()
+    assert main(["--raw", "convert", str(latin_pdf), str(other / "latin.pdf"), "--out", str(tmp_path / "o3")]) == 1
+    assert "already used by" in capsys.readouterr().err
+
+
+def test_unexpected_error_stops_one_file_not_the_batch(latin_pdf, tmp_path, monkeypatch, capsys):
+    from kurdpdf.extract import KurdPDF
+
+    real = KurdPDF.extract
+    bad = tmp_path / "boom.pdf"
+    shutil.copy(latin_pdf, bad)
+
+    def extract(self, **kw):
+        if self.path.name == "boom.pdf":
+            raise RuntimeError("bug")
+        return real(self, **kw)
+
+    monkeypatch.setattr(KurdPDF, "extract", extract)
+    assert main(["--raw", "convert", str(bad), str(latin_pdf), "--out", str(tmp_path / "o")]) == 1
+    assert (tmp_path / "o" / "latin.txt").exists()
+    err = capsys.readouterr().err
+    assert "unexpected error: RuntimeError: bug" in err and "Traceback" not in err
+
+
+def test_progress_callback_counts_pages(latin_pdf):
+    from kurdpdf.extract import KurdPDF
+
+    calls = []
+    KurdPDF(latin_pdf).extract(progress=lambda done, total: calls.append((done, total)))
+    assert calls == [(0, 2), (1, 2), (2, 2)]

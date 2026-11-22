@@ -186,3 +186,17 @@ def test_legacy_encoded_heh_inside_words_is_fixed_in_the_text_layer(word_list):
     assert "ئهوه دهقی" in page.resolved  # the resolved layer stays as written
     assert "ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر" in page.text
     assert "Sehr geehrter Herr Martin Auer," in page.text
+
+
+def test_private_use_letters_are_chosen_with_the_word_list(word_list):
+    # corpus/004: UniSIRWAN Adelle subsets map ڵ ێ ڵا and medial ە to U+E000-E009; ه typed for ە
+    path = next((REAL_PDFS / "corpus").glob("004_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/004 is not available")
+    page = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[7]).pages[0]
+    assert page.coverage >= 0.99 and page.sources.get("wordlist", 0) > 30
+    assert "خهڵک" in page.resolved and "بهڵکو" in page.resolved and "کـاتێک" in page.resolved
+    assert "دەسهڵاتدارەکه" in page.resolved  # the ڵا ligature
+    assert "خەڵک" in page.text and "دەسەڵاتدارەکە" in page.text
+    plain = KurdPDF(path, ocr="never").extract(pages=[7])  # no word list imported
+    assert any(w.code == "wordlist-needed" for w in plain.warnings)

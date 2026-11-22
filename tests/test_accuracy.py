@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from types import SimpleNamespace
 
+from kurdpdf.extract import PUA_CANDIDATES, _pua_variables
 from kurdpdf.glyphs.atlas import Atlas
 from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots
 from kurdpdf.glyphs.gsub import Variable, check_map
@@ -174,3 +175,40 @@ def test_span_goes_to_the_subset_that_has_its_outlines():
     span = {"font": "Mirza-Bold", "size": 12.0, "chars": [(0xFEA3, 703, (0, 0), (0, 0, 6, 6))]}
     empty, full = _subset(1, set()), _subset(2, {703})
     assert match_span_font(span, [empty, full]) is full
+
+
+# -- phase 15: private-use glyphs ---------------------------------------------------------------
+
+
+def test_choose_letters_reads_legacy_words_with_ae_for_heh():
+    # legacy text writes ە as ه, so خهڵک only counts as known through its ە spelling
+    lex = Lexicon({key(w): 10 for w in ("خەڵک", "بەڵکو", "ئەڵێن", "و")}, "test")
+    glyphs = []
+    for i in range(3):
+        glyphs += _line(["خهXک", "و", "بهXکو", "ئهXێن"], 100 + 20 * i, {"X": 70})
+    variables = [Variable({70: ""}, PUA_CANDIDATES, True)]
+    assert choose_letters([order_page(glyphs)], {(1, 70): 0}, variables, lex) == {0: "ڵ"}
+
+
+def _pdf_font(xref, basefont):
+    return SimpleNamespace(xref=xref, basefont=basefont, face=object())
+
+
+def test_private_use_glyphs_become_variables_pooled_by_family():
+    fonts = {
+        1: _pdf_font(1, "AAAAAA+UniSirwan-Light"),
+        2: _pdf_font(2, "BBBBBB+UniSirwan-Bold"),
+        3: _pdf_font(3, "CCCCCC+Other"),
+        4: SimpleNamespace(xref=4, basefont="DDDDDD+UniSirwan", face=None),  # no program: OCR's case
+    }
+    infos = [SimpleNamespace(xref=x, font_class=FontClass.C3) for x in fonts]
+    gid_labels = {
+        1: {10: Counter({"": 5}), 11: Counter({"ب": 9})},
+        2: {30: Counter({"": 2}), 31: Counter({"": 1})},
+        3: {10: Counter({"": 4})},
+        4: {10: Counter({"": 4})},
+    }
+    found = sorted(sorted(pairs) for _, pairs in _pua_variables(fonts, infos, gid_labels))
+    assert found == [[(1, 10, ""), (2, 30, "")], [(2, 31, "")], [(3, 10, "")]]
+    assert all(v.candidates == PUA_CANDIDATES and v.group for v, _ in _pua_variables(fonts, infos, gid_labels))
+    assert PUA_CANDIDATES[:5] == ("ه", "ە", "ێ", "ڵ", "ڕ")  # ه first: ties keep the letter as written

@@ -20,10 +20,11 @@ import pymupdf
 
 from .errors import InputError
 from .glyphs.atlas import Atlas, default_atlas
+from .glyphs.charset import SORANI_LETTERS
 from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
-from .glyphs.gsub import check_font
+from .glyphs.gsub import Variable, check_font
 from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, identify, load_tables, map_agreement
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels
 from .glyphs.verify import Verifier
@@ -54,6 +55,10 @@ REGION_MIN_GLYPHS = 2  # ... when it has at least this many (a dropped glyph bre
 PAGE_OCR_SHARE = 0.5  # when more lines than this share need OCR, the whole page is read instead
 LOW_OCR_CONFIDENCE = 0.6  # mean OCR confidence below which a page is reported
 PROBE_PAGES = 40  # pages read to choose the letters of a broken ToUnicode map (spread over the document)
+# Kurdish letters without Arabic presentation forms, which fonts draw from the Private Use Area (ڵ ێ ڕ
+# in their joining forms, ە after a joining letter, the ڵا ligature): tried first for such glyphs
+PUA_CANDIDATES = tuple(dict.fromkeys(("ه", "ە", "ێ", "ڵ", "ڕ", "ۆ", "ڤ", "ڵا", "لا", *SORANI_LETTERS)))
+PUA_CLASSES = {FontClass.C1, FontClass.C2, FontClass.C3}
 OCR_REPLACES = {"scanned", "low-coverage", "invisible-text"}  # page warnings a successful page OCR answers
 
 
@@ -105,6 +110,32 @@ def _font_info(f: PdfFont) -> FontInfo:
 def _family(basefont: str) -> str:
     name = split_subset(basefont)[1]
     return name.split(",")[0].split("-")[0].lower()
+
+
+def _private_use(value: str) -> bool:
+    return bool(value) and all("\ue000" <= c <= "\uf8ff" for c in value)
+
+
+def _pua_variables(
+    fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]
+) -> list[tuple[Variable, list[tuple[int, int, str]]]]:
+    """Word-list variables for the glyphs ToUnicode maps send to the Private Use Area, each with
+    its (font xref, glyph id, form) members.
+
+    Unicode fonts that predate the Kurdish letters' presentation forms draw them from private code
+    points of their own. Without an atlas entry, cmap or glyph name the word list decides them. The
+    weights of one family share their private code points, so a code point is one variable there.
+    """
+    pooled: dict[tuple[str, str], list[tuple[int, int, str]]] = {}
+    for fi in infos:
+        font = fonts[fi.xref]
+        if fi.font_class not in PUA_CLASSES or font.face is None:
+            continue
+        for gid, counter in sorted(gid_labels.get(fi.xref, {}).items()):
+            value = counter.most_common(1)[0][0]
+            if _private_use(value):
+                pooled.setdefault((_family(font.basefont), value), []).append((fi.xref, gid, ""))
+    return [(Variable({}, PUA_CANDIDATES, True), members) for _, members in sorted(pooled.items())]
 
 
 def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]):
@@ -403,7 +434,8 @@ class KurdPDF:
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
         warnings: list[ExtractionWarning] = []
-        self._choose_letters(doc, scans, fonts, cache, resolver, infos, warnings)
+        pua = _pua_variables(fonts, infos, gid_labels)
+        self._choose_letters(doc, scans, fonts, cache, resolver, infos, warnings, pua)
         self._ocr_notes = []
         out_pages: list[Page] = []
         laid_out: list[tuple[Page, list[LineBox]]] = []
@@ -613,42 +645,60 @@ class KurdPDF:
             page.warnings.append(ExtractionWarning("tables-failed", f"table detection failed: {exc}", page.number))
             return []
 
-    def _choose_letters(self, doc, scans, fonts, cache, resolver: Resolver, infos, warnings) -> None:
-        """Letters for the glyph groups of broken ToUnicode maps, chosen with the word list (FR-34).
+    def _choose_letters(
+        self,
+        doc,
+        scans,
+        fonts,
+        cache,
+        resolver: Resolver,
+        infos,
+        warnings,
+        pua: list[tuple[Variable, list[tuple[int, int, str]]]],
+    ) -> None:
+        """Letters for the glyph groups of broken ToUnicode maps and for private-use glyphs, chosen
+        with the word list (FR-34).
 
         A sample of pages is resolved and ordered with every group drawn as its likeliest letter;
         ``choose_letters`` then keeps the letters the document's words support, and pass 2 uses them.
         """
-        variables, var_of, owners = [], {}, {}
-        for x, ctx in resolver.fonts.items():
-            if ctx.map_check is None:
-                continue
-            for var in ctx.map_check.variables:
-                for gid in var.forms:
-                    var_of[(x, gid)] = len(variables)
-                owners[len(variables)] = x
-                variables.append(var)
+        variables: list[Variable] = []
+        var_of: dict[tuple[int, int], int] = {}
+        members: list[list[tuple[int, int, str]]] = []  # variable -> (font xref, glyph id, form)
+        groups = [
+            (var, [(x, gid, form) for gid, form in var.forms.items()])
+            for x, ctx in resolver.fonts.items()
+            for var in (ctx.map_check.variables if ctx.map_check else [])
+        ]
+        for var, pairs in groups + pua:
+            for x, gid, _ in pairs:
+                var_of[(x, gid)] = len(variables)
+            members.append(pairs)
+            variables.append(var)
         if not variables:
             return
         names = {fi.xref: fi.name for fi in infos}
+        targets = {x for pairs in members for x, _, _ in pairs}
         if self.lexicon.source == "fallback":
-            for x in sorted(set(owners.values())):
+            for x in sorted(targets):
                 warnings.append(
                     ExtractionWarning(
                         "wordlist-needed",
-                        f"{names.get(x, x)}: letters of its broken ToUnicode map can be chosen with a word list; "
+                        f"{names.get(x, x)}: letters its ToUnicode map leaves open can be chosen with a word list; "
                         "import one with: kurdpdf lexicon import <file>",
                     )
                 )
             return
-        targets = set(owners.values())
         pages = [s.number for s in scans if s.fonts & targets]
+        if len(pages) < PROBE_PAGES and len(scans) < doc.page_count:
+            pages = sorted(pages + self._pages_using(doc, targets, {s.number for s in scans}))
         step = max(1, len(pages) / PROBE_PAGES)
         sample = sorted({pages[int(i * step)] for i in range(min(len(pages), PROBE_PAGES))})
-        for v, var in enumerate(variables):  # first candidates while the sample is read
-            ctx = resolver.fonts[owners[v]]
-            ctx.choices = ctx.choices or {}
-            ctx.choices.update({gid: (var.candidates[0], form) for gid, form in var.forms.items()})
+        for var, pairs in zip(variables, members, strict=True):  # first candidates while the sample is read
+            for x, gid, form in pairs:
+                ctx = resolver.fonts[x]
+                ctx.choices = ctx.choices or {}
+                ctx.choices[gid] = (var.candidates[0], form)
         ordered = []
         try:
             for n in sample:
@@ -662,8 +712,22 @@ class KurdPDF:
         for x in targets:
             resolver.fonts[x].choices = {}
         for v, letter in chosen.items():
-            ctx = resolver.fonts[owners[v]]
-            ctx.choices.update({gid: (letter, form) for gid, form in variables[v].forms.items()})
+            for x, gid, form in members[v]:
+                resolver.fonts[x].choices[gid] = (letter, form)
+
+    @staticmethod
+    def _pages_using(doc, xrefs: set[int], skip: set[int]) -> list[int]:
+        """Pages spread over the document (not in ``skip``) that use one of the fonts: when only
+        some pages are converted, they show the word list enough of the fonts' words."""
+        step = max(1, doc.page_count / PROBE_PAGES)
+        out = []
+        for n in sorted({int(i * step) + 1 for i in range(min(doc.page_count, PROBE_PAGES))} - skip):
+            try:
+                if any(entry[0] in xrefs for entry in doc[n - 1].get_fonts()):
+                    out.append(n)
+            except Exception:  # evidence only; a broken page is reported when it is converted
+                continue
+        return out
 
     def _resolve_page(
         self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier, keep_glyphs: bool

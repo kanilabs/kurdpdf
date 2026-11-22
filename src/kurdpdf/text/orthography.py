@@ -50,6 +50,7 @@ HEH, AE = "ه", "ە"
 _FINAL_HEH = re.compile(r"(?<=[\u0621-\u064a\u0671-\u06d3])ه(?![\u0621-\u064a\u0671-\u06d5\u200c])")
 LEGACY_RATIO = 5  # word-final ه per ە above which a text is legacy encoded despite a few ە
 MAX_HEH = 6  # ه letters inside one word that are tried (2**6 spellings)
+MIN_LEGACY_WORDS = 3  # words the ە reading fixes before the word list calls a text legacy encoded
 MIN_LID_WORDS = 3  # shorter lines take the page language
 
 
@@ -111,11 +112,16 @@ class Orthography:
             for line, lang in zip(lines, found, strict=True)
         ]
         # legacy detection needs all the Kurdish text of the page, not single lines or words
-        legacy = _legacy("\n".join(line for line, lang in zip(lines, found, strict=True) if lang == "ckb"))
-        options = self._options(legacy)
+        kurdish = "\n".join(line for line, lang in zip(lines, found, strict=True) if lang == "ckb")
+        legacy = _legacy(kurdish)
         words = None
-        if legacy and lexicon is not None and self.rules["legacy-heh-medial"]:
+        if lexicon is not None and self.rules["legacy-heh-medial"] and (legacy or HEH in kurdish):
             words = lexicon() if callable(lexicon) else lexicon
+            # some typists wrote ە after letters that do not join and ه after those that do
+            legacy = legacy or _legacy_by_words(kurdish, words)
+            if not legacy:
+                words = None
+        options = self._options(legacy)
         langs: dict[str, int] = {}
         out = []
         for line, lang in zip(lines, found, strict=True):
@@ -141,15 +147,8 @@ class Orthography:
         if word in self._medial:
             return self._medial[word]
         result = word
-        spots = [i for i, ch in enumerate(word) if ch == HEH and i > 0]
-        if spots and len(spots) <= MAX_HEH and lexicon.frequency(word) == 0:
-            spellings = []
-            for n in range(len(spots), 0, -1):  # more ە first: the commoner reading in legacy text
-                for chosen in combinations(spots, n):
-                    chars = list(word)
-                    for i in chosen:
-                        chars[i] = AE
-                    spellings.append("".join(chars))
+        if HEH in word[1:] and lexicon.frequency(word) == 0:
+            spellings = heh_spellings(word)
             best = max(spellings, key=lexicon.frequency)
             if lexicon.frequency(best) > 0:
                 result = best
@@ -178,6 +177,26 @@ class Orthography:
         return "".join(out)
 
 
+def heh_spellings(word: str) -> list[str]:
+    """Spellings of a legacy-encoded word with some ه after its first letter read as ە, more ە
+    first (the commoner reading in legacy text). Empty past ``MAX_HEH`` such letters. Spellings
+    with ەە are left out: Sorani does not write it, and word lists carry such runs from stretched
+    or broken text."""
+    spots = [i for i, ch in enumerate(word) if ch == HEH and i > 0]
+    if len(spots) > MAX_HEH:
+        return []
+    out = []
+    for n in range(len(spots), 0, -1):
+        for chosen in combinations(spots, n):
+            chars = list(word)
+            for i in chosen:
+                chars[i] = AE
+            spelling = "".join(chars)
+            if AE + AE not in spelling:
+                out.append(spelling)
+    return out
+
+
 def _legacy(text: str) -> bool:
     """zimankit's legacy detection, which gives up at the first ە; a legacy page often carries a
     few (a heading set later, one font of the page), so many word-final ه also make it legacy."""
@@ -185,6 +204,20 @@ def _legacy(text: str) -> bool:
         return True
     finals = len(_FINAL_HEH.findall(text))
     return finals >= 3 and finals > LEGACY_RATIO * text.count(AE)
+
+
+def _legacy_by_words(text: str, lexicon: Lexicon) -> bool:
+    """True when more of the words with a ه after their first letter are listed read with ە than
+    as written (at least ``MIN_LEGACY_WORDS``)."""
+    listed = fixed = 0
+    for word in _LETTERS.findall(text):
+        if HEH not in word[1:]:
+            continue
+        if lexicon.frequency(word) > 0:
+            listed += 1
+        elif any(lexicon.frequency(s) > 0 for s in heh_spellings(word)):
+            fixed += 1
+    return fixed >= MIN_LEGACY_WORDS and fixed > listed
 
 
 def _commonest(langs: list[str]) -> str:

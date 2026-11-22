@@ -15,7 +15,7 @@ from kurdpdf.layout.order import order_page
 from kurdpdf.metrics import cer
 from kurdpdf.text.ambiguity import settle
 from kurdpdf.text.lexicon import Lexicon, import_lexicon, load_lexicon
-from kurdpdf.text.orthography import RULES, Orthography, parse_rules
+from kurdpdf.text.orthography import RULES, Orthography, heh_spellings, parse_rules
 
 from .conftest import SORANI_SAMPLE
 from .test_resolution import _shaped, ref_atlas, visual  # noqa: F401  (ref_atlas is a fixture)
@@ -95,14 +95,23 @@ def test_legacy_heh_inside_words_can_be_turned_off_and_needs_a_legacy_page():
     modern = "ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر و شاهید و ڕێگاکانی تر و دهقی"
     assert Orthography().page(modern, WORDS)[0] == modern  # not legacy encoded: nothing to settle
     loads = []
-    Orthography().page(modern, lambda: loads.append(1) or WORDS)
-    assert not loads  # the word list is loaded only for legacy pages
+    Orthography().page("ئەم کتێبە زۆر باشە و نوێیە", lambda: loads.append(1) or WORDS)
+    assert not loads  # no ه after a first letter: the word list is not loaded
 
 
 def test_a_few_ae_letters_do_not_hide_a_legacy_page():
     # zimankit's detection gives up at the first ە; one heading set later must not stop the page
     text, _ = Orthography().page("دەستپێک\n" + LEGACY + "\nکهوته ناو دهریاکه و ڕۆیشته ماڵهکه", WORDS)
     assert "ئەوە دەقی" in text and "کهوتە" in text
+
+
+def test_word_list_finds_legacy_text_that_writes_ae_after_letters_that_do_not_join():
+    # ە after د ر و ژ, ه after letters that join: too many ە for the letter-count check
+    text = "دەسهڵاتدارەکه ئهوه دهقی نووسهر وەک ڕۆژەکه سەیر دهکهن\nئەو تهنیا ڕەنگ دەدات"
+    out, _ = Orthography().page(text, WORDS)
+    assert "ئەوە دەقی نووسەر" in out and "دەکەن" in out and "تەنیا" in out
+    listed = Lexicon({w: 5 for w in ("دهقی", "ئهوه", "دهکهن", "ئەو")})  # the ه spellings are words here
+    assert Orthography().page(text, listed)[0] == Orthography(parse_rules("-legacy-heh-medial")).page(text)[0]
 
 
 def test_legacy_kurdish_lines_on_a_foreign_page_are_fixed():
@@ -237,3 +246,9 @@ def test_cli_lexicon_import_and_list(tmp_path, capsys, monkeypatch):
     assert main(["--raw", "lexicon", "list"]) == 0
     assert str(target) in capsys.readouterr().out
     assert main(["--raw", "lexicon", "import", str(tmp_path / "missing.txt")]) == 3
+
+
+def test_heh_spellings_skip_double_ae():
+    # word lists carry runs like ئەەەەن from stretched text; they must not confirm a reading
+    assert heh_spellings("خهڵکه") == ["خەڵکە", "خەڵکه", "خهڵکە"]
+    assert "ئەەەەن" not in heh_spellings("ئههههن") and "کۆمەەە" not in heh_spellings("کۆمههه")

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING
 from ..glyphs.charset import ZWNJ, is_arabic_letter
 from ..layout.order import Item, Line, join_text
 from .lexicon import Lexicon
+from .orthography import HEH, heh_spellings
 
 if TYPE_CHECKING:
     from ..glyphs.gsub import Variable
@@ -134,7 +135,10 @@ def choose_letters(
     def is_known(text: str, stems: bool = False) -> bool:
         form = _lookup_form(text)
         if (form, stems) not in known:
-            known[form, stems] = lexicon.recognises(form) if stems else lexicon.frequency(form) > 0
+            hit = lexicon.recognises(form) if stems else lexicon.frequency(form) > 0
+            if not hit and not stems and HEH in form[1:]:  # legacy-encoded text: ه written for ە
+                hit = any(lexicon.frequency(s) > 0 for s in heh_spellings(form))
+            known[form, stems] = hit
         return known[form, stems]
 
     for lines in pages:

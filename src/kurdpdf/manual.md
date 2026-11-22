@@ -124,8 +124,8 @@ For each glyph the first source that passes its check wins:
 3. The atlas, by exact outline fingerprint, including base glyphs drawn with separate dots.
 4. Labels learned from trusted fonts in the same document.
 5. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
-6. For a C2 font whose map gives letters in glyph order, the letter the word list chose for the
-   glyph's joining group (source `wordlist`, see below).
+6. For a C2 font whose map gives letters in glyph order, or a glyph mapped to a private-use
+   character, the letter the word list chose (source `wordlist`, see below).
 
 Fonts that draw dotted letters as a dotless body and separate dot glyphs (their map has the
 Arabic dot symbols U+FBB2 to U+FBC1) are put back together afterwards: each dot joins the letter
@@ -147,8 +147,11 @@ the initial, medial and final forms of one letter carry different letters. The f
 still says which glyphs are forms of one letter, and whether that letter joins on both sides.
 Before the pages are read, KurdPDF reads up to 40 sample pages and picks, for each such group, the
 letter that makes the most words known to the word list; a choice is kept only when enough words
-support it. Groups without a choice stay unresolved. Without an imported word list this step is
-skipped with a `wordlist-needed` warning.
+support it. Groups without a choice stay unresolved. Glyphs whose map gives a private-use
+character (U+E000 to U+F8FF), as some Kurdish fonts do for ڵ, ێ, ڕ and the ڵا ligature, are chosen
+the same way, one choice per value across the weights of one family. Words in legacy-encoded text
+(ه typed for ە) count as known when their ە spelling is listed. Without an imported word list this
+step is skipped with a `wordlist-needed` warning.
 
 Every line is shaped back with HarfBuzz and compared with the drawn glyphs. Lines of five or more
 glyphs that score below `--min-verification` give a `low-verification` warning.
@@ -180,7 +183,7 @@ Named rules:
 |---|---|---|
 | `punctuation` | on | `, ; ?` and `٪` become `، ؛ ؟ %` |
 | `legacy-heh` | on | word-final ه becomes ە, only in text detected as legacy encoded |
-| `legacy-heh-medial` | on | in the same texts, ه inside a word becomes ە where the word list knows that spelling (listed words and words with no known spelling stay as written) |
+| `legacy-heh-medial` | on | in the same texts, ه inside a word becomes ە where the word list knows that spelling (listed words and words with no known spelling stay as written); with a word list, a page also counts as legacy encoded when more of its words are known with ە than as written |
 | `initial-r` | on | word-initial ر becomes ڕ |
 | `initial-hamza` | on | ئ is added before a word-initial vowel |
 | `strip-harakat` | off | remove short-vowel marks |

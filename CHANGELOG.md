@@ -29,7 +29,10 @@ First release.
   subsets of one font share a page, each span goes to the subset that has its outlines.
 - Legacy-encoded Unicode text (plain ه for ە inside words, as typed before the Kurdish keyboard)
   is fixed in the text layer: the word list picks which inner ه are ە (rule `legacy-heh-medial`).
-  A page with a few ە among many word-final ه still counts as legacy encoded.
+  A page with a few ە among many word-final ه still counts as legacy encoded, and so does a page
+  where more words are known with ە than as written.
+- Glyphs mapped to private-use characters (UniSIRWAN subsets map ڵ, ێ, ڕ and ڵا to U+E000...)
+  get their letter from the word list, one choice per value across a family's weights.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

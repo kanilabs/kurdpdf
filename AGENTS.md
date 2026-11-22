@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps), 13 (separate dot glyphs) and 14 (legacy-encoded ه in the text layer) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps), 13 (separate dot glyphs), 14 (legacy-encoded ه in the text layer) and 15 (private-use glyphs) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -21,7 +21,8 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - TXT, Markdown, DOCX (`w:bidi`, `w:rtl`, `w:cs` font, `ku-Arab-IQ`) and JSON export; JSON Schema in `data/kurdpdf.schema.json`
 - the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
 - glyph-order ToUnicode maps (phase 10): failed joining groups become `MapCheck.variables`; a probe pass over up to 40 sample pages picks one letter per group with the word list (`text/ambiguity.py:choose_letters`, source `wordlist`); `wordlist-needed` without an imported list
-- the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules; on legacy-encoded pages (zimankit's check, or word-final ه more than 5× the ە) inner ه become ە where the word list knows the spelling (`legacy-heh-medial`)
+- the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules; on legacy-encoded pages (zimankit's check, or word-final ه more than 5× the ە) inner ه become ە where the word list knows the spelling (`legacy-heh-medial`); with a word list, also pages where more words are known with ە than as written (`_legacy_by_words`)
+- private-use glyphs (phase 15): glyphs whose map gives U+E000–F8FF in C1–C3 fonts become word-list variables pooled by (family, value) (`extract._pua_variables`); `choose_letters` counts legacy words as known through `heh_spellings` (never with ەە)
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ); also for C1 fonts with legacy outlines whose Arabic map disagrees with the table (`map_agreement`)
 - separate dot glyphs (`glyphs/dots.py`): fonts that draw dotted letters as a dotless body plus dot glyphs (U+FBB2–FBC1) and marks; dots attach to the nearest base by ink, U+FFFD bodies become tooth or feh letters from the dots they carry across the document (pooled by fingerprint)

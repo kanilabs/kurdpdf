@@ -6,7 +6,7 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 7 (batch and release). What works now:
+Phase 8 (local web page). What works now:
 
 - Validation of the input PDF.
 - A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
@@ -23,6 +23,7 @@ Phase 7 (batch and release). What works now:
 
 - OCR with Tesseract, when it is installed: scanned pages, pages where too few glyphs could be identified, and single lines with many unidentified glyphs (opaque C5 fonts). The OCR text goes through the same orthography layer and page structure; the PDF's own text layer is kept. Accuracy is measured in [docs/ocr.md](docs/ocr.md). Without Tesseract you get a warning with install steps.
 - Batch conversion of files, folders and globs with a progress bar. A file that fails, for any reason, does not stop the others.
+- A local web page (`kurdpdf web`): drop a PDF, see each page's method, coverage and warnings, read the text and download TXT, Markdown, DOCX or JSON. It runs on your computer only.
 
 ## Install
 
@@ -80,7 +81,7 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 
 - Tables for more legacy families.
 - Table structure in the exports.
-- Desktop and web apps on the same API.
+- A desktop app around the web page.
 
 ## Documentation
 

@@ -21,7 +21,7 @@ from .errors import KurdPDFError, PasswordError
 from .output import Output
 from .text.orthography import RULES
 
-COMMANDS = ("convert", "inspect", "atlas", "lexicon", "manual")
+COMMANDS = ("convert", "inspect", "atlas", "lexicon", "web", "manual")
 
 EXIT_CODES = """exit codes:
   0  success
@@ -59,12 +59,16 @@ def _formats(value: str) -> list[str]:
     return items
 
 
-def _common(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--password", help="password for protected PDFs (or KURDPDF_PASSWORD). Example: --password secret")
-    p.add_argument("--pages", type=_pages, help="only these pages, 1-based. Example: --pages 1,3,5-7")
+def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
+    if per_file:
+        p.add_argument(
+            "--password", help="password for protected PDFs (or KURDPDF_PASSWORD). Example: --password secret"
+        )
+        p.add_argument("--pages", type=_pages, help="only these pages, 1-based. Example: --pages 1,3,5-7")
     p.add_argument("--max-pages", type=int, metavar="N", help="refuse PDFs with more pages. Example: --max-pages 2000")
     p.add_argument("--max-file-mb", type=float, metavar="MB", help="refuse larger files. Example: --max-file-mb 500")
-    p.add_argument("--compact", action="store_true", help="one-line JSON. Example: --compact")
+    if per_file:
+        p.add_argument("--compact", action="store_true", help="one-line JSON. Example: --compact")
     p.add_argument(
         "--atlas",
         metavar="FILE",
@@ -261,6 +265,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ll = lex_sub.add_parser("list", help="show the word list in use", description="Show the word list in use.")
     ll.add_argument("--lexicon", metavar="FILE", help="word list file to show. Example: --lexicon words.tsv.gz")
+    web = sub.add_parser(
+        "web",
+        help="convert PDFs in your browser (local web page)",
+        description="Start a local web page for converting PDFs: upload a PDF, see each page's method, "
+        "coverage and warnings, preview the text and download TXT, Markdown, DOCX or JSON. It listens on "
+        "127.0.0.1 only and every request needs the access token in the printed address. Nothing is sent "
+        "to the internet. Stop it with Ctrl-C.",
+        epilog="examples:\n  kurdpdf web\n  kurdpdf web --port 9000 --no-browser\n  kurdpdf web --ocr never",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    web.add_argument("--host", help="address to listen on (default 127.0.0.1). Example: --host 127.0.0.1")
+    web.add_argument("--port", type=int, help="port (default 8765; 0 picks a free one). Example: --port 9000")
+    web.add_argument("--no-browser", action="store_true", help="do not open a browser. Example: --no-browser")
+    web.add_argument(
+        "--max-upload-mb", type=float, metavar="MB", help="largest upload (default 200). Example: --max-upload-mb 500"
+    )
+    web.add_argument(
+        "--docx-font",
+        metavar="NAME",
+        help="font for Kurdish text in DOCX (default: Noto Naskh Arabic). Example: --docx-font Vazirmatn",
+    )
+    _common(web, per_file=False)
     sub.add_parser("manual", help="print the full manual", description="Print the full manual.")
     return parser
 
@@ -297,6 +323,10 @@ def _run_command(args, cfg, out: Output) -> int:
         from .commands import lexicon
 
         return lexicon.run(args, cfg, out)
+    if args.command == "web":
+        from .commands import web
+
+        return web.run(args, cfg, out)
     from .commands import inspect
 
     return inspect.run(args, cfg, out)

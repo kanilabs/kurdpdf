@@ -71,6 +71,14 @@ class OcrConfig:
 
 
 @dataclass(slots=True)
+class WebConfig:
+    host: str = "127.0.0.1"  # local only; another address shares conversions with the network
+    port: int = 8765  # 0: any free port
+    open_browser: bool = True
+    max_upload_mb: float = 200.0
+
+
+@dataclass(slots=True)
 class Config:
     output: OutputConfig = field(default_factory=OutputConfig)
     console: ConsoleConfig = field(default_factory=ConsoleConfig)
@@ -80,6 +88,7 @@ class Config:
     lexicon: LexiconConfig = field(default_factory=LexiconConfig)
     checks: ChecksConfig = field(default_factory=ChecksConfig)
     ocr: OcrConfig = field(default_factory=OcrConfig)
+    web: WebConfig = field(default_factory=WebConfig)
     source: str | None = None  # file the values came from
 
 

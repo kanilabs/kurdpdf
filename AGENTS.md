@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR) and 7 (batch and release preparation) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation) and 8 (local web page) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -25,6 +25,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - `/Rotate` pages mapped to upright coordinates
 - OCR through the system `tesseract` binary (`ocr/`): whole pages for scanned pages, low coverage and `--ocr always`; single lines with many unresolved glyphs (method `mixed`); whole page when most lines need it. `Page.ocr` records provider, model, confidence and the raw OCR output. Measured accuracy in `docs/ocr.md` (spike S-6)
 - batch conversion: files, folders, quoted globs; duplicates converted once; output name clashes are an error; any exception stops one file, not the batch; rich progress per file and page (`Output.progress`, `extract(progress=...)`), hidden under `--raw`
+- local web page (`kurdpdf web`, `web/`): standard-library HTTP server on 127.0.0.1, per-run token (query for `/`, `X-KurdPDF-Token` header for the API), Host check against DNS rebinding, CSP with a per-response nonce, no request log; one job at a time, last 8 results in memory; uploads in a private temp folder removed after the job; `web/index.html` is self-contained and renders PDF text only with `textContent`
 - docs: `docs/` (install, usage, architecture, fonts-and-atlas, ocr, development, kurdish-support), `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`
 
 C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 lines are read by OCR. Tables for Mewlewi/Halabja are a later phase. No OCR model is shipped. See `PRD.md` section 9 if it exists locally (it is gitignored).
@@ -71,7 +72,7 @@ Page methods: `raw`, `unicode`, `recovered`, `ocr`, `mixed`, `no-text` (scanned 
 
 ```
 src/kurdpdf/
-  cli.py, commands/      argparse CLI: convert, inspect, atlas, lexicon, manual
+  cli.py, commands/      argparse CLI: convert, inspect, atlas, lexicon, web, manual
   extract.py             KurdPDF API: open, census, pages, warnings
   pdf/document.py        validation and opening (limits, password, encryption)
   pdf/runs.py            texttrace spans -> glyphs, span to font matching
@@ -91,6 +92,7 @@ src/kurdpdf/
   text/ambiguity.py      settles ambiguity classes per word with the word list
   layout/blocks.py       paragraphs, headings, lists, furniture across pages
   ocr/                   provider interface, tesseract.py (binary, TSV), preprocess.py (image steps), run.py (page/line OCR)
+  web/                   local web page: __init__.py (App jobs/exports, Handler, Server), index.html
   converters/            txt, md, docx (docx.py) and json export (schema_version 1)
   data/kurdpdf.schema.json  JSON Schema for the JSON export (tests validate against it)
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)

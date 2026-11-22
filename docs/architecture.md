@@ -48,7 +48,11 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
     `data/kurdpdf.schema.json`.
 
 `extract.py` holds the `KurdPDF` class that runs these steps; `cli.py` and `commands/` are the
-command line on top of it.
+command line on top of it. `web/` is the local web page (`kurdpdf web`): a standard-library HTTP
+server on 127.0.0.1 that runs the same class in one worker thread and reuses the converters for
+downloads. Every request needs the per-run token, the Host header must be the local address, and
+the page is one self-contained HTML file under a strict Content Security Policy that renders PDF
+text only as text.
 
 ## Rules the code keeps
 
@@ -59,7 +63,7 @@ command line on top of it.
 - **HarfBuzz only** for loading, drawing, measuring and shaping fonts. PyMuPDF is used for PDF
   structure, text traces, rendering and extracting font programs.
 - **Outlines, not names**, identify fonts and glyphs.
-- **Local only.** No network calls. OCR runs the local `tesseract` program on images in a private
+- **Local only.** No outgoing network calls; `kurdpdf web` only listens on 127.0.0.1. OCR runs the local `tesseract` program on images in a private
   temporary folder.
 
 ## Data model

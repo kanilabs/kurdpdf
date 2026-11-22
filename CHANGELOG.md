@@ -24,3 +24,5 @@ First release.
   (method `mixed`); measured accuracy in `docs/ocr.md`.
 - Batch conversion of files, folders and globs, with a progress bar; a failed file does not stop
   the batch.
+- Local web page (`kurdpdf web`): upload a PDF, see page methods, coverage, fonts and warnings,
+  preview the text and download every format. Listens on 127.0.0.1 with a per-run access token.

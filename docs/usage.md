@@ -34,6 +34,17 @@ kurdpdf convert "scans/**/*.pdf" --out out/     # a quoted glob, expanded by Kur
 A file that fails does not stop the others. The summary lists done, warned and failed files, and
 the exit code is 1 when any failed. Use `--max-pages` and `--max-file-mb` to skip huge inputs.
 
+## In the browser
+
+```sh
+kurdpdf web                 # opens a local page; Ctrl-C stops it
+kurdpdf web --port 0 --no-browser
+```
+
+Drop a PDF on the page, press Convert, and look at the Pages, Fonts and Warnings tabs before
+downloading. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
+config section.
+
 ## Scanned books
 
 ```sh

@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KurdPDF</title>
+<style nonce="__NONCE__">
+:root {
+  --bg: #f7f7f5; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e2dd;
+  --accent: #0f6e56; --accent-ink: #ffffff; --warn: #9a5b00; --bad: #b3261e; --good: #1f7a3a;
+  --kurdish: "Noto Naskh Arabic", "Noto Sans Arabic", "Vazirmatn", "Segoe UI", Tahoma, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151514; --panel: #1f1f1d; --ink: #ecece8; --muted: #a3a39c; --line: #34342f;
+          --accent: #4fbf9a; --accent-ink: #0b1f18; --warn: #e0a64a; --bad: #f08a80; --good: #6fcf8d; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 48px; }
+header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+h1 { font-size: 22px; margin: 0; }
+.muted { color: var(--muted); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+#drop { border: 2px dashed var(--line); border-radius: 10px; padding: 28px; text-align: center; cursor: pointer; }
+#drop.over { border-color: var(--accent); }
+#drop strong { display: block; font-size: 16px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 14px; }
+label { display: flex; flex-direction: column; font-size: 13px; color: var(--muted); gap: 4px; }
+input, select, button { font: inherit; color: inherit; }
+input[type=text], input[type=password], select { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 140px; }
+button { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; }
+button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+button:disabled { opacity: .5; cursor: default; }
+progress { width: 100%; height: 8px; margin-top: 12px; accent-color: var(--accent); }
+.error { color: var(--bad); white-space: pre-wrap; }
+.tabs { margin-top: 16px; display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; flex-wrap: wrap; }
+.tabs button { background: transparent; color: var(--muted); border-radius: 6px 6px 0 0; }
+.tabs button[aria-selected=true] { color: var(--ink); border-bottom: 2px solid var(--accent); }
+pre.text { font-family: var(--kurdish); font-size: 17px; line-height: 1.9; white-space: pre-wrap; overflow-wrap: anywhere;
+           margin: 0; max-height: 70vh; overflow: auto; padding: 8px; background: var(--bg); border-radius: 6px; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: start; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; }
+.good { color: var(--good); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+.summary { display: flex; flex-wrap: wrap; gap: 24px; }
+.summary div b { display: block; font-size: 20px; color: var(--ink); }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <header><h1>KurdPDF</h1><span class="muted">Central Kurdish PDF to text · __VERSION__ · runs on this computer only</span></header>
+
+  <section class="panel">
+    <div id="drop" tabindex="0" role="button" aria-label="Choose a PDF">
+      <strong>Drop a PDF here or click to choose</strong>
+      <span class="muted" id="chosen">No file chosen</span>
+    </div>
+    <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+    <div class="row">
+      <label>Pages <input type="text" id="pages" placeholder="all, or 1-5,9"></label>
+      <label>OCR
+        <select id="ocr"><option value="auto">auto</option><option value="always">always</option><option value="never">never</option></select>
+      </label>
+      <label>Password <input type="password" id="password" autocomplete="off" placeholder="if protected"></label>
+      <button id="go" disabled>Convert</button>
+    </div>
+    <progress id="bar" hidden></progress>
+    <p id="status" class="muted" hidden></p>
+    <p id="error" class="error" hidden></p>
+  </section>
+
+  <section class="panel" id="result" hidden>
+    <div class="summary" id="summary"></div>
+    <div class="row">
+      <label>Layer
+        <select id="layer">
+          <option value="best">best (orthography)</option><option value="resolved">resolved (from glyphs)</option><option value="raw">raw (PDF text layer)</option>
+        </select>
+      </label>
+      <label>Page numbers, headers <select id="furniture"><option value="1">keep</option><option value="0">leave out</option></select></label>
+      <button class="secondary" data-format="txt">Download TXT</button>
+      <button class="secondary" data-format="md">Markdown</button>
+      <button class="secondary" data-format="docx">DOCX</button>
+      <button class="secondary" data-format="json">JSON</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="text" aria-selected="true">Text</button>
+      <button role="tab" data-tab="pages" aria-selected="false">Pages</button>
+      <button role="tab" data-tab="fonts" aria-selected="false">Fonts</button>
+      <button role="tab" data-tab="warnings" aria-selected="false">Warnings</button>
+    </div>
+    <div data-panel="text"><pre class="text" id="text" dir="auto"></pre></div>
+    <div data-panel="pages" hidden><div class="table-wrap"><table id="pages-table"></table></div></div>
+    <div data-panel="fonts" hidden><div class="table-wrap"><table id="fonts-table"></table></div></div>
+    <div data-panel="warnings" hidden><div class="table-wrap"><table id="warnings-table"></table></div></div>
+  </section>
+</main>
+<script nonce="__NONCE__">
+"use strict";
+const TOKEN = "__TOKEN__";
+try { history.replaceState(null, "", "/"); } catch (e) { /* not served over http */ }  // keep the token out of the address bar and history
+const $ = (id) => document.getElementById(id);
+let file = null, jobId = null, result = null;
+
+function show(el, on) { el.hidden = !on; }
+function setError(msg) { $("error").textContent = msg || ""; show($("error"), !!msg); }
+function setStatus(msg) { $("status").textContent = msg || ""; show($("status"), !!msg); }
+
+async function api(path, options = {}) {
+  options.headers = Object.assign({"X-KurdPDF-Token": TOKEN}, options.headers || {});
+  const res = await fetch(path, options);
+  if (!res.ok) {
+    let msg = res.status + " " + res.statusText;
+    try { msg = (await res.json()).error || msg; } catch (e) { /* not JSON */ }
+    throw new Error(msg);
+  }
+  return res;
+}
+
+function choose(f) {
+  if (!f) return;
+  file = f;
+  $("chosen").textContent = f.name + " · " + (f.size / 1048576).toFixed(1) + " MB";
+  $("go").disabled = false;
+}
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("file").click(); } });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); choose(e.dataTransfer.files[0]); });
+$("file").addEventListener("change", (e) => choose(e.target.files[0]));
+
+$("go").addEventListener("click", async () => {
+  if (!file) return;
+  setError(""); show($("result"), false); $("go").disabled = true;
+  const bar = $("bar"); bar.removeAttribute("value"); show(bar, true); setStatus("Uploading…");
+  try {
+    const q = new URLSearchParams({pages: $("pages").value.trim(), ocr: $("ocr").value});
+    const headers = {"X-Filename": encodeURIComponent(file.name), "Content-Type": "application/pdf"};
+    if ($("password").value) headers["X-Password"] = encodeURIComponent($("password").value);
+    const res = await api("/api/jobs?" + q, {method: "POST", body: file, headers});
+    jobId = (await res.json()).id;
+    await poll();
+  } catch (e) {
+    setError(e.message); setStatus("");
+  } finally {
+    show(bar, false); $("go").disabled = false;
+  }
+});
+
+async function poll() {
+  for (;;) {
+    const job = await (await api("/api/jobs/" + jobId)).json();
+    if (job.state === "done") { setStatus(""); render(job.result); return; }
+    if (job.state === "failed") { throw new Error(job.error + (job.hint ? "\nfix: " + job.hint : "")); }
+    const bar = $("bar");
+    if (job.total) { bar.max = job.total; bar.value = job.done; setStatus("Page " + job.done + " of " + job.total); }
+    else setStatus(job.state === "queued" ? "Waiting for the previous file…" : "Reading fonts…");
+    await new Promise((r) => setTimeout(r, 400));
+  }
+}
+
+function cell(tr, value, cls) {
+  const td = document.createElement("td");
+  td.textContent = value === null || value === undefined ? "–" : String(value);
+  if (cls) td.className = cls;
+  tr.appendChild(td);
+  return td;
+}
+function table(el, columns, rows) {
+  el.replaceChildren();
+  const head = document.createElement("tr");
+  for (const c of columns) { const th = document.createElement("th"); th.textContent = c; head.appendChild(th); }
+  const thead = document.createElement("thead"); thead.appendChild(head); el.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  for (const r of rows) { const tr = document.createElement("tr"); r(tr); tbody.appendChild(tr); }
+  el.appendChild(tbody);
+}
+const pct = (x) => (x === null || x === undefined) ? null : Math.round(x * 100) + "%";
+const scoreClass = (x) => (x === null || x === undefined) ? "" : x >= 0.9 ? "good" : x >= 0.8 ? "warn" : "bad";
+
+function render(res) {
+  result = res;
+  const d = res.document;
+  const summary = $("summary"); summary.replaceChildren();
+  const methods = {};
+  for (const p of d.pages) methods[p.method] = (methods[p.method] || 0) + 1;
+  const items = [["File", d.path], ["Pages", d.pages.length + " of " + d.page_count], ["Fonts", d.fonts.length],
+                 ["Warnings", d.warnings.length], ["Methods", Object.entries(methods).map(([k, v]) => k + " " + v).join(", ")]];
+  for (const [k, v] of items) {
+    const div = document.createElement("div"); const b = document.createElement("b");
+    b.textContent = String(v); div.append(b, document.createTextNode(k)); div.className = "muted";
+    summary.appendChild(div);
+  }
+  table($("pages-table"), ["Page", "Method", "Coverage", "Verification", "OCR confidence", "Warnings"],
+        d.pages.map((p) => (tr) => {
+          cell(tr, p.number, "num"); cell(tr, p.method);
+          cell(tr, pct(p.coverage), "num " + scoreClass(p.coverage));
+          cell(tr, p.verification === null ? null : p.verification.toFixed(2), "num " + scoreClass(p.verification));
+          cell(tr, p.ocr && p.ocr.confidence !== null ? p.ocr.confidence.toFixed(2) + " (" + p.ocr.model + ")" : null, "num");
+          cell(tr, p.warnings.map((w) => w.code).join(", "));
+        }));
+  table($("fonts-table"), ["Font", "Class", "Type", "Pages", "Evidence"],
+        d.fonts.map((f) => (tr) => {
+          cell(tr, f.name); cell(tr, f.font_class);
+          cell(tr, f.type); cell(tr, (f.pages || []).join(", ")); cell(tr, f.evidence, "muted");
+        }));
+  table($("warnings-table"), ["Page", "Code", "Message"],
+        d.warnings.map((w) => (tr) => { cell(tr, w.page, "num"); cell(tr, w.code); cell(tr, w.message); }));
+  show($("result"), true);
+  loadText();
+}
+
+async function exportFile(format) {
+  const q = new URLSearchParams({format, layer: $("layer").value, furniture: $("furniture").value});
+  return api("/api/jobs/" + jobId + "/export?" + q);
+}
+async function loadText() {
+  try {
+    $("text").textContent = await (await exportFile("txt")).text();
+  } catch (e) { setError(e.message); }
+}
+$("layer").addEventListener("change", loadText);
+$("furniture").addEventListener("change", loadText);
+
+for (const b of document.querySelectorAll("button[data-format]")) {
+  b.addEventListener("click", async () => {
+    try {
+      const res = await exportFile(b.dataset.format);
+      const name = decodeURIComponent((res.headers.get("Content-Disposition") || "").split("''")[1] || "kurdpdf." + b.dataset.format);
+      const url = URL.createObjectURL(await res.blob());
+      const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+      a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { setError(e.message); }
+  });
+}
+
+for (const t of document.querySelectorAll("[role=tab]")) {
+  t.addEventListener("click", () => {
+    for (const o of document.querySelectorAll("[role=tab]")) o.setAttribute("aria-selected", String(o === t));
+    for (const p of document.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== t.dataset.tab;
+  });
+}
+</script>
+</body>
+</html>

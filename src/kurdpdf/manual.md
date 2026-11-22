@@ -5,7 +5,7 @@ broken text layer: wrong letters, Arabic presentation forms, legacy Latin-mapped
 at all. KurdPDF does not trust that layer. It reads the font programs embedded in the PDF with
 HarfBuzz and identifies glyphs by their outlines.
 
-Status: phase 7. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
+Status: phase 8. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
 reading order from glyph positions, verifies the result by shaping it again, settles look-alike
 letters with a word list, and applies the Sorani orthography rules in a separate text layer.
 Legacy Ali-K, Ali-A and Zanest fonts are read through shipped tables, identified by glyph
@@ -24,6 +24,7 @@ Build an atlas once before converting. Without one, only the PDF's own text laye
     kurdpdf inspect FILE.pdf [options]   show fonts, classes, pages, warnings; writes nothing
     kurdpdf atlas build|list [options]   build or show the glyph atlas
     kurdpdf lexicon import|list [...]    import or show the Sorani word list
+    kurdpdf web [options]                convert in your browser (local page)
     kurdpdf manual                       this text
 
 Global options (before the command): `--raw`, `--verbose`, `--view table|console|pprint`,
@@ -93,6 +94,24 @@ from the source is kept next to it as `lexicon-ckb.NOTICE`; respect its licence.
 
 Without an imported list, a few dozen common function words are used. `kurdpdf lexicon list`
 shows the list in use.
+
+### web
+
+    kurdpdf web [--host 127.0.0.1] [--port 8765] [--no-browser] [--max-upload-mb 200]
+
+Starts a web page on this computer and opens it in your browser. Choose or drop a PDF, set the
+pages, OCR mode and password if needed, and press Convert. The page shows each page's method,
+coverage, verification score and OCR confidence, the fonts and their classes, the warnings, and
+the text in the layer you choose. Downloads: TXT, Markdown, DOCX and JSON. The extraction options
+of `convert` (`--atlas`, `--lexicon`, `--ocr`, `--rules`, `--no-orthography`, `--min-verification`,
+`--max-pages`, `--max-file-mb`, `--ocr-*`, `--docx-font`) apply to every file.
+
+The server listens on 127.0.0.1 only and prints an address with an access token; every request
+needs that token, and requests naming another host are refused, so other web sites open in the
+same browser cannot use it. One file is converted at a time; the results of the last 8 files stay
+in memory until you stop the server with Ctrl-C. Uploads are written to a private temporary folder
+and removed when their conversion ends. `--host 0.0.0.0` shares the page with your network:
+anyone who has the address and token can then convert files and read the results.
 
 ## How glyphs are resolved
 
@@ -261,6 +280,12 @@ Unknown keys are an error.
     tessdata = "/path/to/tessdata"
     preprocess = "gray,invert-dark,border"   # the default; or "none"
 
+    [web]
+    host = "127.0.0.1"    # another address shares the page with the network
+    port = 8765           # 0: any free port
+    open_browser = true
+    max_upload_mb = 200
+
 ## Exit codes
 
 | Code | Meaning |
@@ -277,4 +302,5 @@ Unknown keys are an error.
 
 No network access. OCR runs the local `tesseract` program; its page images go to a private
 temporary folder that is removed afterwards, also after an error. PDF JavaScript, actions and attachments are never run or opened. Passwords
-never appear in output, logs or JSON.
+never appear in output, logs or JSON. `kurdpdf web` keeps no request log and sends nothing
+to the internet; the page loads no outside scripts, fonts or images.

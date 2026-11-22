@@ -1,0 +1,309 @@
+"""Local web interface (phase 8): ``kurdpdf web`` serves one page on 127.0.0.1 over the same API.
+
+Standard library only (``http.server``). Every API call needs the per-run token that is in the URL
+the command prints, and the Host header must name the address the server listens on, so other web
+sites open in the same browser cannot use the server (CSRF, DNS rebinding). Uploaded PDFs are
+written to a private temporary folder and removed when their job ends; results stay in memory for
+the last few jobs only. Nothing is sent anywhere.
+"""
+
+from __future__ import annotations
+
+import hmac
+import json
+import secrets
+import shutil
+import tempfile
+import threading
+import traceback
+import urllib.parse
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from importlib import resources
+from pathlib import Path
+
+from .. import __version__
+from ..converters import FORMATS, to_dict, to_docx, to_json, to_markdown, to_txt
+from ..errors import KurdPDFError
+from ..extract import OCR_MODES, KurdPDF
+from ..model import Document
+
+MAX_JOBS = 8  # finished results kept in memory; older ones are dropped
+DEFAULT_MAX_UPLOAD_MB = 200
+LAYERS = ("best", "text", "resolved", "raw")
+TYPES = {
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "json": "application/json; charset=utf-8",
+}
+LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
+
+
+class RequestError(Exception):
+    def __init__(self, status: HTTPStatus, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+
+
+@dataclass
+class Job:
+    id: str
+    name: str
+    state: str = "queued"  # queued | running | done | failed
+    done: int = 0
+    total: int = 0
+    error: str = ""
+    hint: str = ""
+    doc: Document | None = field(default=None, repr=False)
+
+    def status(self) -> dict:
+        out = {"id": self.id, "name": self.name, "state": self.state, "done": self.done, "total": self.total}
+        if self.state == "failed":
+            out |= {"error": self.error, "hint": self.hint}
+        if self.doc is not None:
+            out["result"] = to_dict(self.doc)
+        return out
+
+
+def parse_pages(value: str) -> list[int] | None:
+    """``"1,3,5-7"`` -> [1, 3, 5, 6, 7]; empty -> None (all pages)."""
+    value = value.strip()
+    if not value:
+        return None
+    pages: list[int] = []
+    try:
+        for part in value.split(","):
+            a, _, b = part.strip().partition("-")
+            lo, hi = int(a), int(b or a)
+            if lo < 1 or hi < lo or hi - lo > 100_000:
+                raise ValueError
+            pages.extend(range(lo, hi + 1))
+    except ValueError:
+        raise RequestError(HTTPStatus.BAD_REQUEST, f"pages must look like 1,3,5-7, not {value!r}") from None
+    return pages
+
+
+class App:
+    """Jobs and exports, independent of HTTP. One conversion runs at a time; others wait in order."""
+
+    def __init__(self, options: dict, *, max_upload_mb: float | None = None, docx_font: str | None = None) -> None:
+        self.options = options
+        self.docx_font = docx_font
+        self.max_upload = int((max_upload_mb or options.get("max_file_mb") or DEFAULT_MAX_UPLOAD_MB) * 1024 * 1024)
+        self.jobs: OrderedDict[str, Job] = OrderedDict()
+        self.lock = threading.Lock()
+        self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kurdpdf-job")
+
+    def submit(self, name: str, data: bytes, *, pages: list[int] | None, ocr: str, password: str | None) -> Job:
+        if ocr not in OCR_MODES:
+            raise RequestError(HTTPStatus.BAD_REQUEST, f"ocr must be one of {', '.join(OCR_MODES)}")
+        if not data:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "the upload is empty")
+        job = Job(secrets.token_hex(8), Path(name).name or "document.pdf")
+        with self.lock:
+            self.jobs[job.id] = job
+            while len(self.jobs) > MAX_JOBS:
+                old = next(iter(self.jobs.values()))
+                if old.state in ("queued", "running"):
+                    break
+                self.jobs.popitem(last=False)
+        self.pool.submit(self._run, job, data, pages, ocr, password)
+        return job
+
+    def _run(self, job: Job, data: bytes, pages, ocr: str, password: str | None) -> None:
+        job.state = "running"
+        folder = Path(tempfile.mkdtemp(prefix="kurdpdf-web-"))  # mode 0700
+        try:
+            path = folder / "upload.pdf"
+            path.write_bytes(data)
+            del data
+
+            def progress(done: int, total: int) -> None:
+                job.done, job.total = done, total
+
+            options = self.options | {"ocr": ocr}
+            job.doc = KurdPDF(path, password, **options).extract(pages=pages, progress=progress)
+            job.doc.path = job.name  # the client's file name, not the temporary path
+            job.state = "done"
+        except KurdPDFError as exc:
+            job.error, job.hint, job.state = str(exc).replace(str(folder / "upload.pdf"), job.name), exc.hint, "failed"
+        except Exception as exc:  # a bug: report it on the page, keep serving
+            job.error = f"unexpected error: {type(exc).__name__}: {exc}"
+            job.hint = "Run the same file with kurdpdf convert --verbose and report it."
+            job.state = "failed"
+            traceback.print_exc()
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def get(self, job_id: str) -> Job:
+        with self.lock:
+            job = self.jobs.get(job_id)
+        if job is None:
+            raise RequestError(HTTPStatus.NOT_FOUND, "no such job (results are kept for the last few files only)")
+        return job
+
+    def export(self, job_id: str, fmt: str, layer: str, furniture: bool) -> tuple[bytes, str, str]:
+        job = self.get(job_id)
+        if job.doc is None:
+            raise RequestError(HTTPStatus.CONFLICT, "the job has no result")
+        if fmt not in FORMATS:
+            raise RequestError(HTTPStatus.BAD_REQUEST, f"format must be one of {', '.join(FORMATS)}")
+        if layer not in LAYERS:
+            raise RequestError(HTTPStatus.BAD_REQUEST, f"layer must be one of {', '.join(LAYERS)}")
+        doc = job.doc
+        if fmt == "txt":
+            body = to_txt(doc, layer=layer, furniture=furniture).encode()
+        elif fmt == "md":
+            body = to_markdown(doc, layer=layer, furniture=furniture).encode()
+        elif fmt == "docx":
+            body = to_docx(doc, layer=layer, furniture=furniture, font=self.docx_font)
+        else:
+            body = to_json(doc).encode()
+        return body, TYPES[fmt], f"{Path(job.name).stem}.{fmt}"
+
+    def close(self) -> None:
+        self.pool.shutdown(wait=False, cancel_futures=True)
+
+
+def page_html(token: str, nonce: str) -> bytes:
+    html = resources.files("kurdpdf.web").joinpath("index.html").read_text(encoding="utf-8")
+    return html.replace("__TOKEN__", token).replace("__NONCE__", nonce).replace("__VERSION__", __version__).encode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: Server
+    server_version = "kurdpdf"
+    sys_version = ""
+
+    def log_message(self, format, *args) -> None:  # noqa: A002 - no request log (URLs carry the token)
+        pass
+
+    # -- helpers --------------------------------------------------------------------------------
+
+    def _send(self, status: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Frame-Options", "DENY")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _json(self, status: int, data: dict) -> None:
+        self._send(status, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def _check_host(self) -> None:
+        if self.server.any_host:
+            return
+        if (self.headers.get("Host") or "").lower() not in self.server.hosts:
+            raise RequestError(HTTPStatus.FORBIDDEN, "wrong Host header")
+
+    def _check_token(self, given: str | None) -> None:
+        if not given or not hmac.compare_digest(given.encode(), self.server.token.encode()):
+            raise RequestError(HTTPStatus.FORBIDDEN, "missing or wrong token; open the address kurdpdf web printed")
+
+    def _handle(self, method) -> None:
+        try:
+            self._check_host()
+            method(urllib.parse.urlsplit(self.path))
+        except RequestError as exc:
+            self._json(exc.status, {"error": str(exc)})
+        except Exception as exc:
+            traceback.print_exc()
+            self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"{type(exc).__name__}: {exc}"})
+
+    # -- routes ---------------------------------------------------------------------------------
+
+    def do_GET(self) -> None:  # noqa: N802 - http.server names
+        self._handle(self._get)
+
+    def do_POST(self) -> None:  # noqa: N802
+        self._handle(self._post)
+
+    def _get(self, url) -> None:
+        query = urllib.parse.parse_qs(url.query)
+        if url.path == "/":
+            self._check_token((query.get("token") or [None])[0])
+            nonce = secrets.token_urlsafe(16)
+            csp = (
+                f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
+                "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
+                "frame-ancestors 'none'"
+            )
+            self._send(
+                HTTPStatus.OK,
+                page_html(self.server.token, nonce),
+                "text/html; charset=utf-8",
+                {"Content-Security-Policy": csp},
+            )
+            return
+        self._check_token(self.headers.get("X-KurdPDF-Token"))
+        parts = url.path.strip("/").split("/")
+        if len(parts) == 3 and parts[:1] == ["api"] and parts[1] == "jobs":
+            self._json(HTTPStatus.OK, self.server.app.get(parts[2]).status())
+        elif len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "export":
+            fmt = (query.get("format") or ["txt"])[0]
+            layer = (query.get("layer") or ["best"])[0]
+            furniture = (query.get("furniture") or ["1"])[0] != "0"
+            body, ctype, filename = self.server.app.export(parts[2], fmt, layer, furniture)
+            quoted = urllib.parse.quote(filename)
+            self._send(HTTPStatus.OK, body, ctype, {"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"})
+        else:
+            raise RequestError(HTTPStatus.NOT_FOUND, "not found")
+
+    def _post(self, url) -> None:
+        self._check_token(self.headers.get("X-KurdPDF-Token"))
+        if url.path != "/api/jobs":
+            raise RequestError(HTTPStatus.NOT_FOUND, "not found")
+        try:
+            length = int(self.headers.get("Content-Length") or "")
+        except ValueError:
+            raise RequestError(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required") from None
+        if length > self.server.app.max_upload:
+            self.close_connection = True
+            limit = self.server.app.max_upload // (1024 * 1024)
+            raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"the file is larger than {limit} MB")
+        data = self.rfile.read(length)
+        query = urllib.parse.parse_qs(url.query)
+        name = urllib.parse.unquote(self.headers.get("X-Filename") or "document.pdf")
+        password = urllib.parse.unquote(self.headers.get("X-Password") or "") or None  # never logged
+        job = self.server.app.submit(
+            name,
+            data,
+            pages=parse_pages((query.get("pages") or [""])[0]),
+            ocr=(query.get("ocr") or [self.server.app.options.get("ocr", "auto")])[0],
+            password=password,
+        )
+        self._json(HTTPStatus.ACCEPTED, {"id": job.id})
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, app: App, host: str = "127.0.0.1", port: int = 0, token: str | None = None) -> None:
+        super().__init__((host, port), Handler)
+        self.app = app
+        self.token = token or secrets.token_urlsafe(24)
+        self.port = self.server_address[1]
+        self.any_host = host in ("0.0.0.0", "::", "")
+        names = {*LOCAL_NAMES, host if ":" not in host else f"[{host}]"}
+        self.hosts = {f"{n}:{self.port}".lower() for n in names}
+
+    @property
+    def url(self) -> str:
+        host = self.server_address[0]
+        shown = "127.0.0.1" if self.any_host else (f"[{host}]" if ":" in host else host)
+        return f"http://{shown}:{self.port}/?token={self.token}"
+
+    def server_close(self) -> None:
+        super().server_close()
+        self.app.close()

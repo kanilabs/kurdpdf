@@ -27,6 +27,9 @@ First release.
   iOS writes it) are read whole: each dot joins the letter its ink sits on, and bodies mapped to
   U+FFFD become ب/ت/ن/ی/پ or ف/ق/ڤ from the dots they carry across the document. When several
   subsets of one font share a page, each span goes to the subset that has its outlines.
+- Legacy-encoded Unicode text (plain ه for ە inside words, as typed before the Kurdish keyboard)
+  is fixed in the text layer: the word list picks which inner ه are ە (rule `legacy-heh-medial`).
+  A page with a few ە among many word-final ه still counts as legacy encoded.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

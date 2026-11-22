@@ -488,7 +488,7 @@ class KurdPDF:
     def _text_layer(self, page: Page) -> None:
         if self.orthography is not None and page.resolved:
             try:
-                page.text, page.languages = self.orthography.page(page.resolved)
+                page.text, page.languages = self.orthography.page(page.resolved, lambda: self.lexicon)
             except Exception as exc:  # the text layer is optional; the resolved layer stays
                 page.warnings.append(
                     ExtractionWarning("orthography-failed", f"orthography rules failed: {exc}", page.number)

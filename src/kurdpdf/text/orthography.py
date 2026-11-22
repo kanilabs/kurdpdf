@@ -15,14 +15,18 @@ The resolved layer is never changed; the result is a separate layer (``Page.text
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 from importlib.metadata import PackageNotFoundError, version
+from itertools import combinations
 
 import zimankit
 from zimankit.shared_utils.normalizer import EMAIL_RE, EMOJI_RE, URL_RE
 from zimankit.skills_ckb.orthography import CkbOrthographyOptions, is_legacy_encoded, normalize
+
+from .lexicon import Lexicon
 
 TATWEEL = "ـ"
 HARAKAT = frozenset(chr(c) for c in range(0x064B, 0x0660)) | {"ٰ"}
@@ -32,6 +36,7 @@ HARAKAT = frozenset(chr(c) for c in range(0x064B, 0x0660)) | {"ٰ"}
 RULES: dict[str, tuple[bool, str]] = {
     "punctuation": (True, "Latin , ; ? and the Arabic percent sign to Kurdish punctuation"),
     "legacy-heh": (True, "word-final ه to ە in texts detected as legacy encoded"),
+    "legacy-heh-medial": (True, "ه inside a word to ە in legacy-encoded texts, where the word list knows it"),
     "initial-r": (True, "word-initial ر to ڕ"),
     "initial-hamza": (True, "ئ before a word-initial vowel"),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
@@ -40,6 +45,11 @@ RULES: dict[str, tuple[bool, str]] = {
 
 _PROTECTED = re.compile(f"{URL_RE.pattern}|{EMAIL_RE.pattern}|{EMOJI_RE.pattern}", re.I)
 _SPACE = re.compile(r"(\s+)")
+_LETTERS = re.compile(r"[\u0621-\u064a\u0671-\u06d3\u06d5]+")
+HEH, AE = "ه", "ە"
+_FINAL_HEH = re.compile(r"(?<=[\u0621-\u064a\u0671-\u06d3])ه(?![\u0621-\u064a\u0671-\u06d5\u200c])")
+LEGACY_RATIO = 5  # word-final ه per ە above which a text is legacy encoded despite a few ە
+MAX_HEH = 6  # ه letters inside one word that are tried (2**6 spellings)
 MIN_LID_WORDS = 3  # shorter lines take the page language
 
 
@@ -73,6 +83,8 @@ def parse_rules(items: list[str] | str | None, base: dict[str, bool] | None = No
 @dataclass(slots=True)
 class Orthography:
     rules: dict[str, bool] = field(default_factory=lambda: parse_rules(None))
+    _medial: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
+    _medial_lexicon: Lexicon | None = field(default=None, repr=False, compare=False)
 
     def _options(self, legacy: bool) -> CkbOrthographyOptions:
         return CkbOrthographyOptions(
@@ -83,25 +95,68 @@ class Orthography:
             add_initial_hamza=self.rules["initial-hamza"],
         )
 
-    def page(self, text: str) -> tuple[str, dict[str, int]]:
+    def page(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None = None) -> tuple[str, dict[str, int]]:
         """Normalize the Central Kurdish lines of one page; other lines are kept as they are.
 
+        ``lexicon`` (or a function that loads it, called only for legacy-encoded pages) settles
+        the ه letters inside words of legacy-encoded text (rule ``legacy-heh-medial``).
         Returns the text and the number of lines per language.
         """
         lines = text.split("\n")
         found = [_identify(line) if len(line.split()) >= MIN_LID_WORDS else "" for line in lines]
         page_lang = _commonest(found) or _identify(text)
-        # legacy detection needs the whole text, not single words
-        options = self._options(page_lang == "ckb" and is_legacy_encoded(text))
+        # short or undecided lines take the page language
+        found = [
+            lang or (page_lang if any(ch.isalpha() for ch in line) else "")
+            for line, lang in zip(lines, found, strict=True)
+        ]
+        # legacy detection needs all the Kurdish text of the page, not single lines or words
+        legacy = _legacy("\n".join(line for line, lang in zip(lines, found, strict=True) if lang == "ckb"))
+        options = self._options(legacy)
+        words = None
+        if legacy and lexicon is not None and self.rules["legacy-heh-medial"]:
+            words = lexicon() if callable(lexicon) else lexicon
         langs: dict[str, int] = {}
         out = []
         for line, lang in zip(lines, found, strict=True):
-            if not lang and any(ch.isalpha() for ch in line):
-                lang = page_lang  # short or undecided lines take the page language
             if lang:
                 langs[lang] = langs.get(lang, 0) + 1
-            out.append(self.line(line, options) if lang == "ckb" else line)
+            if lang == "ckb":
+                line = self.line(line, options)
+                if words is not None:
+                    line = _LETTERS.sub(lambda m: self._medial_heh(m.group(), words), line)
+            out.append(line)
         return "\n".join(out), langs
+
+    def _medial_heh(self, word: str, lexicon: Lexicon) -> str:
+        """The spelling of a legacy word with some inner ه read as ە that the word list knows.
+
+        Legacy texts write ە as ه everywhere, but ه is also a letter of its own (هاوڕێ, شاهید), so a
+        spelling is only taken from the word list: the commonest listed one, else one whose stem
+        zimankit's analyser finds (inflected forms). A listed word, or one no spelling of which is
+        known, stays as it is. A word never starts with ە, so the first letter is kept.
+        """
+        if self._medial_lexicon is not lexicon:
+            self._medial, self._medial_lexicon = {}, lexicon
+        if word in self._medial:
+            return self._medial[word]
+        result = word
+        spots = [i for i, ch in enumerate(word) if ch == HEH and i > 0]
+        if spots and len(spots) <= MAX_HEH and lexicon.frequency(word) == 0:
+            spellings = []
+            for n in range(len(spots), 0, -1):  # more ە first: the commoner reading in legacy text
+                for chosen in combinations(spots, n):
+                    chars = list(word)
+                    for i in chosen:
+                        chars[i] = AE
+                    spellings.append("".join(chars))
+            best = max(spellings, key=lexicon.frequency)
+            if lexicon.frequency(best) > 0:
+                result = best
+            else:
+                result = next((s for s in spellings if lexicon.recognises(s)), word)
+        self._medial[word] = result
+        return result
 
     def line(self, line: str, options: CkbOrthographyOptions | None = None) -> str:
         options = options or self._options(False)
@@ -121,6 +176,15 @@ class Orthography:
             pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel))
             out.append("".join(pieces))
         return "".join(out)
+
+
+def _legacy(text: str) -> bool:
+    """zimankit's legacy detection, which gives up at the first ە; a legacy page often carries a
+    few (a heading set later, one font of the page), so many word-final ه also make it legacy."""
+    if is_legacy_encoded(text):
+        return True
+    finals = len(_FINAL_HEH.findall(text))
+    return finals >= 3 and finals > LEGACY_RATIO * text.count(AE)
 
 
 def _commonest(langs: list[str]) -> str:

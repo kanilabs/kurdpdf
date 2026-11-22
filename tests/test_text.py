@@ -76,6 +76,41 @@ def test_legacy_spelling_is_identified_as_kurdish():
     assert langs == {"ckb": 1} and text.startswith("ئەم کتێبە لە")
 
 
+LEGACY = "ئهوه دهقی ئیمهیلهکهی منه بۆ نووسهر\nتهنیا ئهو خهڵکه سهیر دهکهن و هاوڕێکانی شاهید دهبینن"
+WORDS = Lexicon(
+    {"ئەوە": 90, "دەقی": 9, "ئیمەیل": 3, "نووسەر": 5, "تەنیا": 9, "ئەو": 99, "سەیر": 4, "دەکەن": 20, "شاهید": 2}
+)
+
+
+def test_legacy_heh_inside_words_is_read_with_the_word_list():
+    text, _ = Orthography().page(LEGACY, WORDS)
+    assert text.split("\n")[0] == "ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر"  # ئیمەیلەکەی: stem ئیمەیل
+    # خهڵکە and دهبینن: no listed spelling, kept as written; شاهید is listed with its ه
+    assert text.split("\n")[1] == "تەنیا ئەو خهڵکە سەیر دەکەن و هاوڕێکانی شاهید دهبینن"
+
+
+def test_legacy_heh_inside_words_can_be_turned_off_and_needs_a_legacy_page():
+    off, _ = Orthography(parse_rules("-legacy-heh-medial")).page(LEGACY, WORDS)
+    assert off.startswith("ئهوە دهقی") and "نووسهر" in off  # only zimankit's word-final rule
+    modern = "ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر و شاهید و ڕێگاکانی تر و دهقی"
+    assert Orthography().page(modern, WORDS)[0] == modern  # not legacy encoded: nothing to settle
+    loads = []
+    Orthography().page(modern, lambda: loads.append(1) or WORDS)
+    assert not loads  # the word list is loaded only for legacy pages
+
+
+def test_a_few_ae_letters_do_not_hide_a_legacy_page():
+    # zimankit's detection gives up at the first ە; one heading set later must not stop the page
+    text, _ = Orthography().page("دەستپێک\n" + LEGACY + "\nکهوته ناو دهریاکه و ڕۆیشته ماڵهکه", WORDS)
+    assert "ئەوە دەقی" in text and "کهوتە" in text
+
+
+def test_legacy_kurdish_lines_on_a_foreign_page_are_fixed():
+    english = "This line is English, isn't it? Yes.\n" * 3
+    text, langs = Orthography().page(english + "ئهوه دهقی ئیمهیلهکهی منه بۆ نووسهر به زمانی ئاڵمانی:", WORDS)
+    assert langs == {"eng": 3, "ckb": 1} and text.endswith("ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر بە زمانی ئاڵمانی:")
+
+
 # -- word list ----------------------------------------------------------------------------------
 
 

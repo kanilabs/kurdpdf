@@ -175,3 +175,14 @@ def test_separate_dot_glyphs_fold_into_their_letters():
     assert "به‌موسڵمان" in text and "پارێزراوە" in text and "گه‌ر" in text
     assert "القتل" in text and "موقوف" in text and "من حاله" in text  # feh bodies, dot of final ں
     assert not any("﮲" <= c <= "﯁" or c == "�" for c in text)
+
+
+def test_legacy_encoded_heh_inside_words_is_fixed_in_the_text_layer(word_list):
+    # corpus/017: Unicode text typed with plain ه for ە; the page is mostly German
+    path = next((REAL_PDFS / "corpus").glob("017_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/017 is not available")
+    page = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[5]).pages[0]
+    assert "ئهوه دهقی" in page.resolved  # the resolved layer stays as written
+    assert "ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر" in page.text
+    assert "Sehr geehrter Herr Martin Auer," in page.text

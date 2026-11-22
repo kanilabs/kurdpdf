@@ -179,7 +179,8 @@ Named rules:
 | Rule | Default | Effect |
 |---|---|---|
 | `punctuation` | on | `, ; ?` and `٪` become `، ؛ ؟ %` |
-| `legacy-heh` | on | word-final ه becomes ە, only in text zimankit detects as legacy encoded |
+| `legacy-heh` | on | word-final ه becomes ە, only in text detected as legacy encoded |
+| `legacy-heh-medial` | on | in the same texts, ه inside a word becomes ە where the word list knows that spelling (listed words and words with no known spelling stay as written) |
 | `initial-r` | on | word-initial ر becomes ڕ |
 | `initial-hamza` | on | ئ is added before a word-initial vowel |
 | `strip-harakat` | off | remove short-vowel marks |

@@ -123,9 +123,9 @@ For each glyph the first source that passes its check wins:
 2. For a font whose map failed the joining-form check (C2), only the letters that passed.
 3. The atlas, by exact outline fingerprint, including base glyphs drawn with separate dots.
 4. Labels learned from trusted fonts in the same document.
-5. For a C2 font whose map gives letters in glyph order, the letter the word list chose for the
+5. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
+6. For a C2 font whose map gives letters in glyph order, the letter the word list chose for the
    glyph's joining group (source `wordlist`, see below).
-6. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
 
 Anything else stays unresolved; it is never guessed. Pages where less than 60% of glyphs resolve
 keep the raw text (`low-coverage`).

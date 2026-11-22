@@ -44,3 +44,17 @@ def test_symbol_cmap_means_legacy():
     assert has_symbol_cmap({0xF041, 0xF042, 0x20})
     assert not has_symbol_cmap({0x41, 0x42})
     assert not has_symbol_cmap(set())
+
+
+def test_symbol_cmap_latin_words_are_latin():
+    # Word writes Calibri or Cambria with a symbol cmap; their text reads as words
+    assert cls("compounding and derivationInflectionNounderivational", symbol_cmap=True) == FontClass.LATIN
+    assert cls(" ".join(f"Page {n}" for n in range(324, 331)), symbol_cmap=True) == FontClass.LATIN
+    assert cls("Page 324 Page 325", symbol_cmap=True) == FontClass.C4  # too few letters to tell
+    assert cls("324 325 326", symbol_cmap=True) == FontClass.LATIN
+    # legacy encodings: '@' for spaces, Latin-1 letters, symbols, random case
+    assert cls("52000@52004@@@@@@6@48@58@66@71", symbol_cmap=True) == FontClass.C4
+    assert cls("ôåŽîívåŽïq@pìóØŠó@õóàbäŠói@@@@õóàbäŠói", symbol_cmap=True) == FontClass.C4
+    assert cls("!Ä#Ä!≠#∫&!Ä∫&∫&'∂≥≥∫!≠&∫*!!∫", symbol_cmap=True) == FontClass.C4
+    assert cls("xQzTkWbRmNvLpHgFdSjKcVbXzQwRtY", symbol_cmap=True) == FontClass.C4
+    assert cls("compounding and derivation inflection", name="Ali_K_Sahifa", symbol_cmap=True) == FontClass.C4

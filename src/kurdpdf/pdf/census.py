@@ -27,6 +27,13 @@ OPAQUE_NAME = re.compile(r"(^|[+ ])MSTT31", re.I)
 SHARE_BAD = 0.2  # U+FFFD, private use, controls
 SHARE_PRESENTATION = 0.2  # of Arabic-script characters
 SHARE_HIGH_LATIN = 0.15  # Latin-1 supplement among Latin characters: legacy Kurdish encodings
+WORD = re.compile(r"[A-Za-z]+")
+MIN_WORD_LETTERS = 20  # letters in words before a symbol-cmap font's text can count as Latin words
+VOWELS = (0.25, 0.6)  # share of vowels among the letters of Latin-script words
+SHARE_FLIPS = 0.25  # case changes per letter (an initial capital after a lowercase letter is one)
+SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
+NUMBER_MARKS = frozenset(" .,:;/-()%")
+SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
 
 
 def _in(cp: int, ranges: tuple[tuple[int, int], ...]) -> bool:
@@ -91,6 +98,8 @@ def classify_font(
 
     if latin_all:
         high = s["high_latin"] / latin_all
+        if symbol_cmap and not legacy_hint and high < SHARE_HIGH_LATIN and reads_as_latin(chars):
+            return FontClass.LATIN, f"{latin_all}/{total} characters are Latin words (symbol cmap)"
         if symbol_cmap or high >= SHARE_HIGH_LATIN or (legacy_hint and high > 0):
             why = "symbol cmap" if symbol_cmap else f"{s['high_latin']}/{latin_all} Latin-1 supplement"
             if legacy_hint:
@@ -104,6 +113,34 @@ def classify_font(
     if legacy_hint:
         return FontClass.C4, f"legacy Kurdish family name; {s['other']}/{total} non-Latin symbols"
     return FontClass.LATIN, f"no Arabic-script text ({s['other']}/{total} symbols or other scripts)"
+
+
+def reads_as_latin(chars: str) -> bool:
+    """True when the text looks like a Latin-script language, not a legacy Kurdish encoding.
+
+    Word also writes plain Latin fonts (Calibri, Cambria) with a symbol cmap. Their letters carry a
+    natural share of vowels and change case rarely (word spaces are not glyphs, so words run
+    together). Legacy encodings use '@' for spaces, Latin-1 letters and punctuation inside words,
+    and their ASCII letters fall at random: few vowels and frequent case changes.
+    """
+    if chars.count("@") > SHARE_AT * len(chars):
+        return False
+    if any(c.isdigit() for c in chars) and all(c.isdigit() or c in NUMBER_MARKS for c in chars):
+        return True  # page numbers and figures
+    words = WORD.findall(chars)
+    letters = sum(map(len, words))
+    if letters < MIN_WORD_LETTERS:
+        return False
+    vowels = sum(c in "aeiouyAEIOUY" for w in words for c in w)
+    flips = sum(
+        a.islower() != b.islower() for w in words for a, b in zip(w, w[1:], strict=False) if b.isupper() or a.isupper()
+    )
+    symbols = sum(not (c.isalpha() or c.isdigit() or c.isspace()) for c in chars)
+    return (
+        VOWELS[0] <= vowels / letters <= VOWELS[1]
+        and flips <= SHARE_FLIPS * letters
+        and symbols <= SHARE_SYMBOLS * (letters + symbols)
+    )
 
 
 def has_symbol_cmap(unicodes: set[int]) -> bool:

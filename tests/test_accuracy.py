@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from collections import Counter
 
+from kurdpdf.glyphs.atlas import Atlas
 from kurdpdf.glyphs.gsub import Variable, check_map
+from kurdpdf.glyphs.resolve import FontContext, Resolver
 from kurdpdf.layout.order import order_page
+from kurdpdf.model import FontClass
 from kurdpdf.text.ambiguity import choose_letters
 from kurdpdf.text.lexicon import Lexicon, key
 
@@ -76,3 +79,26 @@ def test_lexicon_recognises_inflected_forms():
     lex = Lexicon({key(w): 10 for w in ("کتێب", "ماڵ")}, "test")
     assert lex.recognises("کتێب") and lex.recognises("کتێبەکانمان")
     assert not lex.recognises("زبرگلنم") and "کتێبەکانمان" not in lex  # membership stays exact
+
+
+def test_alef_forms_are_one_letter():
+    # Arabic text: أ and إ are forms GSUB may group with one alef; the group passes, nothing to choose
+    groups = {n: {"fina": n + 1} for n in range(10, 50, 10)}
+    labels = {10: Counter({"أ": 9}), 11: Counter({"إ": 4})}
+    for n, letter in zip(range(20, 50, 10), "دره", strict=True):
+        labels |= {n: Counter({letter: 2}), n + 1: Counter({letter: 1})}
+    check = check_map(groups, labels)
+    assert check.bad_groups == 0 and {10, 11} <= check.good
+    assert all(10 not in v.forms and 11 not in v.forms for v in check.variables)
+
+
+def test_font_cmap_wins_over_the_word_list_choice():
+    ctx = FontContext(1, FontClass.C2, None, choices={1: ("ە", "")})
+    ctx._self_map = {1: ("إ", "isol")}  # the font program's own cmap names the glyph
+    g = glyph("", 10, source=None, fp="fp-x", unicode="إ")
+    Resolver(Atlas(), {}, {1: ctx}).resolve_page([g])
+    assert (g.chars, g.source) == ("إ", "self")
+    ctx._self_map = {}
+    g = glyph("", 10, source=None, fp="fp-x", unicode="إ")
+    Resolver(Atlas(), {}, {1: ctx}).resolve_page([g])
+    assert (g.chars, g.source) == ("ە", "wordlist")

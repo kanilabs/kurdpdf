@@ -218,10 +218,6 @@ class Resolver:
         if label is not None:
             self._from_entry(g, label.entry, "labels", 0.85, hint, stats)
             return
-        if ctx is not None and ctx.choices and g.gid in ctx.choices:
-            chars, form = ctx.choices[g.gid]
-            self._set(g, chars, "wordlist", 0.75, form)
-            return
         if ctx is not None:
             gid = ctx.groups.get(g.gid, g.gid) if ctx.groups else g.gid
             hit = ctx.self_map().get(g.gid)
@@ -234,6 +230,10 @@ class Resolver:
             if chars and clean_unicode(chars):
                 self._set(g, chars, "name", 0.7, form)
                 return
+        if ctx is not None and ctx.choices and g.gid in ctx.choices:  # after the font's own cmap and names
+            chars, form = ctx.choices[g.gid]
+            self._set(g, chars, "wordlist", 0.75, form)
+            return
         self._set(g, "", None, 0.0, "")
 
     def _legacy(self, g: Glyph, table: LegacyTable) -> bool:

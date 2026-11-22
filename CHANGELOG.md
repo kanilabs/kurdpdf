@@ -17,7 +17,10 @@ First release.
   separate marks joined to their letters.
 - Sorani word list import (`kurdpdf lexicon import`) to settle look-alike letters, and to choose
   one letter per joining group, for the whole document, when a ToUnicode map numbers letters in
-  glyph order (as Word writes some Arabic fonts).
+  glyph order (as Word writes some Arabic fonts). The font's own cmap and names win over the
+  word list, and the alef forms (ا أ إ آ ٱ) count as one letter in the map check.
+- Latin fonts written with a symbol cmap (Calibri, Cambria in Word PDFs) are read as Latin when
+  their text reads as words or figures, instead of being taken for a legacy Kurdish font.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

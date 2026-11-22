@@ -97,7 +97,7 @@ def form_groups(provider: LoadedFace, gids: set[int]) -> dict[int, dict[str, int
 
 
 # letters that one glyph legitimately stands for in Kurdish and Arabic documents
-SAME_LETTER = {c: k for k, group in enumerate(("هەھہ", "یيىې", "کك")) for c in group}
+SAME_LETTER = {c: k for k, group in enumerate(("هەھہ", "یيىې", "کك", "اأإآٱ")) for c in group}
 
 
 @dataclass(slots=True)

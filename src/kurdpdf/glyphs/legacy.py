@@ -75,7 +75,10 @@ class LegacyTable:
 
     def to_json(self) -> dict:
         return {
-            "format": FORMAT, "family": self.family, "version": self.version, "name_hint": self.name_hint,
+            "format": FORMAT,
+            "family": self.family,
+            "version": self.version,
+            "name_hint": self.name_hint,
             "slots": {f"{s:#04x}": list(v) for s, v in sorted(self.slots.items())},
             "marks": {f"{s:#04x}": k for s, k in sorted(self.marks.items())},
             "fingerprints": dict(sorted(self.fingerprints.items())),
@@ -86,7 +89,8 @@ class LegacyTable:
         if data.get("format") != FORMAT:
             raise ValueError(f"legacy table has format {data.get('format')!r}, expected {FORMAT}")
         return cls(
-            data["family"], int(data["version"]),
+            data["family"],
+            int(data["version"]),
             {int(s, 16): (v[0], v[1]) for s, v in data["slots"].items()},
             {int(s, 16): k for s, k in data["marks"].items()},
             {fp: int(s) for fp, s in data["fingerprints"].items()},
@@ -158,10 +162,12 @@ def identify(fingerprints: Iterable[str], name: str, tables: dict[str, LegacyTab
     held = {f: fps & t.fingerprints.keys() for f, t in tables.items()}
     hinted = family_from_name(name, tables)
     if fps:
+
         def rank(f: str) -> tuple:
             unique = held[f] - set().union(*(h for g, h in held.items() if g != f))
             order = PRIORITY.index(f) if f in PRIORITY else len(PRIORITY)
             return len(held[f]), len(unique), f == hinted, -order
+
         best = max(tables, key=rank, default=None)
         if best and len(held[best]) >= MIN_VOTES and len(held[best]) >= MIN_SHARE * len(fps):
             return tables[best], "fingerprint"
@@ -169,6 +175,7 @@ def identify(fingerprints: Iterable[str], name: str, tables: dict[str, LegacyTab
 
 
 # -- marks --------------------------------------------------------------------------------------
+
 
 def compose_marks(marks: list[tuple[Glyph, str]], glyphs: list[Glyph]) -> int:
     """Fold each mark glyph into the letter it sits on (ر + v below -> ڕ). Returns the marks left over.
@@ -183,8 +190,14 @@ def compose_marks(marks: list[tuple[Glyph, str]], glyphs: list[Glyph]) -> int:
         size = max(m.size, 1.0)
         best, best_d = None, 0.2 * size
         for b in glyphs:
-            if (b is m or b.source != "legacy" or not b.chars or b.form in ("part", "mark")
-                    or b.font_xref != m.font_xref or abs(b.origin[1] - m.origin[1]) > 0.5 * size):
+            if (
+                b is m
+                or b.source != "legacy"
+                or not b.chars
+                or b.form in ("part", "mark")
+                or b.font_xref != m.font_xref
+                or abs(b.origin[1] - m.origin[1]) > 0.5 * size
+            ):
                 continue
             d = abs(b.origin[0] - m.origin[0])
             if d <= best_d:
@@ -194,12 +207,13 @@ def compose_marks(marks: list[tuple[Glyph, str]], glyphs: list[Glyph]) -> int:
         if best is None or i is None:
             left += 1
             continue
-        best.chars = best.chars[:i] + table[best.chars[i]] + best.chars[i + 1:]
+        best.chars = best.chars[:i] + table[best.chars[i]] + best.chars[i + 1 :]
         m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", best.confidence, "part", ()
     return left
 
 
 # -- derivation (kurdpdf legacy build) ------------------------------------------------------------
+
 
 def _reference_votes(paths: Iterable[str | Path]) -> tuple[dict[str, Counter], int]:
     votes: dict[str, Counter] = {}
@@ -229,8 +243,9 @@ def _pick(counter: Counter, prefer_kurdish: bool) -> tuple[str, str]:
     return max(choice, key=lambda k: (counter[k], k))
 
 
-def derive_tables(legacy: Iterable[str | Path], reference: Iterable[str | Path], version: int = 1
-                  ) -> tuple[dict[str, LegacyTable], dict[str, int]]:
+def derive_tables(
+    legacy: Iterable[str | Path], reference: Iterable[str | Path], version: int = 1
+) -> tuple[dict[str, LegacyTable], dict[str, int]]:
     """Build the family tables from legacy font files and Unicode reference fonts.
 
     Returns (tables, stats) where stats counts the fonts read per family and the reference fonts used.

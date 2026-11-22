@@ -22,9 +22,20 @@ ZWNJ = "‌"
 
 
 def glyph(chars, x, *, w=6.0, source="atlas", form="", y=100.0, size=12.0, fp=None, unicode=""):
-    return Glyph(gid=1, unicode=unicode, font_xref=1, origin=(x, y), bbox=(x, y - 10, x + w, y + 2),
-                 size=size, color=0, invisible=False, fingerprint=fp or f"fp-{chars}-{x}",
-                 chars=chars, source=source, form=form)
+    return Glyph(
+        gid=1,
+        unicode=unicode,
+        font_xref=1,
+        origin=(x, y),
+        bbox=(x, y - 10, x + w, y + 2),
+        size=size,
+        color=0,
+        invisible=False,
+        fingerprint=fp or f"fp-{chars}-{x}",
+        chars=chars,
+        source=source,
+        form=form,
+    )
 
 
 def visual(text, *, source="atlas", x=10.0):
@@ -41,6 +52,7 @@ def visual(text, *, source="atlas", x=10.0):
 
 # -- metrics -------------------------------------------------------------------------------
 
+
 def test_metrics():
     assert edit_distance("kitten", "sitting") == 3
     assert cer("کورد", "کورد") == 0.0
@@ -50,6 +62,7 @@ def test_metrics():
 
 
 # -- atlas ---------------------------------------------------------------------------------
+
 
 def test_entry_choose():
     assert Entry({"ر": {"isol", "init"}}).choose() == ("ر", "isol")
@@ -74,6 +87,7 @@ def test_atlas_lookup_and_roundtrip(ref_atlas, sorani_font):
     atlas = Atlas.load(ref_atlas)
     assert len(atlas.glyphs) > 100 and atlas.font_path(0)
     from kurdpdf.glyphs.faces import load_face
+
     face = load_face(sorani_font.read_bytes())
     for text, want in (("ڕ", "ڕ"), ("ێ", "ێ"), ("ڵ", "ڵ")):
         gid = shape(face.font, text)[0][0]
@@ -83,6 +97,7 @@ def test_atlas_lookup_and_roundtrip(ref_atlas, sorani_font):
 
 # -- resolver ------------------------------------------------------------------------------
 
+
 def _resolver(cls):
     atlas = Atlas()
     atlas.glyphs["fp-beh"] = Entry({"ب": {"isol"}}, {0})
@@ -90,14 +105,17 @@ def _resolver(cls):
     return Resolver(atlas, {}, {1: FontContext(1, cls, None)})
 
 
-@pytest.mark.parametrize(("cls", "value", "fp", "chars", "source"), [
-    (FontClass.C1, "ب", "fp-beh", "ب", "tounicode"),  # agrees with the atlas
-    (FontClass.C1, "ت", "fp-beh", "ب", "atlas"),  # a different letter is corrected
-    (FontClass.C2, "ت", "fp-beh", "ب", "atlas"),  # untrusted map: atlas decides
-    (FontClass.C1, "(", "fp-close", "(", "tounicode"),  # logical value of a mirrored glyph
-    (FontClass.C1, ")", "fp-close", ")", "atlas"),  # value names the drawing: mirrored later
-    (FontClass.C2, "ت", "fp-unknown", "", None),  # nothing knows it: unresolved, not guessed
-])
+@pytest.mark.parametrize(
+    ("cls", "value", "fp", "chars", "source"),
+    [
+        (FontClass.C1, "ب", "fp-beh", "ب", "tounicode"),  # agrees with the atlas
+        (FontClass.C1, "ت", "fp-beh", "ب", "atlas"),  # a different letter is corrected
+        (FontClass.C2, "ت", "fp-beh", "ب", "atlas"),  # untrusted map: atlas decides
+        (FontClass.C1, "(", "fp-close", "(", "tounicode"),  # logical value of a mirrored glyph
+        (FontClass.C1, ")", "fp-close", ")", "atlas"),  # value names the drawing: mirrored later
+        (FontClass.C2, "ت", "fp-unknown", "", None),  # nothing knows it: unresolved, not guessed
+    ],
+)
 def test_resolver_sources(cls, value, fp, chars, source):
     g = glyph("", 10, source=None, fp=fp, unicode=value)
     stats = _resolver(cls).resolve_page([g])
@@ -107,6 +125,7 @@ def test_resolver_sources(cls, value, fp, chars, source):
 
 
 # -- ordering ------------------------------------------------------------------------------
+
 
 def text_of(glyphs):
     return order_line(glyphs).text
@@ -160,6 +179,7 @@ def test_lines_by_baseline():
 
 # -- joining-form map check ----------------------------------------------------------------
 
+
 def test_check_map():
     groups = {n: {"init": n + 1, "fina": n + 2} for n in range(10, 80, 10)}
     labels = {}
@@ -177,12 +197,14 @@ def test_check_map():
 
 # -- end to end: S-5, position ordering against the text layer ------------------------------
 
+
 def _shaped(path, font, text):
     doc = pymupdf.open()
     page = doc.new_page()
     css = f"@font-face{{font-family:k;src:url({font.name});}}*{{font-family:k;font-size:16px;}}"
-    page.insert_htmlbox(pymupdf.Rect(40, 40, 550, 300), f'<p dir="rtl">{text}</p>', css=css,
-                        archive=pymupdf.Archive(str(font.parent)))
+    page.insert_htmlbox(
+        pymupdf.Rect(40, 40, 550, 300), f'<p dir="rtl">{text}</p>', css=css, archive=pymupdf.Archive(str(font.parent))
+    )
     doc.save(path)
     return path
 

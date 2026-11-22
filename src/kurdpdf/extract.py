@@ -67,17 +67,33 @@ def _font_info(f: PdfFont) -> FontInfo:
         names = sorted(face_names(f.face))
         internal = names[0] if names else None
     cls, evidence = classify_font(
-        "".join(f.chars), name=f"{f.basefont} {internal or ''}", embedded=f.embedded,
-        loadable=f.face is not None, symbol_cmap=has_symbol_cmap(f.unicodes), font_type=f.type,
+        "".join(f.chars),
+        name=f"{f.basefont} {internal or ''}",
+        embedded=f.embedded,
+        loadable=f.face is not None,
+        symbol_cmap=has_symbol_cmap(f.unicodes),
+        font_type=f.type,
     )
     if f.load_error and cls not in (FontClass.UNUSED, FontClass.LATIN):
         evidence += f"; {f.load_error}"
     return FontInfo(
-        xref=f.xref, name=name, subset_tag=tag, internal_name=internal, type=f.type,
-        encoding=f.encoding, program=f.program, embedded=f.embedded, to_unicode=f.to_unicode,
-        loadable=f.face is not None, glyph_count=f.face.glyph_count if f.face else 0,
-        upem=f.face.upem if f.face else 0, tables=f.face.tables if f.face else [],
-        font_class=cls, evidence=evidence, pages=sorted(f.pages), glyphs_used=len(f.gids),
+        xref=f.xref,
+        name=name,
+        subset_tag=tag,
+        internal_name=internal,
+        type=f.type,
+        encoding=f.encoding,
+        program=f.program,
+        embedded=f.embedded,
+        to_unicode=f.to_unicode,
+        loadable=f.face is not None,
+        glyph_count=f.face.glyph_count if f.face else 0,
+        upem=f.face.upem if f.face else 0,
+        tables=f.face.tables if f.face else [],
+        font_class=cls,
+        evidence=evidence,
+        pages=sorted(f.pages),
+        glyphs_used=len(f.gids),
         distinct_fingerprints=len(f.fingerprints),
     )
 
@@ -95,8 +111,9 @@ def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: di
         if fi.font_class != FontClass.C1 or font.face is None or fi.xref not in gid_labels:
             continue
         family = _family(font.basefont)
-        siblings = [f.face for f in fonts.values()
-                    if f.face is not None and f.xref != fi.xref and _family(f.basefont) == family]
+        siblings = [
+            f.face for f in fonts.values() if f.face is not None and f.xref != fi.xref and _family(f.basefont) == family
+        ]
         check = check_font(font.face, siblings, gid_labels[fi.xref])
         if check is not None and check.wrong:
             fi.font_class = FontClass.C2
@@ -230,7 +247,8 @@ class KurdPDF:
         doc = open_pdf(self.path, self._password, **self._limits)
         try:
             fonts, _scans, _labels, gid_labels = self._census(
-                doc, list(range(1, doc.page_count + 1)), FingerprintCache())
+                doc, list(range(1, doc.page_count + 1)), FingerprintCache()
+            )
             infos = [_font_info(f) for f in fonts.values()]
             _check_maps(fonts, infos, gid_labels)
             _legacy_tables(fonts, infos)
@@ -276,8 +294,19 @@ class KurdPDF:
                     if g.fingerprint:
                         labels.setdefault((g.font_xref, g.fingerprint), Counter())[g.unicode] += 1
             images, share = _image_share(page)
-            scans.append(_PageScan(n, round(page.rect.width, 2), round(page.rect.height, 2), raw, images, share,
-                                   visible, bool(glyphs), warn))
+            scans.append(
+                _PageScan(
+                    n,
+                    round(page.rect.width, 2),
+                    round(page.rect.height, 2),
+                    raw,
+                    images,
+                    share,
+                    visible,
+                    bool(glyphs),
+                    warn,
+                )
+            )
         return fonts, scans, labels, gid_labels
 
     def _extract(self, doc: pymupdf.Document, keep_glyphs: bool, wanted: list[int] | None) -> Document:
@@ -289,8 +318,10 @@ class KurdPDF:
         legacy = _legacy_tables(fonts, infos)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = self.atlas
-        contexts = {x: FontContext(x, classes[x], f.face, map_check=checks.get(x), legacy=legacy.get(x))
-                    for x, f in fonts.items()}
+        contexts = {
+            x: FontContext(x, classes[x], f.face, map_check=checks.get(x), legacy=legacy.get(x))
+            for x, f in fonts.items()
+        }
         resolver = Resolver(atlas, document_labels(label_counts, classes), contexts)
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
@@ -299,8 +330,16 @@ class KurdPDF:
         out_pages: list[Page] = []
         laid_out: list[tuple[Page, list[LineBox]]] = []
         for scan in scans:
-            page = Page(number=scan.number, method=PageMethod.RAW, width=scan.width, height=scan.height,
-                        glyph_count=scan.visible, image_count=scan.images, raw=scan.raw, warnings=scan.warnings)
+            page = Page(
+                number=scan.number,
+                method=PageMethod.RAW,
+                width=scan.width,
+                height=scan.height,
+                glyph_count=scan.visible,
+                image_count=scan.images,
+                raw=scan.raw,
+                warnings=scan.warnings,
+            )
             boxes = None
             if self.ocr == "always" and (scan.images or scan.any_glyphs):
                 boxes = self._ocr_page(doc, page)
@@ -309,19 +348,28 @@ class KurdPDF:
             elif not scan.visible:
                 page.method = PageMethod.NO_TEXT
                 if scan.image_share >= SCANNED_IMAGE_SHARE:
-                    page.warnings.append(ExtractionWarning(
-                        "scanned", "page is an image without a text layer; OCR is needed", scan.number))
+                    page.warnings.append(
+                        ExtractionWarning(
+                            "scanned", "page is an image without a text layer; OCR is needed", scan.number
+                        )
+                    )
                 elif scan.any_glyphs:
-                    page.warnings.append(ExtractionWarning(
-                        "invisible-text", "page has only invisible text (an existing OCR layer?)", scan.number))
+                    page.warnings.append(
+                        ExtractionWarning(
+                            "invisible-text", "page has only invisible text (an existing OCR layer?)", scan.number
+                        )
+                    )
                 if keep_glyphs and scan.any_glyphs:
                     page.glyphs, _ = page_glyphs(doc[scan.number - 1], fonts, cache, collect=False)
                 if self.ocr == "auto" and scan.image_share >= SCANNED_IMAGE_SHARE:
                     boxes = self._ocr_page(doc, page)
             elif not any(w.code == "page-failed" for w in scan.warnings):
                 boxes = self._resolve_page(doc, page, fonts, cache, resolver, verifier, keep_glyphs)
-                if (boxes is None and self.ocr == "auto"
-                        and any(w.code in ("low-coverage", "resolve-failed") for w in page.warnings)):
+                if (
+                    boxes is None
+                    and self.ocr == "auto"
+                    and any(w.code in ("low-coverage", "resolve-failed") for w in page.warnings)
+                ):
                     boxes = self._ocr_page(doc, page)
             if boxes:
                 laid_out.append((page, boxes))
@@ -334,10 +382,12 @@ class KurdPDF:
             warnings.append(ExtractionWarning("structure-failed", f"paragraph detection failed: {exc}"))
         for fi in infos:
             if fi.font_class in NEEDS_RECOVERY:
-                warnings.append(ExtractionWarning(
-                    f"font-{fi.font_class.value.lower()}",
-                    f"{fi.name}: class {fi.font_class.value} ({fi.evidence})",
-                ))
+                warnings.append(
+                    ExtractionWarning(
+                        f"font-{fi.font_class.value.lower()}",
+                        f"{fi.name}: class {fi.font_class.value} ({fi.evidence})",
+                    )
+                )
         meta = {k: v for k, v in (doc.metadata or {}).items() if v}
         warnings.extend(self._ocr_notes)
         tools = {"zimankit": zimankit_version()} if self.orthography else {}
@@ -346,8 +396,13 @@ class KurdPDF:
         if self._lexicon is not None:
             tools["lexicon"] = f"{self._lexicon.source} ({len(self._lexicon)} words)"
         return Document(
-            path=str(self.path), page_count=doc.page_count, metadata=meta,
-            fonts=infos, pages=out_pages, warnings=warnings, tools=tools,
+            path=str(self.path),
+            page_count=doc.page_count,
+            metadata=meta,
+            fonts=infos,
+            pages=out_pages,
+            warnings=warnings,
+            tools=tools,
         )
 
     def _text_layer(self, page: Page) -> None:
@@ -355,8 +410,9 @@ class KurdPDF:
             try:
                 page.text, page.languages = self.orthography.page(page.resolved)
             except Exception as exc:  # the text layer is optional; the resolved layer stays
-                page.warnings.append(ExtractionWarning(
-                    "orthography-failed", f"orthography rules failed: {exc}", page.number))
+                page.warnings.append(
+                    ExtractionWarning("orthography-failed", f"orthography rules failed: {exc}", page.number)
+                )
 
     def _ocr_page(self, doc, page: Page) -> list[LineBox] | None:
         """Whole-page OCR (FR-60). The resolved and text layers come from OCR; raw is kept.
@@ -381,10 +437,24 @@ class KurdPDF:
         if not lines:
             page.warnings.append(ExtractionWarning("ocr-empty", "OCR found no text on the page", n))
         elif info.confidence < LOW_OCR_CONFIDENCE:
-            page.warnings.append(ExtractionWarning(
-                "low-ocr-confidence", f"mean OCR confidence is {info.confidence:.0%}; the text may be wrong", n))
-        return [LineBox(ln.text, ln.bbox[3], ln.bbox[0], ln.bbox[2], ln.bbox[1], ln.bbox[3],
-                        round(ln.bbox[3] - ln.bbox[1], 2), ln.rtl) for ln in lines]
+            page.warnings.append(
+                ExtractionWarning(
+                    "low-ocr-confidence", f"mean OCR confidence is {info.confidence:.0%}; the text may be wrong", n
+                )
+            )
+        return [
+            LineBox(
+                ln.text,
+                ln.bbox[3],
+                ln.bbox[0],
+                ln.bbox[2],
+                ln.bbox[1],
+                ln.bbox[3],
+                round(ln.bbox[3] - ln.bbox[1], 2),
+                ln.rtl,
+            )
+            for ln in lines
+        ]
 
     @staticmethod
     def _weak_lines(lines) -> tuple[list[int], list[tuple[float, float, float, float]], int]:
@@ -398,8 +468,14 @@ class KurdPDF:
             bad = sum(g.source is None for g in glyphs)
             if bad >= REGION_MIN_GLYPHS and bad / len(glyphs) > REGION_UNRESOLVED:
                 weak.append(i)
-                boxes.append((min(g.bbox[0] for g in glyphs), min(g.bbox[1] for g in glyphs),
-                              max(g.bbox[2] for g in glyphs), max(g.bbox[3] for g in glyphs)))
+                boxes.append(
+                    (
+                        min(g.bbox[0] for g in glyphs),
+                        min(g.bbox[1] for g in glyphs),
+                        max(g.bbox[2] for g in glyphs),
+                        max(g.bbox[3] for g in glyphs),
+                    )
+                )
         return weak, boxes, total
 
     def _ocr_lines(self, doc, page: Page, lines, weak: list[int], boxes) -> set[int]:
@@ -433,17 +509,23 @@ class KurdPDF:
                 if t >= MIN_LINE_GLYPHS and m / t < self.min_verification:
                     low += 1
         except Exception as exc:  # verification is a check, never a reason to lose the text
-            page.warnings.append(ExtractionWarning(
-                "verify-failed", f"shape-back verification failed: {exc}", page.number))
+            page.warnings.append(
+                ExtractionWarning("verify-failed", f"shape-back verification failed: {exc}", page.number)
+            )
             return
         page.verification = round(matched / total, 4) if total else None
         if low:
-            page.warnings.append(ExtractionWarning(
-                "low-verification", f"{low} line(s) scored below {self.min_verification:.2f} when shaped back; "
-                "their text may be wrong", page.number))
+            page.warnings.append(
+                ExtractionWarning(
+                    "low-verification",
+                    f"{low} line(s) scored below {self.min_verification:.2f} when shaped back; their text may be wrong",
+                    page.number,
+                )
+            )
 
-    def _resolve_page(self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier,
-                      keep_glyphs: bool) -> list[LineBox] | None:
+    def _resolve_page(
+        self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier, keep_glyphs: bool
+    ) -> list[LineBox] | None:
         """Pass 2 for one page: resolve glyphs, order them, verify, choose the page method.
 
         Returns the line boxes behind ``page.resolved`` for paragraph detection, or None.
@@ -462,18 +544,29 @@ class KurdPDF:
             page.glyphs = glyphs
         if page.coverage is not None and page.coverage < MIN_COVERAGE:
             page.method = PageMethod.RAW
-            page.warnings.append(ExtractionWarning(
-                "low-coverage", f"only {page.coverage:.0%} of the glyphs could be resolved; raw text kept", n))
+            page.warnings.append(
+                ExtractionWarning(
+                    "low-coverage", f"only {page.coverage:.0%} of the glyphs could be resolved; raw text kept", n
+                )
+            )
             return None
         if any(g.alternatives for g in glyphs):
             settled = settle(lines, self.lexicon)
             if settled.glyphs:
-                page.sources = dict(Counter(g.source for g in glyphs if not g.invisible
-                                            and g.source not in (None, "blank")).most_common())
+                page.sources = dict(
+                    Counter(
+                        g.source for g in glyphs if not g.invisible and g.source not in (None, "blank")
+                    ).most_common()
+                )
             if settled.undecided:
-                page.warnings.append(ExtractionWarning(
-                    "ambiguous", f"{settled.undecided} word(s) with glyphs that draw more than one letter "
-                    "were not found in the word list; the Sorani default was kept", n))
+                page.warnings.append(
+                    ExtractionWarning(
+                        "ambiguous",
+                        f"{settled.undecided} word(s) with glyphs that draw more than one letter "
+                        "were not found in the word list; the Sorani default was kept",
+                        n,
+                    )
+                )
         read: set[int] = set()
         if self.ocr == "auto":
             weak, weak_boxes, total = self._weak_lines(lines)
@@ -491,15 +584,24 @@ class KurdPDF:
         unresolved = stats.unresolved
         if read:
             page.method = PageMethod.MIXED
-            covered = [g for i in read for it in lines[i].items for g in it.glyphs
-                       if not g.invisible and g.source != "blank"]
+            covered = [
+                g for i in read for it in lines[i].items for g in it.glyphs if not g.invisible and g.source != "blank"
+            ]
             page.sources["ocr"] = len(covered)
             unresolved -= sum(g.source is None for g in covered)
         if unresolved:
-            page.warnings.append(ExtractionWarning(
-                "unresolved", f"{unresolved} glyph(s) could not be resolved"
-                + (" and are marked U+FFFD" if self.mark_unresolved else " and were left out"), n))
+            page.warnings.append(
+                ExtractionWarning(
+                    "unresolved",
+                    f"{unresolved} glyph(s) could not be resolved"
+                    + (" and are marked U+FFFD" if self.mark_unresolved else " and were left out"),
+                    n,
+                )
+            )
         if stats.replaced:
-            page.warnings.append(ExtractionWarning(
-                "tounicode-corrected", f"{stats.replaced} ToUnicode value(s) contradicted the glyph outline", n))
+            page.warnings.append(
+                ExtractionWarning(
+                    "tounicode-corrected", f"{stats.replaced} ToUnicode value(s) contradicted the glyph outline", n
+                )
+            )
         return boxes

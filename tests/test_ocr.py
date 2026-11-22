@@ -41,8 +41,11 @@ def test_parse_tsv_keeps_words_and_drops_bidi_marks():
 
 
 def test_to_lines_scale_offset_padding_and_mirroring():
-    words = [OcrWord("(کورد", (140, 40, 240, 80), 0.9, (1, 1, 1)), OcrWord("زمان)", (40, 40, 130, 80), 0.6, (1, 1, 1)),
-             OcrWord("یەکەم", (40, 140, 240, 180), 0.8, (1, 1, 2))]
+    words = [
+        OcrWord("(کورد", (140, 40, 240, 80), 0.9, (1, 1, 1)),
+        OcrWord("زمان)", (40, 40, 130, 80), 0.6, (1, 1, 1)),
+        OcrWord("یەکەم", (40, 140, 240, 180), 0.8, (1, 1, 2)),
+    ]
     first, second = to_lines(words, 72 / 300, offset=(10, 20), pad=40)
     assert first.text == ")کورد زمان(" and first.rtl  # the visual brackets become the logical ones
     assert first.bbox == (10.0, 20.0, 58.0, 29.6)
@@ -125,8 +128,18 @@ def test_ocr_never_and_always(scanned_pdf, latin_pdf):
 
 
 def _glyph(x, source, chars="ب"):
-    return Glyph(gid=1, unicode="", font_xref=1, origin=(x, 100.0), bbox=(x, 90.0, x + 6, 102.0), size=12.0,
-                 color=0, invisible=False, chars=chars if source else "", source=source)
+    return Glyph(
+        gid=1,
+        unicode="",
+        font_xref=1,
+        origin=(x, 100.0),
+        bbox=(x, 90.0, x + 6, 102.0),
+        size=12.0,
+        color=0,
+        invisible=False,
+        chars=chars if source else "",
+        source=source,
+    )
 
 
 def test_lines_with_many_unresolved_glyphs_are_read_by_ocr(tmp_path):
@@ -134,9 +147,11 @@ def test_lines_with_many_unresolved_glyphs_are_read_by_ocr(tmp_path):
     doc = pymupdf.open()
     doc.new_page()
     doc.save(path)
+
     def line(y, sources, text):
-        return Line(y=y, items=[Item(text="", glyphs=[_glyph(100 + 6 * i, src) for i, src in enumerate(sources)])],
-                    text=text)
+        return Line(
+            y=y, items=[Item(text="", glyphs=[_glyph(100 + 6 * i, src) for i, src in enumerate(sources)])], text=text
+        )
 
     good = line(100.0, ["atlas"] * 6, "بببببب")
     bad = line(130.0, [None] * 4 + ["atlas"] * 2, "بب")
@@ -150,7 +165,7 @@ def test_lines_with_many_unresolved_glyphs_are_read_by_ocr(tmp_path):
         read = extractor._ocr_lines(pdf, page, [good, bad, few], weak, boxes)
     assert read == {1} and bad.text == "دەقی ناسراو" and good.text == "بببببب" and few.text == "ببببب"
     assert page.ocr.regions == 1 and page.ocr.lines == 1
-    (size, psm), = stub.calls
+    ((size, psm),) = stub.calls
     assert psm == 7 and size[0] > size[1]  # one line, cropped
 
 

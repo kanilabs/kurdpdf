@@ -15,8 +15,9 @@ class Output:
         self.raw = raw
         self.view = view
         no_color = raw or not color or "NO_COLOR" in os.environ
-        self.out = Console(no_color=no_color, highlight=not no_color, soft_wrap=raw,
-                           force_terminal=False if raw else None)
+        self.out = Console(
+            no_color=no_color, highlight=not no_color, soft_wrap=raw, force_terminal=False if raw else None
+        )
         self.err = Console(stderr=True, no_color=no_color, highlight=False)
 
     def text(self, value: str) -> None:

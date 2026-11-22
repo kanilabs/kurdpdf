@@ -48,7 +48,7 @@ def _lookup_form(text: str) -> str:
 
 def _with(item: Item, chars: str) -> str:
     base = item.glyphs[0].chars
-    return chars + item.text[len(base):] if item.text.startswith(base) else item.text
+    return chars + item.text[len(base) :] if item.text.startswith(base) else item.text
 
 
 def settle(lines: list[Line], lexicon: Lexicon) -> Settled:

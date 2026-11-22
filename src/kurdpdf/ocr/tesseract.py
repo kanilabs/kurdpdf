@@ -16,9 +16,11 @@ from PIL import Image
 
 from . import OcrError, OcrWord
 
-INSTALL = ("install Tesseract 5 (Debian/Ubuntu: apt install tesseract-ocr; Fedora: dnf install tesseract; "
-           "macOS: brew install tesseract; Windows: the UB Mannheim installer) and put a Kurdish or Arabic "
-           "model (.traineddata) in a tessdata folder; see `kurdpdf manual`, section OCR")
+INSTALL = (
+    "install Tesseract 5 (Debian/Ubuntu: apt install tesseract-ocr; Fedora: dnf install tesseract; "
+    "macOS: brew install tesseract; Windows: the UB Mannheim installer) and put a Kurdish or Arabic "
+    "model (.traineddata) in a tessdata folder; see `kurdpdf manual`, section OCR"
+)
 TIMEOUT = 300  # seconds per image
 _BIDI_MARKS = dict.fromkeys(map(ord, "\u200e\u200f\u061c\u202a\u202b\u202c\u202d\u202e"))
 
@@ -58,8 +60,10 @@ class Tesseract:
         available = list_languages(self.tessdata, self.binary)
         missing = [part for part in lang.split("+") if part not in available]
         if missing:
-            raise OcrError(f"Tesseract has no model for {', '.join(missing)} (available: "
-                                 f"{', '.join(sorted(available)) or 'none'}); {INSTALL}")
+            raise OcrError(
+                f"Tesseract has no model for {', '.join(missing)} (available: "
+                f"{', '.join(sorted(available)) or 'none'}); {INSTALL}"
+            )
         self.lang = lang
 
     def _run(self, args: list[str], timeout: float = 30) -> subprocess.CompletedProcess:
@@ -74,8 +78,10 @@ class Tesseract:
         with tempfile.TemporaryDirectory(prefix="kurdpdf-ocr-") as tmp:  # removed also on error (FR-65)
             path = Path(tmp) / "page.png"
             image.save(path)
-            out = self._run([str(path), "stdout", "-l", self.lang, "--psm", str(psm),
-                             "-c", "tessedit_create_tsv=1"], timeout=TIMEOUT)
+            out = self._run(
+                [str(path), "stdout", "-l", self.lang, "--psm", str(psm), "-c", "tessedit_create_tsv=1"],
+                timeout=TIMEOUT,
+            )
         if out.returncode != 0:
             raise OcrError(f"tesseract failed: {(out.stderr or '').strip()[:300]}")
         return parse_tsv(out.stdout)
@@ -89,8 +95,12 @@ def parse_tsv(tsv: str) -> list[OcrWord]:
         if row.get("level") != "5" or not text:
             continue
         x, y, w, h = (int(row[k]) for k in ("left", "top", "width", "height"))
-        words.append(OcrWord(
-            text=text, bbox=(x, y, x + w, y + h), confidence=max(0.0, min(1.0, float(row["conf"]) / 100)),
-            line=(int(row["block_num"]), int(row["par_num"]), int(row["line_num"])),
-        ))
+        words.append(
+            OcrWord(
+                text=text,
+                bbox=(x, y, x + w, y + h),
+                confidence=max(0.0, min(1.0, float(row["conf"]) / 100)),
+                line=(int(row["block_num"]), int(row["par_num"]), int(row["line_num"])),
+            )
+        )
     return words

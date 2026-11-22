@@ -24,7 +24,7 @@ def page_parts(page: Page, layer: str = "best", furniture: bool = True) -> list[
     lines = text.split("\n") if text else []
     if layer == "raw" or not page.blocks or page.blocks[-1].end != len(lines):
         return [(None, lines)] if lines else []
-    return [(b, lines[b.start:b.end]) for b in page.blocks if furniture or b.kind != "furniture"]
+    return [(b, lines[b.start : b.end]) for b in page.blocks if furniture or b.kind != "furniture"]
 
 
 def to_txt(doc: Document, *, page_separators: bool = False, layer: str = "best", furniture: bool = True) -> str:
@@ -60,8 +60,7 @@ def join_lines(lines: list[str]) -> str:
     return " ".join(line.strip() for line in lines if line.strip())
 
 
-def to_markdown(doc: Document, *, page_separators: bool = False, layer: str = "best",
-                furniture: bool = True) -> str:
+def to_markdown(doc: Document, *, page_separators: bool = False, layer: str = "best", furniture: bool = True) -> str:
     """Markdown: headings, paragraphs and list items from the page blocks (FR-81).
 
     A paragraph's lines are joined into one line. Text is escaped, never changed. Page starts

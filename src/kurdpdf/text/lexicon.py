@@ -82,8 +82,9 @@ class Lexicon:
                     if word:
                         words[word] = int(freq or 1)
         except (OSError, ValueError, EOFError) as exc:
-            raise InputError(f"cannot read word list {path}: {exc}",
-                             "Import it again with: kurdpdf lexicon import <file>") from exc
+            raise InputError(
+                f"cannot read word list {path}: {exc}", "Import it again with: kurdpdf lexicon import <file>"
+            ) from exc
         return cls(words, str(path))
 
     def save(self, path: Path) -> None:
@@ -118,6 +119,7 @@ def _cached(path: str, _mtime: int) -> Lexicon:
 
 # -- import --------------------------------------------------------------------------------------
 
+
 def _from_rows(rows: Iterable[tuple[str, int]]) -> dict[str, int]:
     words: dict[str, int] = {}
     for word, freq in rows:
@@ -147,8 +149,10 @@ def _parquet_rows(data: bytes | Path) -> Iterator[tuple[str, int]]:
     try:
         import pyarrow.parquet as pq
     except ImportError:
-        raise InputError("reading Parquet word lists needs pyarrow",
-                         "Install it with: pip install 'kurdpdf[lexicon]' (or uv sync --extra lexicon)") from None
+        raise InputError(
+            "reading Parquet word lists needs pyarrow",
+            "Install it with: pip install 'kurdpdf[lexicon]' (or uv sync --extra lexicon)",
+        ) from None
     table = pq.read_table(io.BytesIO(data) if isinstance(data, bytes) else data)
     cols = table.column_names
     if "word" not in cols:

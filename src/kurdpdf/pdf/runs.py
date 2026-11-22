@@ -23,13 +23,13 @@ INVISIBLE_SPAN = 3  # text trace span type for render mode 3 (e.g. an OCR layer)
 
 def split_subset(basefont: str) -> tuple[str | None, str]:
     m = SUBSET_TAG.match(basefont)
-    return (m.group(1), basefont[m.end():]) if m else (None, basefont)
+    return (m.group(1), basefont[m.end() :]) if m else (None, basefont)
 
 
 def norm_name(name: str) -> str:
     """Compare font names loosely: drop subset tags, case and punctuation."""
     while (m := SUBSET_TAG.match(name)) is not None:
-        name = name[m.end():]
+        name = name[m.end() :]
     return re.sub(r"[^0-9a-z+]", "", name.lower())
 
 
@@ -79,9 +79,17 @@ def load_pdf_font(doc: pymupdf.Document, entry: tuple) -> PdfFont:
         if face.kind == "sfnt":
             unicodes = set(face.face.unicodes)
     return PdfFont(
-        xref=xref, basefont=basefont, type=ftype, encoding=encoding or "", program=ext,
-        embedded=embedded, to_unicode=to_unicode, face=face, load_error=error,
-        names={n for n in names if n}, unicodes=unicodes,
+        xref=xref,
+        basefont=basefont,
+        type=ftype,
+        encoding=encoding or "",
+        program=ext,
+        embedded=embedded,
+        to_unicode=to_unicode,
+        face=face,
+        load_error=error,
+        names={n for n in names if n},
+        unicodes=unicodes,
     )
 
 
@@ -167,10 +175,17 @@ def page_glyphs(
                     font.gids.add(gid)
                     if fp:
                         font.fingerprints.add(fp)
-            glyphs.append(Glyph(
-                gid=gid, unicode=ch, font_xref=font.xref if font else None,
-                origin=(round(origin[0], 2), round(origin[1], 2)),
-                bbox=tuple(round(v, 2) for v in bbox), size=round(span["size"], 2),
-                color=color_int, invisible=invisible, fingerprint=fp,
-            ))
+            glyphs.append(
+                Glyph(
+                    gid=gid,
+                    unicode=ch,
+                    font_xref=font.xref if font else None,
+                    origin=(round(origin[0], 2), round(origin[1], 2)),
+                    bbox=tuple(round(v, 2) for v in bbox),
+                    size=round(span["size"], 2),
+                    color=color_int,
+                    invisible=invisible,
+                    fingerprint=fp,
+                )
+            )
     return glyphs, unmatched

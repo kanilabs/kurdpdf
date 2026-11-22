@@ -115,7 +115,7 @@ class Orthography:
             pieces = []
             pos = 0
             for m in _PROTECTED.finditer(part):  # URLs, e-mail addresses and emoji pass through
-                pieces.append(_word(part[pos:m.start()], options, keep_harakat, keep_tatweel))
+                pieces.append(_word(part[pos : m.start()], options, keep_harakat, keep_tatweel))
                 pieces.append(m.group())
                 pos = m.end()
             pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel))
@@ -149,15 +149,24 @@ def _identify(text: str) -> str:
 def _word(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_tatweel: bool) -> str:
     if not token:
         return ""
-    return _normalize_token(token, options.kurdish_punctuation, options.legacy, options.fix_initial_r,
-                            options.add_initial_hamza, keep_harakat, keep_tatweel)
+    return _normalize_token(
+        token,
+        options.kurdish_punctuation,
+        options.legacy,
+        options.fix_initial_r,
+        options.add_initial_hamza,
+        keep_harakat,
+        keep_tatweel,
+    )
 
 
 @lru_cache(maxsize=65536)
-def _normalize_token(token: str, punct: bool, legacy: str, initial_r: bool, hamza: bool,
-                     keep_harakat: bool, keep_tatweel: bool) -> str:
-    options = CkbOrthographyOptions(digits="keep", kurdish_punctuation=punct, legacy=legacy,
-                                    fix_initial_r=initial_r, add_initial_hamza=hamza)
+def _normalize_token(
+    token: str, punct: bool, legacy: str, initial_r: bool, hamza: bool, keep_harakat: bool, keep_tatweel: bool
+) -> str:
+    options = CkbOrthographyOptions(
+        digits="keep", kurdish_punctuation=punct, legacy=legacy, fix_initial_r=initial_r, add_initial_hamza=hamza
+    )
     # zimankit trims; keep the token's own edges (a lone ZWNJ or mark must not vanish silently)
     result = normalize(token, options)
     keep = {ch for ch in token if (keep_harakat and ch in HARAKAT) or (keep_tatweel and ch == TATWEEL)}

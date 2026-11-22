@@ -66,8 +66,13 @@ def border(img: Image.Image, dpi: float) -> Image.Image:
 
 
 STEPS: dict[str, Callable[[Image.Image, float], Image.Image]] = {
-    "gray": gray, "invert-dark": invert_dark, "upscale": upscale, "denoise": denoise,
-    "autocontrast": autocontrast, "binarize": binarize, "border": border,
+    "gray": gray,
+    "invert-dark": invert_dark,
+    "upscale": upscale,
+    "denoise": denoise,
+    "autocontrast": autocontrast,
+    "binarize": binarize,
+    "border": border,
 }
 DEFAULT = ("gray", "invert-dark", "border")  # measured in S-6, see docs/ocr.md
 

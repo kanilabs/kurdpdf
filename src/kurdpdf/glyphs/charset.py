@@ -14,10 +14,7 @@ TATWEEL = "ـ"
 
 # Sorani alphabet (the letters a Kurdish reader expects), then other Arabic-script letters.
 SORANI_LETTERS = "ئابپتجچحخدرڕزژسشعغفڤقکگلڵمنهھەوۆیێ"
-OTHER_LETTERS = (
-    "ءآأؤإةثذصضطظكيىٱۇۋېڭۊڵڕۉۈيكھۀۂۃۍێۓ"
-    "ٹڈڑںہۂےۓګڅځڼډړښږۍېۀ"
-)
+OTHER_LETTERS = "ءآأؤإةثذصضطظكيىٱۇۋېڭۊڵڕۉۈيكھۀۂۃۍێۓٹڈڑںہۂےۓګڅځڼډړښږۍېۀ"
 DIGITS = "0123456789٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹"
 ARABIC_PUNCT = "،؛؟٪٫٬۔«»"
 ASCII_PUNCT = "()[]{}<>.,:;!?-–—/\\\"'%*+=#&@_|~^$"
@@ -32,9 +29,7 @@ def _unique(s: str) -> str:
 LETTERS = _unique(SORANI_LETTERS + OTHER_LETTERS)
 
 # Joining type R (joins only to the previous letter). Everything else in LETTERS is dual-joining.
-RIGHT_JOINING = set(
-    "آأؤإاةدذرزوٱۇۆۈۉۊۋۏۀۃۄۅۍےۓەڈډڊڋڌڍڎڏڐڑڒړڔڕږڗژڙ"
-)
+RIGHT_JOINING = set("آأؤإاةدذرزوٱۇۆۈۉۊۋۏۀۃۄۅۍےۓەڈډڊڋڌڍڎڏڐڑڒړڔڕږڗژڙ")
 NON_JOINING = set("ء")
 
 # Characters whose atlas outline stands for more than one character in many fonts; the first one

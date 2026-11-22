@@ -257,14 +257,20 @@ def _add_joiners(logical: list[Item]) -> None:
     """A dual-joining letter drawn in a non-joining form directly before another letter: the
     producer broke the join on purpose, which Unicode writes as ZWNJ (FR-49)."""
     for it, nxt in zip(logical, logical[1:], strict=False):
-        if (it.form in ("isol", "fina") and _arabic(nxt) and it.text and "\u200c" not in it.text
-                and joining(it.text.rstrip(MARK_CHARS)[-1:] or " ") == "D"):
+        if (
+            it.form in ("isol", "fina")
+            and _arabic(nxt)
+            and it.text
+            and "\u200c" not in it.text
+            and joining(it.text.rstrip(MARK_CHARS)[-1:] or " ") == "D"
+        ):
             it.text += ZWNJ
 
 
 def join_text(logical: list[Item]) -> str:
-    return "".join(MIRROR[it.text] if it.visual and it.level % 2 == 1 and it.text in MIRROR else it.text
-                   for it in logical)
+    return "".join(
+        MIRROR[it.text] if it.visual and it.level % 2 == 1 and it.text in MIRROR else it.text for it in logical
+    )
 
 
 def order_line(glyphs: list[Glyph], mark_unresolved: bool = False) -> Line:
@@ -334,13 +340,14 @@ def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
     if min(left_rows, right_rows) < COLUMN_ROWS or both > ALIGNED * min(left_rows, right_rows):
         return [flat]
     rtl = sum(is_arabic_letter(ch) for g in flat for ch in g.chars) >= sum(
-        ch.isascii() and ch.isalpha() for g in flat for ch in g.chars)
+        ch.isascii() and ch.isalpha() for g in flat for ch in g.chars
+    )
     regions: list[list[Glyph]] = []
     left: list[Glyph] = []
     right: list[Glyph] = []
 
     def flush() -> None:
-        for side in ((right, left) if rtl else (left, right)):
+        for side in (right, left) if rtl else (left, right):
             if side:
                 regions.append(list(side))
                 side.clear()

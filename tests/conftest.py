@@ -94,10 +94,13 @@ def shaped_pdf(tmp_path, sorani_font) -> Path:
     path = tmp_path / "shaped.pdf"
     doc = pymupdf.open()
     page = doc.new_page()
-    css = (f"@font-face{{font-family:k;src:url({sorani_font.name});}}"
-           "*{font-family:k;font-size:16px;}")
-    page.insert_htmlbox(pymupdf.Rect(40, 40, 550, 300), f'<p dir="rtl">{SORANI_SAMPLE}</p>',
-                        css=css, archive=pymupdf.Archive(str(sorani_font.parent)))
+    css = f"@font-face{{font-family:k;src:url({sorani_font.name});}}*{{font-family:k;font-size:16px;}}"
+    page.insert_htmlbox(
+        pymupdf.Rect(40, 40, 550, 300),
+        f'<p dir="rtl">{SORANI_SAMPLE}</p>',
+        css=css,
+        archive=pymupdf.Archive(str(sorani_font.parent)),
+    )
     doc.save(path)
     return path
 

@@ -106,8 +106,7 @@ class MapCheck:
 
     @property
     def evidence(self) -> str:
-        return (f"ToUnicode disagrees with the font's own joining forms in {self.bad_groups} of "
-                f"{self.checked} letters")
+        return f"ToUnicode disagrees with the font's own joining forms in {self.bad_groups} of {self.checked} letters"
 
 
 def check_map(groups: dict[int, dict[str, int]], labels: dict[int, Counter]) -> MapCheck:

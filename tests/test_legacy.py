@@ -23,6 +23,7 @@ ALI_K = ROOT / "temp" / "fonts" / "legacy" / "Ali_K_Sahifa"
 
 # -- tables and slots ---------------------------------------------------------------------------
 
+
 def test_slot_of_pdf_values():
     assert slot_of("@") == 0x20 and slot_of("!") == 0x01  # printable bytes from 0x20
     assert slot_of("Š") == 0x8A - 0x21  # cp1252 byte 0x8A; 0x7F is skipped
@@ -66,6 +67,7 @@ def test_identify_by_fingerprint_then_name():
 
 # -- marks --------------------------------------------------------------------------------------
 
+
 def _legacy(chars, x, form="", y=100.0):
     g = glyph(chars, x, source="legacy" if chars else None, form=form, y=y)
     return g
@@ -86,6 +88,7 @@ def test_mark_without_letter_stays_unresolved():
 
 
 # -- a PDF set in a legacy font -----------------------------------------------------------------
+
 
 @pytest.fixture(scope="module")
 def ali_k() -> pymupdf.Font:
@@ -120,8 +123,16 @@ def test_legacy_pdf_is_read_slot_by_slot(tmp_path, ali_k):
     s = lambda c, f: (_slot(k, c, f), False)  # noqa: E731
     reh_v = [(_slot(k, "ر", "isol"), False), (0xF8, True)]  # ڕ is ر plus the v below
     # "ڕووبار کوردستان" drawn left to right: the second word first, then the filler "@" as space
-    kurdistan = [s("ن", "isol"), s("ا", "fina"), s("ت", "medi"), s("س", "init"), s("د", "isol"),
-                 s("ر", "isol"), s("و", "fina"), s("ک", "init")]
+    kurdistan = [
+        s("ن", "isol"),
+        s("ا", "fina"),
+        s("ت", "medi"),
+        s("س", "init"),
+        s("د", "isol"),
+        s("ر", "isol"),
+        s("و", "fina"),
+        s("ک", "init"),
+    ]
     rubar = [s("ر", "isol"), s("ا", "fina"), s("ب", "init"), s("و", "isol"), s("و", "isol"), *reh_v]
     pdf = _legacy_pdf(tmp_path / "k.pdf", ali_k, [*kurdistan, (0x20, False), *rubar])
     doc = KurdPDF(pdf).extract()

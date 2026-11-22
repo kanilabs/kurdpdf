@@ -70,7 +70,7 @@ class FontContext:
             return None
         try:
             return self.face.font.get_glyph_name(gid)
-        except (OverflowError, ValueError):
+        except OverflowError, ValueError:
             return None
 
 
@@ -181,8 +181,13 @@ class Resolver:
                 return
             # labels come from the document's own ToUnicode values, so they only overrule a minority
             # value when they are clear, and never inside a C1 font (its map is the label source)
-            if (label is not None and value not in label.entry.chars and not label.entry.ambiguous
-                    and label.count >= REPLACE_MIN_COUNT and cls != FontClass.C1):
+            if (
+                label is not None
+                and value not in label.entry.chars
+                and not label.entry.ambiguous
+                and label.count >= REPLACE_MIN_COUNT
+                and cls != FontClass.C1
+            ):
                 stats.replaced += 1
                 self._from_entry(g, label.entry, "labels", 0.85, "", stats)
                 return
@@ -252,7 +257,7 @@ class Resolver:
                 i += 1
                 continue
             for size in range(min(longest, n - i), 1, -1):
-                window = glyphs[i:i + size]
+                window = glyphs[i : i + size]
                 if any(w.fingerprint is None or w.font_xref != glyphs[i].font_xref for w in window):
                     continue
                 entry = self.atlas.lookup_sequence(tuple(w.fingerprint for w in window))

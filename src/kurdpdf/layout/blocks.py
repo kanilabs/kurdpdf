@@ -61,12 +61,18 @@ def line_boxes(lines: list[Line]) -> list[LineBox]:
         if not glyphs:  # never drop a line of text: it would put the layers out of step
             out.append(LineBox(line.text, line.y, 0.0, 0.0, line.y, line.y, 0.0, line.rtl))
             continue
-        out.append(LineBox(
-            text=line.text, y=line.y,
-            x0=min(g.bbox[0] for g in glyphs), x1=max(g.bbox[2] for g in glyphs),
-            top=min(g.bbox[1] for g in glyphs), bottom=max(g.bbox[3] for g in glyphs),
-            size=round(median(g.size for g in glyphs), 2), rtl=line.rtl,
-        ))
+        out.append(
+            LineBox(
+                text=line.text,
+                y=line.y,
+                x0=min(g.bbox[0] for g in glyphs),
+                x1=max(g.bbox[2] for g in glyphs),
+                top=min(g.bbox[1] for g in glyphs),
+                bottom=max(g.bbox[3] for g in glyphs),
+                size=round(median(g.size for g in glyphs), 2),
+                rtl=line.rtl,
+            )
+        )
     return out
 
 
@@ -127,8 +133,11 @@ def _breaks(prev: LineBox, cur: LineBox, pitch: float, col: tuple[float, float])
 
 
 def _pitch(boxes: list[LineBox]) -> float:
-    steps = [b.y - a.y for a, b in zip(boxes, boxes[1:], strict=False)
-             if b.y > a.y and max(a.size, b.size) <= SIZE_STEP * min(a.size, b.size)]
+    steps = [
+        b.y - a.y
+        for a, b in zip(boxes, boxes[1:], strict=False)
+        if b.y > a.y and max(a.size, b.size) <= SIZE_STEP * min(a.size, b.size)
+    ]
     return median(steps) if steps else 0.0
 
 
@@ -147,13 +156,22 @@ def page_blocks(boxes: list[LineBox]) -> list[Block]:
         members = [boxes[i] for i in idx]
         first = members[0]
         kind = "furniture" if first.furniture else "list" if is_list_item(first.text) else "paragraph"
-        out.append(Block(
-            kind=kind, start=idx[0], end=idx[-1] + 1, direction="rtl" if first.rtl else "ltr",
-            size=round(median(b.size for b in members), 2),
-            bbox=(round(min(b.x0 for b in members), 2), round(min(b.top for b in members), 2),
-                  round(max(b.x1 for b in members), 2), round(max(b.bottom for b in members), 2)),
-            furniture=first.furniture,
-        ))
+        out.append(
+            Block(
+                kind=kind,
+                start=idx[0],
+                end=idx[-1] + 1,
+                direction="rtl" if first.rtl else "ltr",
+                size=round(median(b.size for b in members), 2),
+                bbox=(
+                    round(min(b.x0 for b in members), 2),
+                    round(min(b.top for b in members), 2),
+                    round(max(b.x1 for b in members), 2),
+                    round(max(b.bottom for b in members), 2),
+                ),
+                furniture=first.furniture,
+            )
+        )
     return out
 
 
@@ -173,9 +191,13 @@ def mark_headings(pages: list[tuple[Page, list[LineBox]]]) -> None:
     found = []
     for page, boxes in pages:
         for block in page.blocks:
-            chars = sum(len(b.text) for b in boxes[block.start:block.end])
-            if (block.kind == "paragraph" and block.size >= SIZE_STEP * body
-                    and block.end - block.start <= HEADING_MAX_LINES and chars <= HEADING_MAX_CHARS):
+            chars = sum(len(b.text) for b in boxes[block.start : block.end])
+            if (
+                block.kind == "paragraph"
+                and block.size >= SIZE_STEP * body
+                and block.end - block.start <= HEADING_MAX_LINES
+                and chars <= HEADING_MAX_CHARS
+            ):
                 found.append(block)
     ranks = sorted({round(b.size * 2) / 2 for b in found}, reverse=True)
     for block in found:

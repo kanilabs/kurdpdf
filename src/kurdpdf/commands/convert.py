@@ -24,9 +24,20 @@ def expand_inputs(items: list[str], recursive: bool) -> list[Path]:
     return out
 
 
-def write_outputs(doc, src: Path, formats: list[str], out_dir: Path | None, *, overwrite: bool,
-                  page_separators: bool, compact: bool, glyphs: bool, layer: str = "best",
-                  furniture: bool = True, docx_font: str | None = None) -> list[Path]:
+def write_outputs(
+    doc,
+    src: Path,
+    formats: list[str],
+    out_dir: Path | None,
+    *,
+    overwrite: bool,
+    page_separators: bool,
+    compact: bool,
+    glyphs: bool,
+    layer: str = "best",
+    furniture: bool = True,
+    docx_font: str | None = None,
+) -> list[Path]:
     target = out_dir or src.parent
     target.mkdir(parents=True, exist_ok=True)
     rendered = {}
@@ -67,14 +78,21 @@ def run(args, cfg, out: Output) -> int:
         out.info(f"converting {src}")
         try:
             doc = KurdPDF(src, args.password, mark_unresolved=args.mark_unresolved, **options).extract(
-                keep_glyphs=args.glyphs, pages=args.pages)
+                keep_glyphs=args.glyphs, pages=args.pages
+            )
             written = write_outputs(
-                doc, src, formats, out_dir,
+                doc,
+                src,
+                formats,
+                out_dir,
                 overwrite=args.overwrite or cfg.output.overwrite,
                 page_separators=args.page_separators or cfg.output.page_separators,
-                compact=args.compact or cfg.output.compact, glyphs=args.glyphs, layer=args.layer,
+                compact=args.compact or cfg.output.compact,
+                glyphs=args.glyphs,
+                layer=args.layer,
                 furniture=cfg.output.furniture and not args.no_furniture,
-                docx_font=args.docx_font or cfg.output.docx_font)
+                docx_font=args.docx_font or cfg.output.docx_font,
+            )
         except KurdPDFError as exc:
             failed.append((src, exc))
             out.error(str(exc), exc.hint)
@@ -86,11 +104,14 @@ def run(args, cfg, out: Output) -> int:
                 out.warn(f"{src.name}{f' p{w.page}' if w.page else ''}: {w.message}")
         for p in written:
             out.info(f"  wrote {p}")
-        low = [p.number for p in doc.pages
-               if p.verification is not None and p.verification < options["min_verification"]]
+        low = [
+            p.number for p in doc.pages if p.verification is not None and p.verification < options["min_verification"]
+        ]
         if strict and low:  # FR-51: the files are written, but the run fails
-            exc = VerificationError(f"{src}: page(s) {', '.join(map(str, low))} scored below "
-                                    f"{options['min_verification']:.2f} on shape-back verification")
+            exc = VerificationError(
+                f"{src}: page(s) {', '.join(map(str, low))} scored below "
+                f"{options['min_verification']:.2f} on shape-back verification"
+            )
             failed.append((src, exc))
             out.error(str(exc), exc.hint)
             done -= 1

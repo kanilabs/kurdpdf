@@ -61,8 +61,9 @@ def fix_mirrored(text: str) -> str:
     return "".join(MIRROR.get(c, c) for c in text)
 
 
-def to_lines(words: list[OcrWord], scale: float, offset: tuple[float, float] = (0.0, 0.0),
-             pad: float = 0.0) -> list[OcrLine]:
+def to_lines(
+    words: list[OcrWord], scale: float, offset: tuple[float, float] = (0.0, 0.0), pad: float = 0.0
+) -> list[OcrLine]:
     """Group words by the provider's line ids. Pixel boxes become PDF points: ``pad`` pixels of added
     border are taken off, then ``scale`` (72 / dpi) is applied and ``offset`` (the region's corner) added."""
     groups: dict[tuple[int, ...], list[OcrWord]] = {}
@@ -80,8 +81,9 @@ def to_lines(words: list[OcrWord], scale: float, offset: tuple[float, float] = (
         conf = sum(w.confidence * len(w.text) for w in ws) / chars if chars else 0.0
         ox, oy = offset
         box = (ox + (x0 - pad) * scale, oy + (y0 - pad) * scale, ox + (x1 - pad) * scale, oy + (y1 - pad) * scale)
-        lines.append(OcrLine(text=text, bbox=tuple(round(v, 2) for v in box),
-                             confidence=round(conf, 4), rtl=rtl, words=ws))
+        lines.append(
+            OcrLine(text=text, bbox=tuple(round(v, 2) for v in box), confidence=round(conf, 4), rtl=rtl, words=ws)
+        )
     lines.sort(key=lambda ln: (ln.bbox[1] + ln.bbox[3]) / 2)
     return lines
 
@@ -112,5 +114,6 @@ def provider(lang: str = "auto", tessdata: str | Path | None = None) -> tuple[Pr
         if name in langs:
             return Tesseract(name, tessdata), (
                 f"no Central Kurdish OCR model found; the {name} model is used, so ڕ ڵ ۆ ێ ە and other "
-                "Kurdish letters may come out wrong. Put ckb.traineddata in the tessdata folder")
+                "Kurdish letters may come out wrong. Put ckb.traineddata in the tessdata folder"
+            )
     raise OcrError(f"Tesseract has no Kurdish, Arabic or Persian model; {INSTALL}")

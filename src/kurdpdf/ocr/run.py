@@ -42,8 +42,15 @@ def info(provider: Provider, chain: tuple[str, ...], lines: list[OcrLine], regio
     chars = sum(len(ln.text) for ln in lines)
     conf = sum(ln.confidence * len(ln.text) for ln in lines) / chars if chars else 0.0
     raw = "\n".join(" ".join(w.text for w in ln.words) for ln in lines)
-    return OcrInfo(provider=f"{provider.name} {provider.version}", model=provider.lang, confidence=round(conf, 4),
-                   lines=len(lines), regions=regions, preprocessing=",".join(chain) or "none", raw=raw)
+    return OcrInfo(
+        provider=f"{provider.name} {provider.version}",
+        model=provider.lang,
+        confidence=round(conf, 4),
+        lines=len(lines),
+        regions=regions,
+        preprocessing=",".join(chain) or "none",
+        raw=raw,
+    )
 
 
 def read_page(provider: Provider, page: pymupdf.Page, chain: tuple[str, ...]) -> tuple[list[OcrLine], OcrInfo]:
@@ -54,8 +61,9 @@ def read_page(provider: Provider, page: pymupdf.Page, chain: tuple[str, ...]) ->
     return lines, info(provider, chain, lines, 0)
 
 
-def read_lines(provider: Provider, page: pymupdf.Page, boxes: list[tuple[float, float, float, float]],
-               chain: tuple[str, ...]) -> list[OcrLine | None]:
+def read_lines(
+    provider: Provider, page: pymupdf.Page, boxes: list[tuple[float, float, float, float]], chain: tuple[str, ...]
+) -> list[OcrLine | None]:
     """OCR of single lines given by their boxes in PDF points; None where nothing was read."""
     out: list[OcrLine | None] = []
     area = page.rect
@@ -67,8 +75,14 @@ def read_lines(provider: Provider, page: pymupdf.Page, boxes: list[tuple[float, 
             continue
         if full is None:  # one render per page; lines are cropped from it
             full = render(page, RENDER_DPI)
-        crop = full.crop((round((clip.x0 - area.x0) * s), round((clip.y0 - area.y0) * s),
-                          round((clip.x1 - area.x0) * s), round((clip.y1 - area.y0) * s)))
+        crop = full.crop(
+            (
+                round((clip.x0 - area.x0) * s),
+                round((clip.y0 - area.y0) * s),
+                round((clip.x1 - area.x0) * s),
+                round((clip.y1 - area.y0) * s),
+            )
+        )
         img, dpi, pad = apply(crop, chain, RENDER_DPI)
         found = to_lines(provider.recognize(img, LINE_PSM), 72 / dpi, offset=(clip.x0, clip.y0), pad=pad)
         found = [ln for ln in found if ln.text]
@@ -77,10 +91,18 @@ def read_lines(provider: Provider, page: pymupdf.Page, boxes: list[tuple[float, 
             continue
         words = [w for ln in found for w in ln.words]
         chars = sum(len(ln.text) for ln in found)
-        out.append(OcrLine(
-            text=" ".join(ln.text for ln in found), rtl=found[0].rtl, words=words,
-            bbox=(min(ln.bbox[0] for ln in found), min(ln.bbox[1] for ln in found),
-                  max(ln.bbox[2] for ln in found), max(ln.bbox[3] for ln in found)),
-            confidence=round(sum(ln.confidence * len(ln.text) for ln in found) / chars, 4),
-        ))
+        out.append(
+            OcrLine(
+                text=" ".join(ln.text for ln in found),
+                rtl=found[0].rtl,
+                words=words,
+                bbox=(
+                    min(ln.bbox[0] for ln in found),
+                    min(ln.bbox[1] for ln in found),
+                    max(ln.bbox[2] for ln in found),
+                    max(ln.bbox[3] for ln in found),
+                ),
+                confidence=round(sum(ln.confidence * len(ln.text) for ln in found) / chars, 4),
+            )
+        )
     return out

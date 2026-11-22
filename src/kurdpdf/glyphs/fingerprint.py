@@ -53,7 +53,7 @@ def outline_fingerprint(font: hb.Font, gid: int, upem: int) -> str | None:
     pen = _QuantizingPen(upem)
     try:
         font.draw_glyph_with_pen(gid, pen)
-    except (OverflowError, ValueError):
+    except OverflowError, ValueError:
         return None
     if not pen.parts:
         return None

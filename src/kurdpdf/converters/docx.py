@@ -24,10 +24,25 @@ from . import _bullet, join_lines, page_parts
 
 DEFAULT_FONT = "Noto Naskh Arabic"
 LANG = "ku-Arab-IQ"  # Central Kurdish (Iraq), as Office names it
-PPR_AFTER_BIDI = ("w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing",
-                  "w:mirrorIndents", "w:suppressOverlap", "w:jc", "w:textDirection", "w:textAlignment",
-                  "w:textboxTightWrap", "w:outlineLvl", "w:divId", "w:cnfStyle", "w:rPr", "w:sectPr",
-                  "w:pPrChange")
+PPR_AFTER_BIDI = (
+    "w:adjustRightInd",
+    "w:snapToGrid",
+    "w:spacing",
+    "w:ind",
+    "w:contextualSpacing",
+    "w:mirrorIndents",
+    "w:suppressOverlap",
+    "w:jc",
+    "w:textDirection",
+    "w:textAlignment",
+    "w:textboxTightWrap",
+    "w:outlineLvl",
+    "w:divId",
+    "w:cnfStyle",
+    "w:rPr",
+    "w:sectPr",
+    "w:pPrChange",
+)
 SECT_AFTER_BIDI = ("w:rtlGutter", "w:docGrid", "w:printerSettings", "w:sectPrChange")
 RPR_AFTER_LANG = ("w:eastAsianLayout", "w:specVanish", "w:oMath")
 
@@ -124,8 +139,11 @@ def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: 
             continue
         paragraphs = []
         for block, lines in parts:
-            items = [(None, line.strip()) for line in lines if line.strip()] if block is None \
+            items = (
+                [(None, line.strip()) for line in lines if line.strip()]
+                if block is None
                 else [(block, join_lines(lines))]
+            )
             for blk, text in items:
                 if not text:
                     continue

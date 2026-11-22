@@ -15,8 +15,17 @@ from .charset import is_presentation_form
 
 _UNI = re.compile(r"^uni((?:[0-9A-F]{4})+)$")
 _U = re.compile(r"^u([0-9A-F]{4,6})$")
-SUFFIX_FORMS = {"isol": "isol", "init": "init", "medi": "medi", "fina": "fina", "liga": "liga",
-                "ini": "init", "med": "medi", "fin": "fina", "iso": "isol"}
+SUFFIX_FORMS = {
+    "isol": "isol",
+    "init": "init",
+    "medi": "medi",
+    "fina": "fina",
+    "liga": "liga",
+    "ini": "init",
+    "med": "medi",
+    "fin": "fina",
+    "iso": "isol",
+}
 TAG_FORMS = {"<isolated>": "isol", "<initial>": "init", "<medial>": "medi", "<final>": "fina"}
 
 
@@ -53,7 +62,7 @@ def from_glyph_name(name: str | None) -> tuple[str, str]:
     chars = ""
     if base.startswith("uni") and (m := _UNI.match(base)):
         hexes = m.group(1)
-        cps = [int(hexes[i:i + 4], 16) for i in range(0, len(hexes), 4)]
+        cps = [int(hexes[i : i + 4], 16) for i in range(0, len(hexes), 4)]
         if all(not 0xD800 <= c <= 0xDFFF for c in cps):
             chars = "".join(map(chr, cps))
     elif m := _U.match(base):

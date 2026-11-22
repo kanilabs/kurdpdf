@@ -18,15 +18,38 @@ def run(args, cfg, out: Output) -> int:
         out.records(
             "Fonts",
             ["xref", "name", "class", "type", "program", "embedded", "tounicode", "glyphs", "used", "evidence"],
-            [[f.xref, f.name, f.font_class.value, f.type, f.program, f.embedded, f.to_unicode,
-              f.glyph_count, f.glyphs_used, f.evidence] for f in doc.fonts],
+            [
+                [
+                    f.xref,
+                    f.name,
+                    f.font_class.value,
+                    f.type,
+                    f.program,
+                    f.embedded,
+                    f.to_unicode,
+                    f.glyph_count,
+                    f.glyphs_used,
+                    f.evidence,
+                ]
+                for f in doc.fonts
+            ],
         )
     if args.pages_view or show_all:
         out.records(
             "Pages",
             ["page", "method", "glyphs", "images", "coverage", "verification", "warnings"],
-            [[p.number, p.method.value, p.glyph_count, p.image_count, p.coverage, p.verification,
-              "; ".join(w.code for w in p.warnings)] for p in doc.pages],
+            [
+                [
+                    p.number,
+                    p.method.value,
+                    p.glyph_count,
+                    p.image_count,
+                    p.coverage,
+                    p.verification,
+                    "; ".join(w.code for w in p.warnings),
+                ]
+                for p in doc.pages
+            ],
         )
     if show_all and doc.warnings and not out.raw:
         for w in doc.warnings[: None if args.verbose else 20]:

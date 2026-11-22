@@ -33,7 +33,7 @@ class Verifier:
             if path:
                 try:
                     face = load_face(Path(path).read_bytes(), Path(path).suffix.lstrip("."))
-                except (OSError, FontLoadError, Exception):
+                except OSError, FontLoadError, Exception:
                     face = None
             self._faces[font_id] = face
         return self._faces[font_id]
@@ -69,10 +69,13 @@ class Verifier:
         matched = total = 0
         for seg in _segments(line.items):
             odd = seg[0].level % 2 == 1
-            text = "".join(MIRROR.get(it.text, it.text) if it.visual and odd else it.text
-                           for it in (reversed(seg) if odd else seg))
-            drawn = sorted((g for it in seg for g in it.glyphs if g.fingerprint),
-                           key=lambda g: ((g.bbox[0] + g.bbox[2]) / 2, g.bbox[0]))
+            text = "".join(
+                MIRROR.get(it.text, it.text) if it.visual and odd else it.text for it in (reversed(seg) if odd else seg)
+            )
+            drawn = sorted(
+                (g for it in seg for g in it.glyphs if g.fingerprint),
+                key=lambda g: ((g.bbox[0] + g.bbox[2]) / 2, g.bbox[0]),
+            )
             if not drawn or not text.strip():
                 continue
             found = self._face_for(seg, text)
@@ -109,4 +112,3 @@ def _segments(items: list[Item]) -> list[list[Item]]:
         while seg and seg[-1].kind == "S":
             seg.pop()
     return [s for s in segs if s]
-

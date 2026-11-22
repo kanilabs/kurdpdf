@@ -219,8 +219,12 @@ def _strings() -> Iterator[tuple[str, int, int, str]]:
         if joining(a) != "D":
             continue
         for b in PAIR_LETTERS:
-            for pre, post, fa, fb in (("", "", "init", "fina"), (ZWJ, "", "medi", "fina"),
-                                      ("", ZWJ, "init", "medi"), (ZWJ, ZWJ, "medi", "medi")):
+            for pre, post, fa, fb in (
+                ("", "", "init", "fina"),
+                (ZWJ, "", "medi", "fina"),
+                ("", ZWJ, "init", "medi"),
+                (ZWJ, ZWJ, "medi", "medi"),
+            ):
                 if joining(b) != "D" and post:
                     continue
                 yield pre + a + b + post, len(pre), len(pre) + 2, f"{fa}+{fb}"
@@ -343,8 +347,12 @@ def font_meta(path: Path, loaded: LoadedFace, data: bytes) -> dict:
             names[key] = loaded.face.get_name(nid) or ""
         except Exception:  # broken name table
             names[key] = ""
-    return {"family": names["family"] or path.stem, "version": names["version"],
-            "sha256": hashlib.sha256(data).hexdigest(), "path": str(path.resolve())}
+    return {
+        "family": names["family"] or path.stem,
+        "version": names["version"],
+        "sha256": hashlib.sha256(data).hexdigest(),
+        "path": str(path.resolve()),
+    }
 
 
 def build(paths: Iterable[str | Path], atlas: Atlas | None = None) -> tuple[Atlas, list[tuple[Path, str]]]:

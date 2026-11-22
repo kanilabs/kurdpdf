@@ -46,10 +46,7 @@ def _cff_index(data: bytes, off: int) -> tuple[list[tuple[int, int]], int]:
     if not 1 <= off_size <= 4:
         raise FontLoadError("bad CFF INDEX offset size")
     base = off + 3
-    offsets = [
-        int.from_bytes(data[base + i * off_size : base + (i + 1) * off_size], "big")
-        for i in range(count + 1)
-    ]
+    offsets = [int.from_bytes(data[base + i * off_size : base + (i + 1) * off_size], "big") for i in range(count + 1)]
     data_start = base + (count + 1) * off_size - 1
     items = [(data_start + offsets[i], data_start + offsets[i + 1]) for i in range(count)]
     end = data_start + offsets[-1]

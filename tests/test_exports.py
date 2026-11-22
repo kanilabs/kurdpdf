@@ -29,19 +29,39 @@ def box(text, y, x0=100.0, x1=500.0, size=12.0, rtl=True):
 
 
 def page(number=1, height=800.0, text=""):
-    return Page(number=number, method=PageMethod.RECOVERED, width=600.0, height=height, glyph_count=1,
-                image_count=0, raw=text, resolved=text or None)
+    return Page(
+        number=number,
+        method=PageMethod.RECOVERED,
+        width=600.0,
+        height=height,
+        glyph_count=1,
+        image_count=0,
+        raw=text,
+        resolved=text or None,
+    )
 
 
 # -- structure: paragraphs, lists, headings (S-9) -----------------------------------------------
 
+
 def test_paragraphs_split_at_short_line_gap_and_list():
-    boxes = [box("یەکەم دێڕی بڕگە", 200), box("دووەم دێڕ", 220), box("کۆتایی بڕگە", 240, x0=300),
-             box("بڕگەی نوێ", 260), box("دوای بۆشایی", 330), box("- خاڵی یەکەم", 350, x0=380),
-             box("- خاڵی دووەم", 370, x0=380)]
+    boxes = [
+        box("یەکەم دێڕی بڕگە", 200),
+        box("دووەم دێڕ", 220),
+        box("کۆتایی بڕگە", 240, x0=300),
+        box("بڕگەی نوێ", 260),
+        box("دوای بۆشایی", 330),
+        box("- خاڵی یەکەم", 350, x0=380),
+        box("- خاڵی دووەم", 370, x0=380),
+    ]
     blocks = page_blocks(boxes)
     assert [(b.kind, b.start, b.end) for b in blocks] == [
-        ("paragraph", 0, 3), ("paragraph", 3, 4), ("paragraph", 4, 5), ("list", 5, 6), ("list", 6, 7)]
+        ("paragraph", 0, 3),
+        ("paragraph", 3, 4),
+        ("paragraph", 4, 5),
+        ("list", 5, 6),
+        ("list", 6, 7),
+    ]
     assert all(b.direction == "rtl" for b in blocks)
 
 
@@ -60,13 +80,18 @@ def test_headings_by_size_and_levels():
 
 # -- furniture (FR-49) ----------------------------------------------------------------------------
 
+
 def test_page_numbers_headers_and_watermark_found_across_pages():
     pages = []
     for n in range(1, 7):  # even and odd running heads, three pages each
         p = page(n)
-        boxes = [box("ناونیشانی کتێب" if n % 2 else "بەشی یەکەم", 40, x0=250, x1=350, size=10),
-                 box("دەقی لاپەڕە " + "ب" * n, 200), box("www.example.org", 400, x0=250, x1=350, rtl=False),
-                 box(f"دەقی تر {'ج' * n}", 420), box(f"- {n} -", 780, x0=290, x1=310, size=10)]
+        boxes = [
+            box("ناونیشانی کتێب" if n % 2 else "بەشی یەکەم", 40, x0=250, x1=350, size=10),
+            box("دەقی لاپەڕە " + "ب" * n, 200),
+            box("www.example.org", 400, x0=250, x1=350, rtl=False),
+            box(f"دەقی تر {'ج' * n}", 420),
+            box(f"- {n} -", 780, x0=290, x1=310, size=10),
+        ]
         pages.append((p, boxes))
     structure(pages)
     for p, _ in pages:
@@ -85,6 +110,7 @@ def test_single_page_keeps_body_lines():
 
 
 # -- columns ---------------------------------------------------------------------------------------
+
 
 def _column(ch, x0, x1, y0, rows=8, step=20.0):
     out = []
@@ -111,17 +137,23 @@ def test_verse_halves_on_shared_baselines_are_not_split():
 
 # -- converters ------------------------------------------------------------------------------------
 
+
 def _doc() -> Document:
     one = page(1, text="سەردێڕی *گرنگ*\nیەکەم دێڕ\nدووەم دێڕ\n• خاڵێک\n1- ژمارە\n٧")
     one.text = one.resolved
-    one.blocks = [Block("heading", 0, 1, "rtl", level=1), Block("paragraph", 1, 3, "rtl"),
-                  Block("list", 3, 4, "rtl"), Block("list", 4, 5, "rtl"),
-                  Block("furniture", 5, 6, "ltr", furniture="page-number")]
+    one.blocks = [
+        Block("heading", 0, 1, "rtl", level=1),
+        Block("paragraph", 1, 3, "rtl"),
+        Block("list", 3, 4, "rtl"),
+        Block("list", 4, 5, "rtl"),
+        Block("furniture", 5, 6, "ltr", furniture="page-number"),
+    ]
     two = page(2, text="ئەم PDF ـە بە KurdPDF گۆڕدرا\n# نیشانە")
     two.text = two.resolved
     two.blocks = [Block("paragraph", 0, 1, "rtl"), Block("paragraph", 1, 2, "rtl")]
-    return Document(path="x.pdf", page_count=2, metadata={"title": "نموونە", "author": "نووسەر"},
-                    fonts=[], pages=[one, two])
+    return Document(
+        path="x.pdf", page_count=2, metadata={"title": "نموونە", "author": "نووسەر"}, fonts=[], pages=[one, two]
+    )
 
 
 def test_txt_keeps_lines_and_separates_paragraphs():
@@ -173,6 +205,7 @@ def test_script_runs_keep_neutrals_with_their_run():
 
 
 # -- JSON Schema (FR-84) and the CLI (FR-85) -------------------------------------------------------
+
 
 def test_json_matches_shipped_schema(tmp_path, sorani_font, ref_atlas):  # noqa: F811
     jsonschema = pytest.importorskip("jsonschema")

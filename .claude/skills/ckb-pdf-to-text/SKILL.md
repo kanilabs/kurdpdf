@@ -60,6 +60,7 @@ From Python:
 
 ```python
 from kurdpdf import KurdPDF
+
 doc = KurdPDF("book.pdf").extract(pages=[1, 2])
 for page in doc.pages:
     print(page.number, page.method, page.best_text()[:200])

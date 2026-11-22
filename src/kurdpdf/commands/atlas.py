@@ -26,8 +26,9 @@ def run(args, cfg, out: Output) -> int:
 def _build(args, cfg, out: Output) -> int:
     sources = args.font or cfg.atlas.font_dirs
     if not sources:
-        raise ConfigError("no reference fonts given",
-                          "Pass --font <folder>, or set [atlas] font_dirs in the config file.")
+        raise ConfigError(
+            "no reference fonts given", "Pass --font <folder>, or set [atlas] font_dirs in the config file."
+        )
     missing = [s for s in sources if not Path(s).exists()]
     if missing:
         raise InputError(f"font path not found: {missing[0]}")
@@ -43,8 +44,10 @@ def _build(args, cfg, out: Output) -> int:
     if len(problems) > 10 and not args.verbose:
         out.warn(f"... {len(problems) - 10} more skipped (--verbose shows all)")
     atlas.save(target)
-    out.text(f"{target}: {len(atlas.fonts)} fonts (+{len(atlas.fonts) - before}), "
-             f"{len(atlas.glyphs)} glyphs, {len(atlas.sequences)} sequences")
+    out.text(
+        f"{target}: {len(atlas.fonts)} fonts (+{len(atlas.fonts) - before}), "
+        f"{len(atlas.glyphs)} glyphs, {len(atlas.sequences)} sequences"
+    )
     return 0
 
 
@@ -59,7 +62,9 @@ def _list(args, out: Output) -> int:
     out.records("Atlases", ["atlas", "path", "fonts", "glyphs", "sequences"], rows)
     if args.fonts:
         atlas = default_atlas()
-        out.records("Fonts", ["id", "family", "version", "path"],
-                    [[i, f.get("family", ""), f.get("version", ""), f.get("path", "")]
-                     for i, f in enumerate(atlas.fonts)])
+        out.records(
+            "Fonts",
+            ["id", "family", "version", "path"],
+            [[i, f.get("family", ""), f.get("version", ""), f.get("path", "")] for i, f in enumerate(atlas.fonts)],
+        )
     return 0

@@ -30,6 +30,7 @@ def ortho(text, rules=None):
 
 # -- orthography wrapper (FR-52, FR-53, FR-04) ----------------------------------------------
 
+
 def test_orthography_applies_zimankit_rules():
     assert ortho("كوردستان و رووبار و ئەم كتێبە چییە?") == "کوردستان و ڕووبار و ئەم کتێبە چییە؟"
     assert ortho("ده‌ڕوات بۆ ماڵه‌وه لەگەڵ هاوڕێکانی").startswith("دەڕوات بۆ ماڵەو")  # HEH+ZWNJ is AE
@@ -69,13 +70,14 @@ def test_rules_run_only_on_kurdish_lines():
     assert langs["ckb"] == 2
 
 
-
 def test_legacy_spelling_is_identified_as_kurdish():
     # HEH+ZWNJ, Arabic KAF and YEH make raw text look Persian; identification runs on normalized text
     text, langs = Orthography().page("ئه‌م كتێبه‌ له‌ ساڵی ٢٠٠٥ نووسراوه‌ و زۆر باشه‌")
     assert langs == {"ckb": 1} and text.startswith("ئەم کتێبە لە")
 
+
 # -- word list ----------------------------------------------------------------------------------
+
 
 def test_lexicon_import_formats_and_notice(tmp_path):
     src = tmp_path / "words.csv"
@@ -91,8 +93,9 @@ def test_lexicon_import_formats_and_notice(tmp_path):
 def test_lexicon_bundle_import(tmp_path):
     pa = pytest.importorskip("pyarrow")
     pq = pytest.importorskip("pyarrow.parquet")
-    table = pa.table({"word": ["لە", "کە", "خراپ"], "frequency": [9, 7, 3],
-                      "quality_tier": ["gold", "silver", "bronze"]})
+    table = pa.table(
+        {"word": ["لە", "کە", "خراپ"], "frequency": [9, 7, 3], "quality_tier": ["gold", "silver", "bronze"]}
+    )
     buf = io.BytesIO()
     pq.write_table(table, buf)
     from compression import zstd
@@ -141,6 +144,7 @@ def test_word_list_prefers_frequent_word_and_keeps_default_when_unknown():
 
 # -- extraction: the C3 fixture and the three layers (FR-03) -------------------------------------
 
+
 def test_c3_fixture_text_layer(tmp_path, sorani_font, ref_atlas):  # noqa: F811
     doc = KurdPDF(_shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE), atlas=ref_atlas).extract()
     page = doc.pages[0]
@@ -162,6 +166,7 @@ def test_json_has_three_layers_and_versions(tmp_path, sorani_font, ref_atlas):  
 
 
 # -- verification checks (FR-51) ------------------------------------------------------------------
+
 
 def test_low_verification_warns_and_strict_fails(tmp_path, sorani_font, ref_atlas, monkeypatch):  # noqa: F811
     pdf = _shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE)

@@ -212,3 +212,13 @@ def test_private_use_glyphs_become_variables_pooled_by_family():
     assert found == [[(1, 10, ""), (2, 30, "")], [(2, 31, "")], [(3, 10, "")]]
     assert all(v.candidates == PUA_CANDIDATES and v.group for v, _ in _pua_variables(fonts, infos, gid_labels))
     assert PUA_CANDIDATES[:5] == ("ه", "ە", "ێ", "ڵ", "ڕ")  # ه first: ties keep the letter as written
+
+
+def test_a_single_value_needs_its_own_words_not_an_ae_spelling():
+    # Rabar fonts map the الله ligature to يه; يە is a word, but only letter choices use ە spellings
+    lex = Lexicon({key(w): 10 for w in ("یە", "و", "باش")}, "test")
+    glyphs = []
+    for i in range(4):
+        glyphs += _line(["X", "و", "باش"], 100 + 20 * i, {"X": 80})
+    variables = [Variable({80: ""}, ("يه",), False)]
+    assert choose_letters([order_page(glyphs)], {(1, 80): 0}, variables, lex) == {}

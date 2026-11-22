@@ -34,6 +34,7 @@ SHARE_FLIPS = 0.25  # case changes per letter (an initial capital after a lowerc
 SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
 NUMBER_MARKS = frozenset(" .,:;/-()%")
 SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
+QUOTES = frozenset("«»")  # Latin-1 punctuation that Kurdish text uses as itself
 
 
 def _in(cp: int, ranges: tuple[tuple[int, int], ...]) -> bool:
@@ -62,7 +63,7 @@ def text_stats(chars: str) -> Counter:
             c["presentation"] += 1
         elif _in(cp, ARABIC):
             c["arabic"] += 1
-        elif 0x80 <= cp <= 0xFF:
+        elif 0x80 <= cp <= 0xFF and ch not in QUOTES:  # « » are quotation marks in Kurdish text too
             c["high_latin"] += 1
         elif cp < 0x80 or 0x100 <= cp <= 0x24F:
             c["latin"] += 1

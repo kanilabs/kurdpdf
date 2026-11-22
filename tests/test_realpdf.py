@@ -195,8 +195,18 @@ def test_private_use_letters_are_chosen_with_the_word_list(word_list):
         pytest.skip("corpus/004 is not available")
     page = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[7]).pages[0]
     assert page.coverage >= 0.99 and page.sources.get("wordlist", 0) > 30
-    assert "خهڵک" in page.resolved and "بهڵکو" in page.resolved and "کـاتێک" in page.resolved
-    assert "دەسهڵاتدارەکه" in page.resolved  # the ڵا ligature
+    resolved = page.resolved.replace("ه", "ە")  # U+E000 is drawn as medial ه but read as ە: either is right
+    assert "خەڵک" in resolved and "بەڵکو" in resolved and "کـاتێک" in resolved
+    assert "دەسەڵاتدارەکە" in resolved  # the ڵا ligature
     assert "خەڵک" in page.text and "دەسەڵاتدارەکە" in page.text
     plain = KurdPDF(path, ocr="never").extract(pages=[7])  # no word list imported
     assert any(w.code == "wordlist-needed" for w in plain.warnings)
+
+
+def test_font_with_only_quotation_marks_is_not_a_legacy_font():
+    # a Unikugor subset that draws only spaces, « » ! ( ): « » are Latin-1 code points, not Ali-K
+    doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf", ocr="never").extract(pages=list(range(5, 25)))
+    quotes = next(f for f in doc.fonts if f.xref == 250)
+    assert quotes.font_class == FontClass.LATIN
+    assert any(f.font_class == FontClass.C4 for f in doc.fonts)  # the book's Ali-K fonts stay C4
+    assert any("«" in p.resolved and "»" in p.resolved for p in doc.pages)

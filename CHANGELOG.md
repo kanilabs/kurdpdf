@@ -32,7 +32,11 @@ First release.
   A page with a few ە among many word-final ه still counts as legacy encoded, and so does a page
   where more words are known with ە than as written.
 - Glyphs mapped to private-use characters (UniSIRWAN subsets map ڵ, ێ, ڕ and ڵا to U+E000...)
-  get their letter from the word list, one choice per value across a family's weights.
+  get their letter from the word list, one choice per value across a family's weights. ە
+  spellings only help choose between letters; a single mapped value (a الله ligature mapped to
+  يه) needs its own words, and ties go to the reading known as written.
+- A font that draws only quotation marks « » and other punctuation is no longer taken for a
+  legacy font: « » count as punctuation, not as Latin-1 letters.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

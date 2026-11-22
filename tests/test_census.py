@@ -20,6 +20,7 @@ def cls(chars, name="X", embedded=True, loadable=True, **kw):
         ("   ", FontClass.UNUSED),
         ("", FontClass.UNUSED),
         ("“”–—", FontClass.LATIN),
+        ("«»! «.» «»:", FontClass.LATIN),  # quotation marks of a Kurdish text set in their own font
     ],
 )
 def test_classes_from_text_evidence(chars, expected):

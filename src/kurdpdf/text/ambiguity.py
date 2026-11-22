@@ -131,15 +131,18 @@ def choose_letters(
     words: Counter[tuple[Token, ...]] = Counter()
     plain = plain_known = 0
     known: dict[tuple[str, bool], bool] = {}
+    known_ae: dict[str, bool] = {}
 
-    def is_known(text: str, stems: bool = False) -> bool:
+    def is_known(text: str, stems: bool = False, legacy: bool = False) -> bool:
+        """``legacy``: also known when an ە spelling is listed (legacy text writes ە as ه)."""
         form = _lookup_form(text)
         if (form, stems) not in known:
-            hit = lexicon.recognises(form) if stems else lexicon.frequency(form) > 0
-            if not hit and not stems and HEH in form[1:]:  # legacy-encoded text: ه written for ە
-                hit = any(lexicon.frequency(s) > 0 for s in heh_spellings(form))
-            known[form, stems] = hit
-        return known[form, stems]
+            known[form, stems] = lexicon.recognises(form) if stems else lexicon.frequency(form) > 0
+        if known[form, stems] or not legacy or stems or HEH not in form[1:]:
+            return known[form, stems]
+        if form not in known_ae:
+            known_ae[form] = any(lexicon.frequency(s) > 0 for s in heh_spellings(form))
+        return known_ae[form]
 
     for lines in pages:
         for line in lines:
@@ -159,9 +162,11 @@ def choose_letters(
     def text(w: tuple[Token, ...]) -> str:
         return "".join(t if isinstance(t, str) else (assign[t[0]] or "\ufffd") + t[1] for t in w)
 
-    def hits(v: int, letter: str | None, stems: bool = False) -> int:
-        keep, assign[v] = assign[v], letter
-        n = sum(words[w] for w in index[v] if is_known(text(w), stems))
+    def hits(v: int, letter: str | None, stems: bool = False, exact: bool = False) -> int:
+        # ە spellings only help choose between letters: a single value (Rabar's الله ligature
+        # mapped to يه) is kept only on its own words, or يه would pass as يە
+        keep, assign[v], legacy = assign[v], letter, variables[v].group and not exact
+        n = sum(words[w] for w in index[v] if is_known(text(w), stems, legacy))
         assign[v] = keep
         return n
 
@@ -170,8 +175,11 @@ def choose_letters(
         for v in index:
             spec = variables[v]
             options = spec.candidates if spec.group else (spec.candidates[0],)
-            best = max(options, key=lambda c: hits(v, c))  # ties keep the earlier candidate
-            if hits(v, best) > hits(v, assign[v]):
+            # words known as written break ties (ه or ە when ە spellings count for both), then
+            # the earlier candidate
+            score = {c: (hits(v, c), hits(v, c, exact=True)) for c in dict.fromkeys((*options, assign[v]))}
+            best = max(options, key=score.__getitem__)
+            if score[best] > score[assign[v]]:
                 assign[v], changed = best, True
         if not changed:
             break

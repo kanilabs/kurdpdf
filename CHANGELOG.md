@@ -19,6 +19,8 @@ First release.
   one letter per joining group, for the whole document, when a ToUnicode map numbers letters in
   glyph order (as Word writes some Arabic fonts). The font's own cmap and names win over the
   word list, and the alef forms (ا أ إ آ ٱ) count as one letter in the map check.
+- Ali-K and Ali-A fonts written with an Arabic ToUnicode map in the wrong order are found by
+  comparing the map with the family table, and read through the table.
 - Latin fonts written with a symbol cmap (Calibri, Cambria in Word PDFs) are read as Latin when
   their text reads as words or figures, instead of being taken for a legacy Kurdish font.
 - Orthography layer with zimankit, per line by language, with named rules.

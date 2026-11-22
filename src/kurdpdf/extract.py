@@ -23,7 +23,7 @@ from .glyphs.atlas import Atlas, default_atlas
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
 from .glyphs.gsub import check_font
-from .glyphs.legacy import LegacyTable, identify, load_tables
+from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, identify, load_tables, map_agreement
 from .glyphs.resolve import FontContext, Resolver, document_labels
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
@@ -125,20 +125,34 @@ def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: di
     return checks
 
 
-def _legacy_tables(fonts: dict[int, PdfFont], infos: list[FontInfo]) -> dict[int, LegacyTable]:
+def _legacy_tables(
+    fonts: dict[int, PdfFont], infos: list[FontInfo], labels: dict[tuple[int, str], Counter] | None = None
+) -> dict[int, LegacyTable]:
     """Family tables for legacy fonts (FR-37), identified by outline fingerprints, else by name.
 
     A font with a bad map (C2) or an opaque one (C5) whose outlines match a family is a legacy font
-    and becomes C4 (a PUA ToUnicode map makes an Ali-K font look like C2). A name alone is trusted
-    only for fonts already classed C4.
+    and becomes C4 (a PUA ToUnicode map makes an Ali-K font look like C2). So does a Unicode font
+    (C1) whose outlines match a family when its ToUnicode letters disagree with the family table
+    (``legacy.map_agreement``): Ali-K fonts are also written with Arabic letters in the wrong
+    order. A name alone is trusted only for fonts already classed C4.
     """
     tables = load_tables()
     found: dict[int, LegacyTable] = {}
+    by_font: dict[int, dict[str, Counter]] = {}
+    for (x, fp), counter in (labels or {}).items():
+        by_font.setdefault(x, {})[fp] = counter
     for fi in infos:
         font = fonts[fi.xref]
-        if fi.font_class not in (FontClass.C2, FontClass.C4, FontClass.C5):
+        if fi.font_class not in (FontClass.C1, FontClass.C2, FontClass.C4, FontClass.C5):
             continue
         table, how = identify(font.fingerprints, f"{font.basefont} {fi.internal_name or ''}", tables)
+        if fi.font_class == FontClass.C1:
+            if how != "fingerprint":
+                continue
+            share, total = map_agreement(table, by_font.get(fi.xref, {}))
+            if total < MAP_MIN or share >= MAP_AGREE:
+                continue
+            fi.evidence += f"; ToUnicode agrees with the {table.family} outlines for only {share:.0%} of {total} glyphs"
         if table is None or (how == "name" and fi.font_class != FontClass.C4):
             if fi.font_class == FontClass.C4:
                 fi.evidence += "; no legacy table matched"
@@ -266,7 +280,7 @@ class KurdPDF:
             )
             infos = [_font_info(f) for f in fonts.values()]
             _check_maps(fonts, infos, gid_labels)
-            _legacy_tables(fonts, infos)
+            _legacy_tables(fonts, infos, _labels)
             return infos
         finally:
             doc.close()
@@ -339,7 +353,7 @@ class KurdPDF:
         fonts, scans, label_counts, gid_labels = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
         checks = _check_maps(fonts, infos, gid_labels)
-        legacy = _legacy_tables(fonts, infos)
+        legacy = _legacy_tables(fonts, infos, label_counts)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = self.atlas
         contexts = {

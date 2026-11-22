@@ -37,6 +37,16 @@ SLOT_BASE = 0xF200
 MIN_VOTES = 3  # fingerprints a family must hold to identify a font by its outlines
 MIN_SHARE = 0.3  # ... and the share of the font's fingerprints it must hold
 PRIORITY = ("ali-k", "zanest", "ali-a")  # a tie means only shared glyphs were used; prefer Kurdish
+MAP_MIN = 100  # glyphs drawn before a Unicode font's map is compared with its family table
+MAP_AGREE = 0.55  # share of them whose ToUnicode letter matches the table, below which the map is wrong
+# letters with one skeleton: Ali-K documents type ە as ة, پ as ث, ۆ as ؤ, ڕ as ر with a mark ...
+SKELETON = {
+    c: k
+    for k, g in enumerate(
+        ("اأإآٱ", "بتثپ", "جچحخ", "دذ", "رزڕژ", "سش", "صض", "طظ", "عغ", "فڤق", "کكگ", "لڵ", "هەةھہ", "وۆؤ", "یيىێې")
+    )
+    for c in g
+}
 KURDISH = set("پچژگڤڕڵێۆەکیۊ")
 REFERENCE_LETTERS = "پچژگ"  # a reference font votes only when its cmap has these (honest Kurdish fonts)
 
@@ -172,6 +182,27 @@ def identify(fingerprints: Iterable[str], name: str, tables: dict[str, LegacyTab
         if best and len(held[best]) >= MIN_VOTES and len(held[best]) >= MIN_SHARE * len(fps):
             return tables[best], "fingerprint"
     return (tables[hinted], "name") if hinted else (None, "")
+
+
+def map_agreement(table: LegacyTable, labels: dict[str, Counter]) -> tuple[float, int]:
+    """How well a font's ToUnicode letters match its family table: (share, glyphs compared).
+
+    ``labels`` maps the font's outline fingerprints to the ToUnicode values drawn with them. Only
+    glyphs the table knows as an Arabic letter are compared, by skeleton (``SKELETON``), so the
+    usual Ali-K stand-ins (ة for ە, ث for پ) agree, and a map in another font's order does not.
+    """
+    agree = total = 0
+    for fp, values in labels.items():
+        slot = table.fingerprints.get(fp)
+        chars = table.slots.get(slot, ("", ""))[0] if slot is not None else ""
+        if not chars or not "\u0621" <= chars[0] <= "\u06ff":
+            continue
+        value, _ = values.most_common(1)[0]
+        n = sum(values.values())
+        total += n
+        a, b = value[:1], chars[0]
+        agree += n * (a == b or (a in SKELETON and SKELETON.get(a) == SKELETON.get(b)))
+    return (agree / total if total else 1.0), total
 
 
 # -- marks --------------------------------------------------------------------------------------

@@ -6,6 +6,7 @@ from collections import Counter
 
 from kurdpdf.glyphs.atlas import Atlas
 from kurdpdf.glyphs.gsub import Variable, check_map
+from kurdpdf.glyphs.legacy import MAP_AGREE, LegacyTable, map_agreement
 from kurdpdf.glyphs.resolve import FontContext, Resolver
 from kurdpdf.layout.order import order_page
 from kurdpdf.model import FontClass
@@ -102,3 +103,13 @@ def test_font_cmap_wins_over_the_word_list_choice():
     g = glyph("", 10, source=None, fp="fp-x", unicode="إ")
     Resolver(Atlas(), {}, {1: ctx}).resolve_page([g])
     assert (g.chars, g.source) == ("ە", "wordlist")
+
+
+def test_map_agreement_by_skeleton():
+    table = LegacyTable("ali-k", 1, slots={1: ("ە", "isol"), 2: ("پ", "isol"), 3: ("ر", "isol"), 4: ("A", "")})
+    table.fingerprints = {"e": 1, "p": 2, "r": 3, "a": 4}
+    stand_ins = {"e": Counter({"ة": 60}), "p": Counter({"ث": 30}), "r": Counter({"ر": 20}), "a": Counter({"x": 9})}
+    assert map_agreement(table, stand_ins) == (1.0, 110)  # Ali-K stand-ins agree; Latin slots are not compared
+    shifted = {"e": Counter({"م": 60}), "p": Counter({"ا": 30}), "r": Counter({"ر": 20})}
+    share, total = map_agreement(table, shifted)
+    assert total == 110 and share < MAP_AGREE

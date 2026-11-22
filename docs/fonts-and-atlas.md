@@ -54,6 +54,12 @@ point). A legacy table maps each slot to the letter and joining form it draws. T
 Some letters are drawn as a base glyph plus a separate mark (ڕ ڵ ۆ ێ); the mark is joined to the
 letter under or over it by position.
 
+Some documents carry Ali-K fonts with an Arabic ToUnicode map. When the map follows the usual
+stand-ins (ة for ە, ث for پ, ؤ for ۆ), it is kept. When a font's outlines match a family table but
+fewer than 55% of at least 100 glyphs have a ToUnicode letter with the same skeleton as the
+table's letter, the map is in some other order: the font becomes C4 and is read through the table
+(evidence `ToUnicode agrees with the … outlines for only …`).
+
 ### Adding a legacy family
 
 1. Collect the family's font files and a set of Unicode reference fonts.

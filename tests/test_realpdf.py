@@ -150,3 +150,15 @@ def test_ruled_tables_become_table_blocks():
         page = KurdPDF(REAL_PDFS / name, ocr="never").extract(pages=[n]).pages[0]
         shapes[name] = [(b.rows, b.cols) for b in page.blocks if b.kind == "table"]
     assert shapes == {"rezman.pdf": [(6, 4)], "کوردی پۆلی نۆیەم.pdf": [(12, 4)]}
+
+
+def test_alik_font_with_arabic_map_in_wrong_order_reads_through_legacy_table():
+    path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/005 is not available")
+    doc = KurdPDF(path, ocr="never").extract(pages=[30, 31, 32])
+    sahifa = next(f for f in doc.fonts if f.xref == 16)
+    assert sahifa.font_class == FontClass.C4 and "legacy table ali-k" in sahifa.evidence
+    assert all(f.font_class == FontClass.C1 for f in doc.fonts if f.xref in (5, 33))  # their maps agree
+    text = doc.pages[-1].resolved
+    assert "هەموو" in text and "ئێوەوەیە" in text

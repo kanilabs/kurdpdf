@@ -190,7 +190,7 @@ The zimankit version is recorded in the JSON under `tools`.
 | C1 | Unicode font, good ToUnicode map | correct letters (phase 2 verifies them against outlines) |
 | C2 | Unicode font, bad map | U+FFFD, private-use characters, wrong letters |
 | C3 | presentation forms | `ﮐﻮﺭﺩ` instead of `کورد`, often in visual (reversed) order |
-| C4 | legacy Latin/symbol-mapped fonts (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | Latin-1 gibberish such as `ÆÉÊ`; Ali-K, Ali-A and Zanest are read through legacy tables (evidence `legacy table …`) |
+| C4 | legacy Latin/symbol-mapped fonts (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | Latin-1 gibberish such as `ÆÉÊ`; Ali-K, Ali-A and Zanest are read through legacy tables (evidence `legacy table …`), also when an Arabic ToUnicode map disagrees with the table |
 | C5 | custom or opaque encodings (MSTT31…, Type 3) | unmapped or arbitrary codes |
 | C6 | no usable font program (not embedded, Type 1, damaged) | whatever the map says; cannot be checked |
 | latin | Latin-script text | normal |

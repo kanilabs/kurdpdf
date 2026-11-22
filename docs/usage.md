@@ -20,6 +20,7 @@ kurdpdf book.pdf --format md,docx --out out/   # Markdown and Word
 kurdpdf book.pdf --format all --pages 1-20     # txt, md, docx and json for pages 1 to 20
 kurdpdf book.pdf --layer resolved              # without the orthography rules
 kurdpdf book.pdf --no-furniture                # without page numbers and running headers
+kurdpdf book.pdf --no-tables                   # ruled tables as plain lines, not cells
 ```
 
 Existing files are not replaced unless you pass `--overwrite` (exit code 5 otherwise).

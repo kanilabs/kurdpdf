@@ -28,6 +28,7 @@ from .glyphs.resolve import FontContext, Resolver, document_labels
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
 from .layout.order import order_page
+from .layout.tables import find_grids
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
 from .ocr import OcrError, Provider
 from .ocr import provider as ocr_provider
@@ -186,6 +187,7 @@ class KurdPDF:
         tessdata: str | Path | None = None,
         ocr_preprocess: str | list[str] | None = None,
         ocr_provider: Provider | None = None,
+        tables: bool = True,
     ) -> None:
         if ocr not in OCR_MODES:
             raise ValueError(f"ocr must be one of {', '.join(OCR_MODES)}, not {ocr!r}")
@@ -195,6 +197,7 @@ class KurdPDF:
         self._atlas_arg = atlas
         self._atlas: Atlas | None = None
         self.mark_unresolved = mark_unresolved
+        self.tables = tables  # ruled tables become table blocks with cells
         # True: the default rules; False or None: no text layer, the resolved layer is the best one
         self.orthography = Orthography() if orthography is True else (orthography or None)
         self._lexicon_arg = lexicon
@@ -543,6 +546,16 @@ class KurdPDF:
                 )
             )
 
+    def _grids(self, pdf_page, page: Page) -> list:
+        """Ruled grids on the page; a failure only means no tables on it."""
+        if not self.tables:
+            return []
+        try:
+            return find_grids(pdf_page)
+        except Exception as exc:
+            page.warnings.append(ExtractionWarning("tables-failed", f"table detection failed: {exc}", page.number))
+            return []
+
     def _resolve_page(
         self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier, keep_glyphs: bool
     ) -> list[LineBox] | None:
@@ -554,7 +567,7 @@ class KurdPDF:
         try:
             glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
             stats = resolver.resolve_page(glyphs)
-            lines = order_page(glyphs, self.mark_unresolved)
+            lines = order_page(glyphs, self.mark_unresolved, self._grids(doc[n - 1], page))
         except Exception as exc:  # keep the raw layer when recovery fails on one page (FR-57)
             page.warnings.append(ExtractionWarning("resolve-failed", f"glyph resolution failed: {exc}", n))
             return None

@@ -27,15 +27,28 @@ def page_parts(page: Page, layer: str = "best", furniture: bool = True) -> list[
     return [(b, lines[b.start : b.end]) for b in page.blocks if furniture or b.kind != "furniture"]
 
 
+def table_grid(block: Block, lines: list[str]) -> list[list[str]]:
+    """A table block's text as rows of cells, columns in reading order; ``lines`` are the block's own."""
+    grid = [[""] * block.cols for _ in range(block.rows)]
+    for row, col, start, end in block.cells:
+        text = join_lines(lines[start - block.start : end - block.start])
+        grid[row][col] = f"{grid[row][col]} {text}".strip()
+    return grid
+
+
 def to_txt(doc: Document, *, page_separators: bool = False, layer: str = "best", furniture: bool = True) -> str:
     """UTF-8 text, no BOM. Lines as on the page, a blank line between paragraphs and pages (FR-80).
 
     ``page_separators`` adds a ``--- page N ---`` line; ``furniture=False`` drops page numbers,
-    running headers and footers, and repeated lines (FR-49).
+    running headers and footers, and repeated lines (FR-49). A table is one line per row with
+    the cells, in reading order, separated by tabs.
     """
     parts = []
     for page in doc.pages:
-        text = "\n\n".join("\n".join(lines) for _, lines in page_parts(page, layer, furniture)).strip("\n")
+        text = "\n\n".join(
+            "\n".join("\t".join(row) for row in table_grid(b, lines)) if b and b.kind == "table" else "\n".join(lines)
+            for b, lines in page_parts(page, layer, furniture)
+        ).strip("\n")
         parts.append(f"--- page {page.number} ---\n{text}" if page_separators else text)
     return "\n\n".join(p for p in parts if p).rstrip("\n") + "\n"
 
@@ -61,9 +74,10 @@ def join_lines(lines: list[str]) -> str:
 
 
 def to_markdown(doc: Document, *, page_separators: bool = False, layer: str = "best", furniture: bool = True) -> str:
-    """Markdown: headings, paragraphs and list items from the page blocks (FR-81).
+    """Markdown: headings, paragraphs, list items and tables from the page blocks (FR-81).
 
-    A paragraph's lines are joined into one line. Text is escaped, never changed. Page starts
+    A paragraph's lines are joined into one line. A table becomes a pipe table whose first row is
+    the header, columns in reading order. Text is escaped, never changed. Page starts
     are marked with an HTML comment when ``page_separators`` is set.
     """
     out = []
@@ -73,6 +87,12 @@ def to_markdown(doc: Document, *, page_separators: bool = False, layer: str = "b
         for block, lines in page_parts(page, layer, furniture):
             if block is None:  # no structure: keep the lines, one paragraph each
                 out.extend(_md_escape(line.strip()) for line in lines if line.strip())
+                continue
+            if block.kind == "table":
+                rows = [[_md_escape(cell) or " " for cell in row] for row in table_grid(block, lines)]
+                head = "| " + " | ".join(rows[0]) + " |"
+                rule = "|" + "|".join("---" for _ in rows[0]) + "|"
+                out.append("\n".join([head, rule] + ["| " + " | ".join(row) + " |" for row in rows[1:]]))
                 continue
             text = join_lines(lines)
             if not text:

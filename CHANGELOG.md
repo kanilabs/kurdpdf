@@ -17,7 +17,10 @@ First release.
   separate marks joined to their letters.
 - Sorani word list import (`kurdpdf lexicon import`) to settle look-alike letters.
 - Orthography layer with zimankit, per line by language, with named rules.
-- Page structure: paragraphs, headings, lists, furniture; two-page scans read right page first.
+- Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
+  columns on shared baselines read right column first; verse halves stay whole.
+- Ruled tables as table blocks with cells: Markdown pipe tables, DOCX tables, tab-separated TXT
+  rows, `cells` in JSON; `--no-tables` turns this off.
 - Export to TXT, Markdown, DOCX (right-to-left, complex-script font, Kurdish language tag) and
   JSON with a shipped JSON Schema.
 - OCR with Tesseract for scanned pages, low-coverage pages and lines with many unresolved glyphs

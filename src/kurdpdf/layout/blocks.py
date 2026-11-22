@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from ..model import Block, Page
-from .order import Line
+from .order import Cell, Line
 
 GAP = 1.6  # a line gap above this many typical line pitches starts a block
 SIZE_STEP = 1.15  # a size change above this ratio starts a block; headings are this much above body
@@ -48,6 +48,7 @@ class LineBox:
     size: float
     rtl: bool
     furniture: str = ""
+    cell: Cell | None = None
 
 
 def line_boxes(lines: list[Line]) -> list[LineBox]:
@@ -59,7 +60,7 @@ def line_boxes(lines: list[Line]) -> list[LineBox]:
         every = [g for it in line.items for g in it.glyphs]
         glyphs = [g for g in every if not g.invisible] or every
         if not glyphs:  # never drop a line of text: it would put the layers out of step
-            out.append(LineBox(line.text, line.y, 0.0, 0.0, line.y, line.y, 0.0, line.rtl))
+            out.append(LineBox(line.text, line.y, 0.0, 0.0, line.y, line.y, 0.0, line.rtl, cell=line.cell))
             continue
         out.append(
             LineBox(
@@ -71,6 +72,7 @@ def line_boxes(lines: list[Line]) -> list[LineBox]:
                 bottom=max(g.bbox[3] for g in glyphs),
                 size=round(median(g.size for g in glyphs), 2),
                 rtl=line.rtl,
+                cell=line.cell,
             )
         )
     return out
@@ -91,9 +93,10 @@ def mark_furniture(pages: list[tuple[Page, list[LineBox]]]) -> None:
     any_keys: Counter[str] = Counter()
     for page, boxes in pages:
         top, bottom = page.height * MARGIN, page.height * (1 - MARGIN)
-        edges[page.number] = [b for b in boxes if b.bottom <= top or b.top >= bottom]
+        flow = [b for b in boxes if b.cell is None]  # table cells are never furniture
+        edges[page.number] = [b for b in flow if b.bottom <= top or b.top >= bottom]
         margin_keys.update({_key(b.text) for b in edges[page.number]})
-        any_keys.update({_key(b.text) for b in boxes})
+        any_keys.update({_key(b.text) for b in flow})
     n = len(pages)
     repeat = 2 if n <= 4 else 3
     for page, boxes in pages:
@@ -106,11 +109,13 @@ def mark_furniture(pages: list[tuple[Page, list[LineBox]]]) -> None:
         if n >= 3:
             for b in boxes:
                 key = _key(b.text)
-                if not b.furniture and len(key) > 1 and any_keys[key] >= max(3, WATERMARK_SHARE * n):
+                if b.cell is None and not b.furniture and len(key) > 1 and any_keys[key] >= max(3, WATERMARK_SHARE * n):
                     b.furniture = "repeated"
 
 
 def _breaks(prev: LineBox, cur: LineBox, pitch: float, col: tuple[float, float]) -> bool:
+    if prev.cell or cur.cell:  # a table is one block
+        return prev.cell is None or cur.cell is None or prev.cell.table != cur.cell.table
     if prev.furniture or cur.furniture or prev.rtl != cur.rtl:
         return True
     if max(prev.size, cur.size) > SIZE_STEP * min(prev.size, cur.size):
@@ -142,7 +147,7 @@ def _pitch(boxes: list[LineBox]) -> float:
 
 
 def page_blocks(boxes: list[LineBox]) -> list[Block]:
-    body = [b for b in boxes if not b.furniture] or boxes
+    body = [b for b in boxes if not b.furniture and b.cell is None] or boxes
     col = (min(b.x0 for b in body), max(b.x1 for b in body)) if body else (0.0, 0.0)
     pitch = _pitch(body)
     groups: list[list[int]] = []
@@ -155,6 +160,9 @@ def page_blocks(boxes: list[LineBox]) -> list[Block]:
     for idx in groups:
         members = [boxes[i] for i in idx]
         first = members[0]
+        if first.cell is not None:
+            out.append(_table_block(idx, members))
+            continue
         kind = "furniture" if first.furniture else "list" if is_list_item(first.text) else "paragraph"
         out.append(
             Block(
@@ -173,6 +181,36 @@ def page_blocks(boxes: list[LineBox]) -> list[Block]:
             )
         )
     return out
+
+
+def _bbox(members: list[LineBox]) -> tuple[float, float, float, float]:
+    return (
+        round(min(b.x0 for b in members), 2),
+        round(min(b.top for b in members), 2),
+        round(max(b.x1 for b in members), 2),
+        round(max(b.bottom for b in members), 2),
+    )
+
+
+def _table_block(idx: list[int], members: list[LineBox]) -> Block:
+    cells: list[tuple[int, int, int, int]] = []
+    for i, b in zip(idx, members, strict=True):
+        if cells and (cells[-1][0], cells[-1][1]) == (b.cell.row, b.cell.col):
+            cells[-1] = (*cells[-1][:3], i + 1)
+        else:
+            cells.append((b.cell.row, b.cell.col, i, i + 1))
+    rtl = sum(b.rtl for b in members) * 2 >= len(members)
+    return Block(
+        kind="table",
+        start=idx[0],
+        end=idx[-1] + 1,
+        direction="rtl" if rtl else "ltr",
+        size=round(median(b.size for b in members), 2),
+        bbox=_bbox(members),
+        rows=members[0].cell.rows,
+        cols=members[0].cell.cols,
+        cells=cells,
+    )
 
 
 def body_size(pages: list[tuple[Page, list[LineBox]]]) -> float:

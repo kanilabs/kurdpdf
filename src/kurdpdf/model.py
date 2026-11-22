@@ -86,7 +86,7 @@ class Block:
     The resolved and text layers have the same lines, so one block list serves both.
     """
 
-    kind: str  # paragraph, heading, list, furniture
+    kind: str  # paragraph, heading, list, table, furniture
     start: int  # first line (0-based) of ``Page.resolved`` / ``Page.text``
     end: int  # one past the last line
     direction: str  # rtl or ltr
@@ -94,6 +94,9 @@ class Block:
     size: float = 0.0  # median font size of the block's glyphs
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
     furniture: str = ""  # page-number, header-footer or repeated, when kind is furniture
+    rows: int = 0  # table size, when kind is table
+    cols: int = 0
+    cells: list[tuple[int, int, int, int]] = field(default_factory=list)  # (row, col, start, end); col in reading order
 
 
 @dataclass(slots=True)

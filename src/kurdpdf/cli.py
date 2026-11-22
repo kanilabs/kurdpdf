@@ -85,6 +85,11 @@ def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
         help="do not make the orthography (text) layer; the resolved layer is the best one. Example: --no-orthography",
     )
     p.add_argument(
+        "--no-tables",
+        action="store_true",
+        help="read ruled tables as ordinary lines instead of table cells. Example: --no-tables",
+    )
+    p.add_argument(
         "--rules",
         metavar="LIST",
         help=f"turn orthography rules off (-name) or on (+name): {', '.join(RULES)}. "

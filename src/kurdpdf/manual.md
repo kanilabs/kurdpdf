@@ -46,6 +46,7 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--compact` | one-line JSON |
 | `--layer best\|resolved\|raw` | text written to TXT, Markdown and DOCX: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer (no paragraphs or headings) |
 | `--no-furniture` | leave out page numbers, running headers and footers, and lines repeated on most pages |
+| `--no-tables` | read ruled tables as ordinary lines instead of table cells |
 | `--docx-font NAME` | complex-script font named in DOCX (default `Noto Naskh Arabic`) |
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
 | `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
@@ -197,7 +198,8 @@ warning and are read by OCR when it is available (method `ocr`).
                   pages, glyphs_used, distinct_fingerprints}],
        "pages": [{number, method, width, height, glyph_count, image_count,
                   raw, resolved, text, languages, coverage, sources, verification,
-                  warnings, blocks: [{kind, start, end, direction, level, size, bbox, furniture}],
+                  warnings, blocks: [{kind, start, end, direction, level, size, bbox, furniture,
+                                     rows, cols, cells}],
                   ocr: null | {provider, model, confidence, lines, regions, preprocessing, raw},
                   glyphs?}],
        "warnings": [{code, message, page}],
@@ -226,6 +228,11 @@ same blocks apply; the `raw` layer has none). `start` and `end` are line indexes
 - `furniture`: `page-number`, `header-footer` (the same line in the top or bottom 12% of several
   pages; digits do not count) or `repeated` (on at least half the pages). Kept unless
   `--no-furniture`.
+- `table`: a grid drawn with lines on the page. `rows` and `cols` give its size and `cells` lists
+  `[row, column, start, end]`, with columns in reading order (the first one is on the right in a
+  right-to-left table) and `start`/`end` as line indexes. Grids that touch the page edge (page
+  frames), boxes around a single paragraph and grids with mostly empty cells are not tables.
+  Off with `--no-tables`.
 
 TXT keeps the lines of the page with a blank line between paragraphs. Markdown joins a paragraph's
 lines, writes headings with `#` and list items with `-`, and escapes characters Markdown would
@@ -233,9 +240,15 @@ read; the text itself is not changed. DOCX has right-to-left paragraphs (`w:bidi
 runs marked `w:rtl` with the complex-script font and language `ku-Arab-IQ`, and one DOCX page per
 PDF page. Install the named font (or pass `--docx-font`) to see the text in it.
 
+Tables: TXT writes one line per row with the cells separated by tabs, Markdown a pipe table whose
+first row is the header, DOCX a bordered table (right-to-left tables have the first column on the
+right). Tables without ruling lines are read as ordinary lines, row by row.
+
 Two columns are read right column first when their lines do not share baselines (for example two
-book pages on one scanned sheet). Columns whose lines sit on the same baselines are read across,
-so a poem set in two halves stays whole; such pages may need checking.
+book pages on one scanned sheet). Columns whose lines sit on the same baselines are split too when
+both are justified prose: wide, about as wide as each other, close together, mostly filled edge to
+edge, and not rhymed. Otherwise they are read across, so a poem set in two halves and a table
+without ruling lines stay whole.
 
 ## Config file
 

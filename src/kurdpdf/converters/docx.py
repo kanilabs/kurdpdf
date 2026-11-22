@@ -20,7 +20,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from ..model import Document
-from . import _bullet, join_lines, page_parts
+from . import _bullet, join_lines, page_parts, table_grid
 
 DEFAULT_FONT = "Noto Naskh Arabic"
 LANG = "ku-Arab-IQ"  # Central Kurdish (Iraq), as Office names it
@@ -44,6 +44,21 @@ PPR_AFTER_BIDI = (
     "w:pPrChange",
 )
 SECT_AFTER_BIDI = ("w:rtlGutter", "w:docGrid", "w:printerSettings", "w:sectPrChange")
+TBLPR_AFTER_BIDI = (
+    "w:tblStyleRowBandSize",
+    "w:tblStyleColBandSize",
+    "w:tblW",
+    "w:jc",
+    "w:tblCellSpacing",
+    "w:tblInd",
+    "w:tblBorders",
+    "w:shd",
+    "w:tblLayout",
+    "w:tblCellMar",
+    "w:tblLook",
+    "w:tblCaption",
+    "w:tblDescription",
+)
 RPR_AFTER_LANG = ("w:eastAsianLayout", "w:specVanish", "w:oMath")
 
 
@@ -113,6 +128,19 @@ def _fill(paragraph, text: str, rtl: bool, font: str) -> None:
             _complex(run._r.get_or_add_rPr(), font)
 
 
+def _table(out, grid: list[list[str]], rtl: bool, font: str) -> None:
+    """A bordered table; right to left tables put the first column on the right (``w:bidiVisual``)."""
+    table = out.add_table(rows=len(grid), cols=len(grid[0]))
+    table.style = "Table Grid"
+    if rtl:
+        _insert(table._tbl.tblPr, "w:bidiVisual", TBLPR_AFTER_BIDI)
+    for r, row in enumerate(grid):
+        for c, text in enumerate(row):
+            if text:
+                cell_rtl = _direction(text)
+                _fill(table.cell(r, c).paragraphs[0], text, rtl if cell_rtl is None else cell_rtl, font)
+
+
 def _direction(text: str) -> bool | None:
     """True for right to left, False for left to right, None when the text has no letters."""
     r = sum(unicodedata.bidirectional(ch) in ("R", "AL") for ch in text)
@@ -138,7 +166,18 @@ def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: 
         if not any(any(line.strip() for line in lines) for _, lines in parts):
             continue
         paragraphs = []
+        placed = False  # a table counts as content for the next page's break
         for block, lines in parts:
+            if block is not None and block.kind == "table":
+                if not paragraphs and break_before:  # the page break needs a paragraph before the table
+                    paragraphs.append(out.add_paragraph())
+                rtl = block.direction == "rtl"
+                _table(out, table_grid(block, lines), rtl, font)
+                placed = True
+                last_rtl = rtl
+                rtl_count += rtl
+                total += 1
+                continue
             items = (
                 [(None, line.strip()) for line in lines if line.strip()]
                 if block is None
@@ -168,7 +207,7 @@ def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: 
                 total += 1
         if paragraphs and break_before:
             paragraphs[0].paragraph_format.page_break_before = True  # one PDF page, one DOCX page
-        break_before = break_before or bool(paragraphs)
+        break_before = break_before or bool(paragraphs) or placed
     if total and rtl_count * 2 >= total:
         for section in out.sections:
             _insert(section._sectPr, "w:bidi", SECT_AFTER_BIDI)

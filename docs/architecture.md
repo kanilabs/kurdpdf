@@ -36,13 +36,15 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    and GSUB, glyph names. Look-alike letters are settled with the word list
    (`text/ambiguity.py`, `text/lexicon.py`). Unresolved glyphs stay unresolved.
 6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
-   positions, not from the order in the content stream.
+   positions, not from the order in the content stream. Ruled tables (`layout/tables.py`, grids
+   from the PDF's drawn lines) are taken out first and their glyphs placed in cells; columns are
+   split at a gutter unless their rows share baselines and do not look like prose columns.
 7. **Verify** (`glyphs/verify.py`): each line's text is shaped again with the document's fonts and
    compared with the glyphs drawn; each page gets a score.
 8. **OCR** (`ocr/`): pages and lines the steps above could not read (see [ocr.md](ocr.md)).
 9. **Orthography** (`text/orthography.py`): the zimankit Sorani rules make the `text` layer, only
    on lines identified as Central Kurdish.
-10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists and furniture, using all pages
+10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages
     (running headers are found by repetition).
 11. **Export** (`converters/`): TXT, Markdown, DOCX and JSON. The JSON Schema is
     `data/kurdpdf.schema.json`.

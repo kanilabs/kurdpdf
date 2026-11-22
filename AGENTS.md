@@ -10,13 +10,14 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation) and 8 (local web page) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page) and 9 (layout: tables and prose columns) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
 - the resolver chain: ToUnicode checked against the atlas, the joining-form map check, labels, self-shaping, glyph names
 - position-based reading order and shape-back verification
-- page blocks (`layout/blocks.py`): paragraphs, headings, lists, furniture (FR-49); two-column split when baselines differ
+- page blocks (`layout/blocks.py`): paragraphs, headings, lists, tables, furniture (FR-49); two-column split when baselines differ, and for justified prose columns on shared baselines (not for rhymed verse halves or narrow unruled tables)
+- ruled tables (`layout/tables.py`): grids from PyMuPDF `find_tables(strategy="lines")` (structure only, its text is never used), glyphs placed by centre, columns rebuilt from positions; table blocks with `cells` in JSON, pipe tables in Markdown, DOCX tables, tab-separated TXT rows; `--no-tables`
 - TXT, Markdown, DOCX (`w:bidi`, `w:rtl`, `w:cs` font, `ku-Arab-IQ`) and JSON export; JSON Schema in `data/kurdpdf.schema.json`
 - the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
 - the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules
@@ -90,7 +91,8 @@ src/kurdpdf/
   text/orthography.py    zimankit orthography wrapper, named rules, language gating (text layer)
   text/lexicon.py        word list import, storage and lookup
   text/ambiguity.py      settles ambiguity classes per word with the word list
-  layout/blocks.py       paragraphs, headings, lists, furniture across pages
+  layout/blocks.py       paragraphs, headings, lists, tables, furniture across pages
+  layout/tables.py       ruled table grids and cell assignment
   ocr/                   provider interface, tesseract.py (binary, TSV), preprocess.py (image steps), run.py (page/line OCR)
   web/                   local web page: __init__.py (App jobs/exports, Handler, Server), index.html
   converters/            txt, md, docx (docx.py) and json export (schema_version 1)

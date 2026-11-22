@@ -109,17 +109,24 @@
     },
     "block": {
       "type": "object",
-      "required": ["kind", "start", "end", "direction", "level", "size", "bbox", "furniture"],
+      "required": ["kind", "start", "end", "direction", "level", "size", "bbox", "furniture", "rows", "cols", "cells"],
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["paragraph", "heading", "list", "furniture"]},
+        "kind": {"enum": ["paragraph", "heading", "list", "table", "furniture"]},
         "start": {"type": "integer", "minimum": 0},
         "end": {"type": "integer", "minimum": 1},
         "direction": {"enum": ["rtl", "ltr"]},
         "level": {"type": "integer", "minimum": 0, "maximum": 3},
         "size": {"type": "number", "minimum": 0},
         "bbox": {"$ref": "#/$defs/box"},
-        "furniture": {"enum": ["", "page-number", "header-footer", "repeated"]}
+        "furniture": {"enum": ["", "page-number", "header-footer", "repeated"]},
+        "rows": {"type": "integer", "minimum": 0},
+        "cols": {"type": "integer", "minimum": 0},
+        "cells": {
+          "description": "Table cells: [row, column in reading order, first line, one past the last line].",
+          "type": "array",
+          "items": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 4, "maxItems": 4}
+        }
       }
     },
     "glyph": {

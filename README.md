@@ -18,7 +18,8 @@ Phase 8 (local web page). What works now:
 - Warnings for lines that fail shape-back verification, and `--strict` to fail the run (exit code 6).
 - Legacy Kurdish fonts (Ali-K, Ali-A, Zanest) read through shipped glyph tables. The font is identified by its glyph outlines, not its name. Separate accent marks (ڕ ڵ ۆ ێ) are joined to their letters. Glyphs the tables do not cover are left unresolved and reported, never guessed.
 - Pages turned with `/Rotate` (landscape books) are read in the right order.
-- Page structure: paragraphs, headings, list items, and furniture (page numbers, running headers and footers, repeated lines), which `--no-furniture` leaves out. Two book pages on one sheet are read right page first.
+- Page structure: paragraphs, headings, list items, and furniture (page numbers, running headers and footers, repeated lines), which `--no-furniture` leaves out. Two book pages on one sheet, and two justified prose columns on the same baselines, are read right column first; verse set in two halves stays whole.
+- Ruled tables keep their cells: Markdown pipe tables, DOCX tables (first column on the right), tab-separated rows in TXT and cell lists in JSON. `--no-tables` reads them as plain lines.
 - Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag) and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
 
 - OCR with Tesseract, when it is installed: scanned pages, pages where too few glyphs could be identified, and single lines with many unidentified glyphs (opaque C5 fonts). The OCR text goes through the same orthography layer and page structure; the PDF's own text layer is kept. Accuracy is measured in [docs/ocr.md](docs/ocr.md). Without Tesseract you get a warning with install steps.
@@ -74,13 +75,11 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 - Without an atlas built from fonts like the ones in your PDFs, broken text layers (C2) can only be partly recovered.
 - Legacy families other than Ali-K, Ali-A and Zanest (Mewlewi, Halabja) are not read yet.
 - OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](docs/ocr.md).
-- Tables are read as lines of text; their cells are not kept.
-- Pages with two columns on the same baselines are read across.
+- Tables without ruling lines are read as lines, row by row; tables printed sideways are not recognised.
 
 ## Roadmap
 
 - Tables for more legacy families.
-- Table structure in the exports.
 - A desktop app around the web page.
 
 ## Documentation

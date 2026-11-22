@@ -49,4 +49,5 @@ def extractor_options(args, cfg) -> dict:
         "ocr_lang": getattr(args, "ocr_lang", None) or cfg.ocr.lang,
         "tessdata": Path(tessdata).expanduser() if tessdata else None,
         "ocr_preprocess": preprocess,
+        "tables": not getattr(args, "no_tables", False),
     }

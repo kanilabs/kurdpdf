@@ -113,3 +113,19 @@ def test_two_book_pages_on_one_sheet_read_right_page_first():
     lines = doc.pages[0].resolved.split("\n")
     numbers = [lines[b.start] for b in doc.pages[0].blocks if b.furniture == "page-number"]
     assert numbers == ["٦٠٥", "٦٠٦"]  # the right-hand page comes first in a right-to-left book
+
+
+def test_journal_columns_on_shared_baselines_are_split():
+    # rezman.pdf: two justified columns whose lines share baselines; read across they were one line
+    doc = KurdPDF(REAL_PDFS / "rezman.pdf", ocr="never").extract(pages=[3, 6])
+    for page in doc.pages:
+        lines = page.resolved.split("\n")
+        assert len(lines) > 70 and max(len(line) for line in lines) < 75
+
+
+def test_ruled_tables_become_table_blocks():
+    shapes = {}
+    for name, n in [("rezman.pdf", 9), ("کوردی پۆلی نۆیەم.pdf", 24)]:
+        page = KurdPDF(REAL_PDFS / name, ocr="never").extract(pages=[n]).pages[0]
+        shapes[name] = [(b.rows, b.cols) for b in page.blocks if b.kind == "table"]
+    assert shapes == {"rezman.pdf": [(6, 4)], "کوردی پۆلی نۆیەم.pdf": [(12, 4)]}

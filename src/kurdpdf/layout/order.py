@@ -8,11 +8,14 @@ Unicode bidi reordering. Marks are attached to the base glyph they sit on.
 from __future__ import annotations
 
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass, field
 from statistics import median
+from typing import NamedTuple
 
 from ..glyphs.charset import MIRROR, ZWNJ, bidi_class, is_arabic_letter, is_mark, joining
 from ..model import Glyph
+from .tables import Table, assign
 
 LINE_TOLERANCE = 0.5  # of the font size: baselines closer than this are one line
 DUPLICATE_SHIFT = 0.12  # of the font size: the same glyph drawn closer than this is an overdraw
@@ -20,7 +23,12 @@ GUTTER_WIDTH = 1.5  # of the font size: the narrowest empty strip that can separ
 GUTTER_ROWS = 0.05  # share of rows that may cross a gutter (a heading over both columns)
 GUTTER_EDGE = 0.2  # a gutter lies inside the middle of the text, not this share from either side
 COLUMN_ROWS = 3  # each column needs at least this many rows
-ALIGNED = 0.5  # columns whose rows share baselines this often stay together (verse in two halves)
+ALIGNED = 0.5  # columns whose rows share baselines this often stay together (verse in two halves)...
+PROSE_WIDTH = 12.0  # ...unless both are prose columns: at least this many font sizes wide,
+PROSE_SIMILAR = 0.8  # about as wide as each other (narrower / wider),
+PROSE_FULL = 0.4  # justified (this share of each side's rows fills it),
+PROSE_GAP = 4.0  # close (font sizes between them)
+RHYME = 0.4  # and not rhymed: verse halves end alike this often
 SPACE_GAP = 0.16  # of the font size: a wider gap between glyphs is a word space
 VISUAL_SOURCES = {"atlas", "self", "name"}  # characters that describe the drawing, not the logic
 JOINS_LEFT = {"init", "medi"}  # forms that connect to the glyph on their left (the next letter)
@@ -43,6 +51,16 @@ class Item:
     level: int = 0
 
 
+class Cell(NamedTuple):
+    """Where a line sits in a ruled table. ``col`` counts in reading order (from the right in RTL)."""
+
+    table: int
+    row: int
+    col: int
+    rows: int
+    cols: int
+
+
 @dataclass(slots=True)
 class Line:
     y: float
@@ -50,6 +68,7 @@ class Line:
     rtl: bool = True
     text: str = ""  # logical order
     logical: list[Item] = field(default_factory=list)  # items in logical order
+    cell: Cell | None = None  # set for lines inside a table cell
 
 
 def _char_kind(ch: str) -> str:
@@ -316,11 +335,68 @@ def _gutter(rows: list[list[Glyph]], size: float) -> tuple[float, float] | None:
     return lo + best[0], lo + best[1] + 1
 
 
+def _mostly_rtl(glyphs: list[Glyph]) -> bool:
+    return sum(is_arabic_letter(ch) for g in glyphs for ch in g.chars) >= sum(
+        ch.isascii() and ch.isalpha() for g in glyphs for ch in g.chars
+    )
+
+
+def _ending(glyphs: list[Glyph], rtl: bool) -> str:
+    """The last two letters of a half line in reading order (compared, never output)."""
+    letters = []
+    for g in sorted(glyphs, key=lambda g: g.bbox[0], reverse=not rtl):
+        letters.extend(ch for ch in (g.chars[::-1] if rtl else g.chars) if ch.isalpha())
+        if len(letters) >= 2:
+            break
+    return "".join(letters[:2])
+
+
+def _prose_columns(rows: list[list[Glyph]], g0: float, g1: float, rtl: bool) -> bool:
+    """Two columns of justified prose that happen to share baselines, not verse or a table.
+
+    Verse halves and table columns are kept whole because their rows belong together. Prose
+    columns are wide, about equally wide, close together, mostly filled edge to edge, and their
+    lines do not rhyme (a ghazal repeats the end of every second half; a masnavi rhymes the two
+    halves of each line).
+    """
+    size = median(g.size for row in rows for g in row) or 1.0
+    sides = []
+    for left in (True, False):
+        spans = []
+        for row in rows:
+            part = [g for g in row if (g.bbox[2] <= g0 if left else g.bbox[0] >= g1)]
+            if part:
+                spans.append((min(g.bbox[0] for g in part), max(g.bbox[2] for g in part)))
+        x0, x1 = min(a for a, _ in spans), max(b for _, b in spans)
+        full = sum(b - a >= 0.92 * (x1 - x0) for a, b in spans) / len(spans)
+        sides.append((x0, x1, full))
+    (lx0, lx1, lfull), (rx0, rx1, rfull) = sides
+    lw, rw = lx1 - lx0, rx1 - rx0
+    if min(lw, rw) < PROSE_WIDTH * size or min(lw, rw) < PROSE_SIMILAR * max(lw, rw):
+        return False
+    if min(lfull, rfull) < PROSE_FULL or rx0 - lx1 > PROSE_GAP * size:
+        return False
+    pairs = []
+    for row in rows:
+        left = [g for g in row if g.bbox[2] <= g0]
+        right = [g for g in row if g.bbox[0] >= g1]
+        if left and right:
+            first, last = (right, left) if rtl else (left, right)
+            pairs.append((_ending(first, rtl), _ending(last, rtl)))
+    if not pairs:
+        return True
+    ends = Counter(b for _, b in pairs if b)
+    ghazal = ends.most_common(1)[0][1] / len(pairs) if ends else 0.0
+    masnavi = sum(bool(a) and a == b for a, b in pairs) / len(pairs)
+    return ghazal < RHYME and masnavi < RHYME
+
+
 def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
     """Visible glyphs as regions in reading order: columns split at a gutter, rows across it.
 
-    Only columns with their own baselines are split (two book pages on one sheet). When rows on
-    both sides share baselines, as verse set in two halves does, the page is kept whole.
+    Columns with their own baselines are split (two book pages on one sheet). When rows on both
+    sides share baselines the page is kept whole (verse in two halves, unruled tables), unless
+    both sides are justified prose columns (:func:`_prose_columns`).
     """
     rows = group_lines(glyphs)
     flat = [g for row in rows for g in row]
@@ -337,11 +413,11 @@ def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
         left_rows += has_l
         right_rows += has_r
         both += has_l and has_r
-    if min(left_rows, right_rows) < COLUMN_ROWS or both > ALIGNED * min(left_rows, right_rows):
+    if min(left_rows, right_rows) < COLUMN_ROWS:
         return [flat]
-    rtl = sum(is_arabic_letter(ch) for g in flat for ch in g.chars) >= sum(
-        ch.isascii() and ch.isalpha() for g in flat for ch in g.chars
-    )
+    rtl = _mostly_rtl(flat)
+    if both > ALIGNED * min(left_rows, right_rows) and not _prose_columns(rows, g0, g1, rtl):
+        return [flat]
     regions: list[list[Glyph]] = []
     left: list[Glyph] = []
     right: list[Glyph] = []
@@ -363,5 +439,43 @@ def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
     return regions
 
 
-def order_page(glyphs: list[Glyph], mark_unresolved: bool = False) -> list[Line]:
-    return [order_line(g, mark_unresolved) for region in split_columns(glyphs) for g in group_lines(region)]
+def _table_lines(table: Table, index: int, mark_unresolved: bool) -> list[Line]:
+    """A table's lines row by row, cells in reading order, each line tagged with its cell."""
+    rtl = _mostly_rtl([g for gs in table.cells.values() for g in gs])
+    out = []
+    for r in range(table.rows):
+        for k, c in enumerate(reversed(range(table.cols)) if rtl else range(table.cols)):
+            for row in group_lines(table.cells.get((r, c), [])):
+                line = order_line(row, mark_unresolved)
+                line.cell = Cell(index, r, k, table.rows, table.cols)
+                out.append(line)
+    return out
+
+
+def _x_range(line: Line) -> tuple[float, float]:
+    boxes = [g.bbox for it in line.items for g in it.glyphs]
+    return (min(b[0] for b in boxes), max(b[2] for b in boxes)) if boxes else (0.0, 0.0)
+
+
+def _insert_at(lines: list[Line], bbox: tuple[float, float, float, float]) -> int:
+    """Index for a table in the reading order: before the first line below it in its column."""
+
+    def beside(line: Line) -> bool:
+        x0, x1 = _x_range(line)
+        return line.cell is None and x0 < bbox[2] and x1 > bbox[0]
+
+    for i, line in enumerate(lines):
+        if beside(line) and line.y > bbox[1]:
+            return i
+    above = [i for i, line in enumerate(lines) if beside(line) and line.y <= bbox[1]]
+    return above[-1] + 1 if above else len(lines)
+
+
+def order_page(glyphs: list[Glyph], mark_unresolved: bool = False, grids=()) -> list[Line]:
+    """Lines in reading order. ``grids`` are ruled table grids (``tables.find_grids``) on the page."""
+    rest, tables = assign([g for g in glyphs if not g.invisible], grids) if grids else (glyphs, [])
+    lines = [order_line(g, mark_unresolved) for region in split_columns(rest) for g in group_lines(region)]
+    for index, table in enumerate(sorted(tables, key=lambda t: t.bbox[1])):
+        at = _insert_at(lines, table.bbox)
+        lines[at:at] = _table_lines(table, index, mark_unresolved)
+    return lines

@@ -97,6 +97,19 @@ class Block:
 
 
 @dataclass(slots=True)
+class OcrInfo:
+    """How a page or some of its lines were read by OCR (FR-64)."""
+
+    provider: str  # engine and version, such as "tesseract 5.5.0"
+    model: str  # language model, such as "ckb"
+    confidence: float  # character-weighted mean word confidence, 0..1
+    lines: int  # lines that came from OCR
+    regions: int  # 0 when the whole page was read, else the number of regions read
+    preprocessing: str  # the image steps applied, such as "gray,upscale,otsu,border"
+    raw: str  # provider output before bidi marks were removed and brackets mirrored
+
+
+@dataclass(slots=True)
 class Page:
     number: int  # 1-based
     method: PageMethod
@@ -113,6 +126,7 @@ class Page:
     verification: float | None = None  # shape-back score 0..1, None when nothing could be shaped (FR-50)
     warnings: list[ExtractionWarning] = field(default_factory=list)
     blocks: list[Block] = field(default_factory=list)  # paragraphs, headings, lists, furniture (FR-49)
+    ocr: OcrInfo | None = None  # set when OCR produced some of the resolved text (FR-64)
     glyphs: list[Glyph] | None = None
 
     def best_text(self, layer: str = "best") -> str:

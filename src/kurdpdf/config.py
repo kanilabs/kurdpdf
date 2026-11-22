@@ -63,6 +63,14 @@ class ChecksConfig:
 
 
 @dataclass(slots=True)
+class OcrConfig:
+    mode: str = "auto"  # auto, always or never (FR-60)
+    lang: str = "auto"  # Tesseract model; auto: a Central Kurdish model, else Arabic or Persian
+    tessdata: str | None = None  # folder with .traineddata files (default: <user data>/tessdata, then Tesseract's)
+    preprocess: str | None = None  # image steps, such as "gray,upscale,border"; "none" for no steps
+
+
+@dataclass(slots=True)
 class Config:
     output: OutputConfig = field(default_factory=OutputConfig)
     console: ConsoleConfig = field(default_factory=ConsoleConfig)
@@ -71,6 +79,7 @@ class Config:
     orthography: OrthographyConfig = field(default_factory=OrthographyConfig)
     lexicon: LexiconConfig = field(default_factory=LexiconConfig)
     checks: ChecksConfig = field(default_factory=ChecksConfig)
+    ocr: OcrConfig = field(default_factory=OcrConfig)
     source: str | None = None  # file the values came from
 
 

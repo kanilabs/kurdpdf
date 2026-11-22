@@ -78,6 +78,18 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--min-verification", type=float, metavar="X",
                    help="shape-back score (0-1) below which lines and pages are reported (default 0.8). "
                         "Example: --min-verification 0.9")
+    p.add_argument("--ocr", choices=("auto", "always", "never"),
+                   help="auto: OCR scanned pages, pages with too few resolved glyphs and lines with many "
+                        "unresolved glyphs (default for convert); always: every page; never (default for "
+                        "inspect). Needs Tesseract. Example: --ocr always")
+    p.add_argument("--ocr-lang", metavar="MODEL",
+                   help="Tesseract model (default auto: a Central Kurdish model, else Arabic or Persian). "
+                        "Example: --ocr-lang ckb")
+    p.add_argument("--tessdata", metavar="DIR",
+                   help="folder with .traineddata models (or KURDPDF_TESSDATA). Example: --tessdata ~/tessdata")
+    p.add_argument("--ocr-preprocess", metavar="STEPS",
+                   help="image steps before OCR, or none: gray, invert-dark, upscale, denoise, autocontrast, "
+                        "binarize, border. Example: --ocr-preprocess gray,upscale,border")
 
 
 def build_parser() -> argparse.ArgumentParser:

@@ -6,7 +6,7 @@ Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnec
 
 ## Status
 
-Phase 5 (exports). What works now:
+Phase 6 (OCR). What works now:
 
 - Validation of the input PDF.
 - A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
@@ -21,7 +21,9 @@ Phase 5 (exports). What works now:
 - Page structure: paragraphs, headings, list items, and furniture (page numbers, running headers and footers, repeated lines), which `--no-furniture` leaves out. Two book pages on one sheet are read right page first.
 - Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag) and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
 
-Other legacy families (Mewlewi, Halabja), opaque fonts (C5) and OCR come in later phases.
+- OCR with Tesseract, when it is installed: scanned pages, pages where too few glyphs could be identified, and single lines with many unidentified glyphs (opaque C5 fonts). The OCR text goes through the same orthography layer and page structure; the PDF's own text layer is kept. Accuracy is measured in [docs/ocr.md](docs/ocr.md). Without Tesseract you get a warning with install steps.
+
+Other legacy families (Mewlewi, Halabja) come in later phases.
 
 ## Install
 
@@ -31,6 +33,8 @@ uv sync --extra lexicon   # optional: pyarrow, to import Parquet word lists
 uv run kurdpdf --help
 ```
 
+For OCR, install Tesseract 5 (`apt install tesseract-ocr`, `brew install tesseract`) and put a Central Kurdish model (`ckb.traineddata`) in `~/.local/share/kurdpdf/tessdata` or a folder named with `--tessdata`. See [docs/ocr.md](docs/ocr.md).
+
 ## Use
 
 ```sh
@@ -39,6 +43,7 @@ kurdpdf lexicon import words.tsv         # optional: a Sorani word list for look
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
 kurdpdf convert books/ --recursive --format all --out out/   # txt, md, docx, json
+kurdpdf scan.pdf --ocr always --tessdata ~/tessdata   # OCR every page
 kurdpdf manual                           # full manual
 ```
 

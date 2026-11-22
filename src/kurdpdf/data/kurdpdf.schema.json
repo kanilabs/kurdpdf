@@ -12,6 +12,20 @@
     "document": {"$ref": "#/$defs/document"}
   },
   "$defs": {
+    "ocr": {
+      "type": "object",
+      "required": ["provider", "model", "confidence", "lines", "regions", "preprocessing", "raw"],
+      "additionalProperties": false,
+      "properties": {
+        "provider": {"type": "string"},
+        "model": {"type": "string"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "lines": {"type": "integer", "minimum": 0},
+        "regions": {"type": "integer", "minimum": 0},
+        "preprocessing": {"type": "string"},
+        "raw": {"type": "string"}
+      }
+    },
     "nullableString": {"type": ["string", "null"]},
     "nullableNumber": {"type": ["number", "null"]},
     "box": {"type": "array", "items": {"type": "number"}, "minItems": 4, "maxItems": 4},
@@ -89,6 +103,7 @@
         "verification": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
         "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
+        "ocr": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/ocr"}]},
         "glyphs": {"type": ["array", "null"], "items": {"$ref": "#/$defs/glyph"}}
       }
     },

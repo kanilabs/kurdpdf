@@ -8,6 +8,7 @@ need it are skipped with a clear reason when it is missing.
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 
 import pymupdf
@@ -35,10 +36,13 @@ def pytest_collection_modifyitems(config, items):
 
 @pytest.fixture(autouse=True)
 def _isolated_atlas(tmp_path_factory, monkeypatch):
-    """Tests never read or write the developer's own atlas, word list or config."""
+    """Tests never read or write the developer's own atlas, word list or config, and never use the
+    system's Tesseract models unless they ask for them (``ckb_tessdata``)."""
     base = tmp_path_factory.getbasetemp()
     monkeypatch.setenv("KURDPDF_ATLAS", str(base / "no-user-atlas.json.gz"))
     monkeypatch.setenv("KURDPDF_LEXICON", str(base / "no-user-lexicon.tsv.gz"))
+    (base / "no-tessdata").mkdir(exist_ok=True)
+    monkeypatch.setenv("KURDPDF_TESSDATA", str(base / "no-tessdata"))
 
 
 def _find_font() -> Path | None:
@@ -61,6 +65,17 @@ def sorani_font() -> Path:
     if font is None:
         pytest.skip("no Sorani reference font: set KURDPDF_TEST_FONT or create temp/fonts")
     return font
+
+
+@pytest.fixture(scope="session")
+def ckb_tessdata() -> Path:
+    """A tessdata folder with a Central Kurdish model: ``KURDPDF_TEST_TESSDATA`` or temp/ocr/tessdata_best."""
+    if shutil.which("tesseract") is None:
+        pytest.skip("Tesseract is not installed (apt install tesseract-ocr)")
+    folder = Path(os.environ.get("KURDPDF_TEST_TESSDATA") or ROOT / "temp" / "ocr" / "tessdata_best")
+    if not any(folder.glob("ckb*.traineddata")):
+        pytest.skip("no Central Kurdish Tesseract model: set KURDPDF_TEST_TESSDATA to a folder with ckb*.traineddata")
+    return folder
 
 
 @pytest.fixture

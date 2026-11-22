@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4) and 5 (exports) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports) and 6 (OCR) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -23,8 +23,9 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ)
 - `/Rotate` pages mapped to upright coordinates
+- OCR through the system `tesseract` binary (`ocr/`): whole pages for scanned pages, low coverage and `--ocr always`; single lines with many unresolved glyphs (method `mixed`); whole page when most lines need it. `Page.ocr` records provider, model, confidence and the raw OCR output. Measured accuracy in `docs/ocr.md` (spike S-6)
 
-C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 waits for glyph OCR. Tables for Mewlewi/Halabja and OCR are later phases. See `PRD.md` section 9 if it exists locally (it is gitignored).
+C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 lines are read by OCR. Tables for Mewlewi/Halabja are a later phase. No OCR model is shipped. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
 ## Commands
 
@@ -56,7 +57,7 @@ Filter long output (`| tail -40`). Never paste full logs or whole JSON exports i
 | C2 | bad map (U+FFFD, PUA, letters that disagree with the font's GSUB forms) but loadable program | glyph atlas by fingerprint (2), word list (3) |
 | C3 | Arabic presentation forms, often visual order | base letters, position ordering (2) |
 | C4 | legacy Latin/symbol-mapped Kurdish font | per-font legacy table (4) |
-| C5 | opaque program (MSTT31, Type 3) | fuzzy matching (4), glyph OCR (6) |
+| C5 | opaque program (MSTT31, Type 3) | line or page OCR (6) |
 | C6 | no usable program (not embedded or HarfBuzz can't load it) | OCR (6) |
 | latin | no Arabic-script text | raw |
 | unused | no visible glyphs | ignored |
@@ -86,6 +87,7 @@ src/kurdpdf/
   text/lexicon.py        word list import, storage and lookup
   text/ambiguity.py      settles ambiguity classes per word with the word list
   layout/blocks.py       paragraphs, headings, lists, furniture across pages
+  ocr/                   provider interface, tesseract.py (binary, TSV), preprocess.py (image steps), run.py (page/line OCR)
   converters/            txt, md, docx (docx.py) and json export (schema_version 1)
   data/kurdpdf.schema.json  JSON Schema for the JSON export (tests validate against it)
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)
@@ -96,6 +98,7 @@ temp/                    local research workspace (gitignored): fonts/, spikes/,
 ## Testing
 
 - Tests that need a Sorani font look in `KURDPDF_TEST_FONT` or `temp/fonts`, and skip when there is none.
+- Tests never use the system's Tesseract models: an autouse fixture points `KURDPDF_TESSDATA` at an empty folder. OCR tests take the `ckb_tessdata` fixture (`KURDPDF_TEST_TESSDATA` or `temp/ocr/tessdata_best`) and skip without Tesseract or a ckb model; the rest use a stub provider.
 - Tests marked `realpdf` use `temp-different-pdf-files/` and skip when it is missing.
 - Add a test for every bug fix and every new font case.
 - DOCX direction is tested by reading the XML (`tests/test_exports.py`); record manual Word/LibreOffice checks in `docs/kurdish-support.md`.

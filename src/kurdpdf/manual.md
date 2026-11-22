@@ -5,13 +5,13 @@ broken text layer: wrong letters, Arabic presentation forms, legacy Latin-mapped
 at all. KurdPDF does not trust that layer. It reads the font programs embedded in the PDF with
 HarfBuzz and identifies glyphs by their outlines.
 
-Status: phase 4. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
+Status: phase 6. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
 reading order from glyph positions, verifies the result by shaping it again, settles look-alike
 letters with a word list, and applies the Sorani orthography rules in a separate text layer.
 Legacy Ali-K, Ali-A and Zanest fonts are read through shipped tables, identified by glyph
-outlines (no atlas needed for them). Other legacy families (Mewlewi, Halabja), opaque C5 fonts,
-Markdown, DOCX and OCR come in later releases. The census
-already tells you which pages need them.
+outlines (no atlas needed for them). It writes TXT, Markdown, DOCX and JSON. Scanned pages, and
+pages or lines where too few glyphs could be identified, are read by OCR with Tesseract when it is
+installed (see "OCR"). Other legacy families (Mewlewi, Halabja) come in later releases.
 
 Build an atlas once before converting. Without one, only the PDF's own text layer is used:
 
@@ -53,6 +53,10 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--rules=-name,+name` | turn orthography rules off or on (see "Orthography") |
 | `--min-verification X` | shape-back score (0 to 1, default 0.8) below which lines and pages are reported |
 | `--strict` | exit code 6 when a page scores below `--min-verification`; files are still written |
+| `--ocr auto\|always\|never` | when to use OCR (default `auto`; `inspect` defaults to `never`); see "OCR" |
+| `--ocr-lang MODEL` | Tesseract model, such as `ckb` (default `auto`) |
+| `--tessdata DIR` | folder with `.traineddata` models; also `KURDPDF_TESSDATA` |
+| `--ocr-preprocess STEPS` | image steps before OCR, or `none` |
 
 A failed file does not stop a batch. The summary lists done, warned and failed files.
 
@@ -159,7 +163,7 @@ The zimankit version is recorded in the JSON under `tools`.
 | unused | listed but draws nothing | – |
 
 Pages without any visible text have method `no-text`; image-covered ones get a `scanned`
-warning and need OCR.
+warning and are read by OCR when it is available (method `ocr`).
 
 ## JSON
 
@@ -171,9 +175,10 @@ warning and need OCR.
        "pages": [{number, method, width, height, glyph_count, image_count,
                   raw, resolved, text, languages, coverage, sources, verification,
                   warnings, blocks: [{kind, start, end, direction, level, size, bbox, furniture}],
+                  ocr: null | {provider, model, confidence, lines, regions, preprocessing, raw},
                   glyphs?}],
        "warnings": [{code, message, page}],
-       "tools": {"zimankit": "...", "lexicon": "..."}}}
+       "tools": {"zimankit": "...", "lexicon": "...", "ocr": "..."}}}
 
 There are three text layers:
 
@@ -246,6 +251,12 @@ Unknown keys are an error.
     min_verification = 0.8
     strict = false
 
+    [ocr]
+    mode = "auto"         # auto | always | never
+    lang = "auto"         # a Tesseract model name, such as "ckb"
+    tessdata = "/path/to/tessdata"
+    preprocess = "gray,invert-dark,border"   # the default; or "none"
+
 ## Exit codes
 
 | Code | Meaning |
@@ -260,5 +271,6 @@ Unknown keys are an error.
 
 ## Privacy and safety
 
-No network access. PDF JavaScript, actions and attachments are never run or opened. Passwords
+No network access. OCR runs the local `tesseract` program; its page images go to a private
+temporary folder that is removed afterwards, also after an error. PDF JavaScript, actions and attachments are never run or opened. Passwords
 never appear in output, logs or JSON.

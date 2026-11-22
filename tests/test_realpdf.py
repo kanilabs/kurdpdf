@@ -21,6 +21,22 @@ def test_scanned_sample():
     assert all(p.method == PageMethod.NO_TEXT for p in doc.pages)
 
 
+def test_scanned_sample_is_read_by_ocr(ckb_tessdata):
+    page = KurdPDF(REAL_PDFS / "0001.pdf", tessdata=ckb_tessdata).extract().pages[0]
+    assert page.method == PageMethod.OCR and page.ocr.confidence > 0.6
+    assert "منداڵ" in page.resolved and "ئەگەر" in page.resolved
+    assert [b.kind for b in page.blocks].count("paragraph") >= 1
+
+
+def test_page_with_many_unresolved_lines_is_read_by_ocr(ckb_tessdata):
+    # rezman.pdf: an opaque font leaves a third of the glyphs unresolved, spread over most lines
+    plain = KurdPDF(REAL_PDFS / "rezman.pdf", ocr="never").extract(pages=[2]).pages[0]
+    page = KurdPDF(REAL_PDFS / "rezman.pdf", tessdata=ckb_tessdata).extract(pages=[2]).pages[0]
+    assert plain.method == PageMethod.RECOVERED and "بناغەی وشەکان" not in plain.resolved
+    assert page.method == PageMethod.OCR and "بناغەی وشەکان" in page.resolved
+    assert page.raw == plain.raw
+
+
 def test_indesign_textbook_is_unicode():
     _, c = classes("کوردی پۆلی نۆیەم.pdf", pages=list(range(1, 11)))
     assert c[FontClass.C1] >= 3 and not c[FontClass.C4]

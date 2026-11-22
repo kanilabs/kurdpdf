@@ -23,10 +23,11 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 | `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
 | `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Convert normally. Ali-K, Ali-A and Zanest are read through shipped legacy tables: `inspect` evidence says `legacy table ali-k v1 (by fingerprint)`. Evidence `no legacy table matched` (Mewlewi, Halabja) means the text stays unresolved with an `unresolved` warning; report the font names. |
 | `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode (rezman.pdf) still stay partial: the document-wide word-list choice for those glyphs is not done yet. |
-| `font-c5` warning: MSTT31 or Type 3 font | C5 | Needs glyph OCR (phase 6). |
-| `font-c6` warning: font not embedded or not loadable | C6 | Needs OCR (phase 6). |
-| method `no-text` with warning `scanned` | C7 | Scanned page; needs OCR (phase 6). |
-| method `no-text` with warning `invisible-text` | — | Only an invisible (OCR) layer; its quality is unknown. |
+| `font-c5` warning: MSTT31 or Type 3 font | C5 | Lines with many unresolved glyphs are read by OCR (method `mixed`, or `ocr` when most lines need it). Needs Tesseract and a Central Kurdish model. |
+| `font-c6` warning: font not embedded or not loadable | C6 | Low coverage pages are read by OCR when Tesseract is installed; otherwise the raw layer is kept. |
+| method `no-text` with warning `scanned` | C7 | Scanned page. Install Tesseract and a ckb model (`--tessdata DIR` or `~/.local/share/kurdpdf/tessdata`); the page then gets method `ocr`. `ocr-unavailable` means Tesseract or the model is missing; `ocr-model` means an Arabic/Persian fallback was used and ڕ ڵ ۆ ێ ە will be wrong. |
+| method `no-text` with warning `invisible-text` | — | Only an invisible (OCR) layer; its quality is unknown. `--ocr always` reads the page again. |
+| warning `low-ocr-confidence` | — | Tesseract's mean confidence is under 60%; check the page image. `Page.ocr.raw` has the OCR output as read. |
 
 A PDF often mixes classes: body text C4, headings C1, page numbers latin. Judge by the fonts that carry the body text (highest `used`).
 
@@ -38,6 +39,7 @@ kurdpdf convert a.pdf b.pdf library/ --recursive --format all --out out/   # txt
 kurdpdf convert book.pdf --format md,docx --no-furniture   # without page numbers and running heads
 kurdpdf convert book.pdf --pages 1,3,5-7 --page-separators
 kurdpdf convert locked.pdf --password ...          # or KURDPDF_PASSWORD=...
+kurdpdf convert scans/ --ocr always --tessdata ~/tessdata   # OCR every page; --ocr never turns it off
 ```
 
 Existing files are not replaced unless you pass `--overwrite`. Batches continue past failed files and exit with code 1.

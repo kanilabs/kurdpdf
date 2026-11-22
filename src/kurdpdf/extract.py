@@ -4,6 +4,9 @@ Pass 1 reads every page once for the font census and the document-local labels. 
 the pages again, resolves each glyph, rebuilds the reading order from positions and verifies the
 result by shaping it back. Ambiguity classes are settled with the word list, and the zimankit
 orthography rules make the ``text`` layer from the resolved one (phase 3).
+
+OCR (phase 6) reads scanned pages, pages where glyph resolution covered too little, and single lines
+with many unresolved glyphs (method ``mixed``). Without Tesseract these stay as before, with a warning.
 """
 
 from __future__ import annotations
@@ -25,6 +28,11 @@ from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
 from .layout.order import order_page
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
+from .ocr import OcrError, Provider
+from .ocr import provider as ocr_provider
+from .ocr.preprocess import parse_chain
+from .ocr.run import info as ocr_info
+from .ocr.run import read_lines, read_page
 from .pdf.census import classify_font, has_symbol_cmap
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
@@ -37,6 +45,12 @@ NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontCl
 MIN_COVERAGE = 0.6  # below this the resolved layer is not used and the page stays raw (FR-25)
 MIN_VERIFICATION = 0.8  # shape-back score below which a line or page is reported (FR-51)
 MIN_LINE_GLYPHS = 5  # shorter lines are too noisy to report on their own
+OCR_MODES = ("auto", "always", "never")  # FR-60
+REGION_UNRESOLVED = 0.1  # a line with more unresolved glyphs than this share is read by OCR ...
+REGION_MIN_GLYPHS = 2  # ... when it has at least this many (a dropped glyph breaks its word)
+PAGE_OCR_SHARE = 0.5  # when more lines than this share need OCR, the whole page is read instead
+LOW_OCR_CONFIDENCE = 0.6  # mean OCR confidence below which a page is reported
+OCR_REPLACES = {"scanned", "low-coverage", "invisible-text"}  # page warnings a successful page OCR answers
 
 
 def _image_share(page: pymupdf.Page) -> tuple[int, float]:
@@ -149,7 +163,14 @@ class KurdPDF:
         orthography: Orthography | bool | None = True,
         lexicon: Lexicon | str | Path | None = None,
         min_verification: float = MIN_VERIFICATION,
+        ocr: str = "auto",
+        ocr_lang: str = "auto",
+        tessdata: str | Path | None = None,
+        ocr_preprocess: str | list[str] | None = None,
+        ocr_provider: Provider | None = None,
     ) -> None:
+        if ocr not in OCR_MODES:
+            raise ValueError(f"ocr must be one of {', '.join(OCR_MODES)}, not {ocr!r}")
         self.path = Path(path)
         self._password = password
         self._limits = {"max_pages": max_pages, "max_file_mb": max_file_mb}
@@ -161,6 +182,13 @@ class KurdPDF:
         self._lexicon_arg = lexicon
         self._lexicon: Lexicon | None = None
         self.min_verification = min_verification
+        self.ocr = ocr
+        self.ocr_lang = ocr_lang
+        self.tessdata = tessdata
+        self.ocr_chain = parse_chain(ocr_preprocess)
+        self._provider: Provider | None = ocr_provider
+        self._ocr_down = False  # provider creation failed once; not tried again
+        self._ocr_notes: list[ExtractionWarning] = []
 
     @property
     def atlas(self) -> Atlas:
@@ -175,6 +203,19 @@ class KurdPDF:
             arg = self._lexicon_arg
             self._lexicon = arg if isinstance(arg, Lexicon) else load_lexicon(arg)
         return self._lexicon
+
+    def _ocr(self) -> Provider | None:
+        """The OCR provider, created on first use; None and one warning when it cannot run (FR-65)."""
+        if self._provider is None and not self._ocr_down:
+            try:
+                self._provider, note = ocr_provider(self.ocr_lang, self.tessdata)
+            except OcrError as exc:
+                self._ocr_down = True
+                self._ocr_notes.append(ExtractionWarning("ocr-unavailable", f"OCR is not available: {exc}"))
+                return None
+            if note:
+                self._ocr_notes.append(ExtractionWarning("ocr-model", note))
+        return self._provider
 
     def extract(self, *, keep_glyphs: bool = False, pages: list[int] | None = None) -> Document:
         """Run extraction once. ``pages`` is a list of 1-based page numbers (default: all)."""
@@ -254,12 +295,18 @@ class KurdPDF:
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
         warnings: list[ExtractionWarning] = []
+        self._ocr_notes = []
         out_pages: list[Page] = []
         laid_out: list[tuple[Page, list[LineBox]]] = []
         for scan in scans:
             page = Page(number=scan.number, method=PageMethod.RAW, width=scan.width, height=scan.height,
                         glyph_count=scan.visible, image_count=scan.images, raw=scan.raw, warnings=scan.warnings)
-            if not scan.visible:
+            boxes = None
+            if self.ocr == "always" and (scan.images or scan.any_glyphs):
+                boxes = self._ocr_page(doc, page)
+            if boxes is not None:
+                pass
+            elif not scan.visible:
                 page.method = PageMethod.NO_TEXT
                 if scan.image_share >= SCANNED_IMAGE_SHARE:
                     page.warnings.append(ExtractionWarning(
@@ -269,10 +316,15 @@ class KurdPDF:
                         "invisible-text", "page has only invisible text (an existing OCR layer?)", scan.number))
                 if keep_glyphs and scan.any_glyphs:
                     page.glyphs, _ = page_glyphs(doc[scan.number - 1], fonts, cache, collect=False)
+                if self.ocr == "auto" and scan.image_share >= SCANNED_IMAGE_SHARE:
+                    boxes = self._ocr_page(doc, page)
             elif not any(w.code == "page-failed" for w in scan.warnings):
                 boxes = self._resolve_page(doc, page, fonts, cache, resolver, verifier, keep_glyphs)
-                if boxes:
-                    laid_out.append((page, boxes))
+                if (boxes is None and self.ocr == "auto"
+                        and any(w.code in ("low-coverage", "resolve-failed") for w in page.warnings)):
+                    boxes = self._ocr_page(doc, page)
+            if boxes:
+                laid_out.append((page, boxes))
             out_pages.append(page)
             warnings.extend(page.warnings)
 
@@ -287,13 +339,88 @@ class KurdPDF:
                     f"{fi.name}: class {fi.font_class.value} ({fi.evidence})",
                 ))
         meta = {k: v for k, v in (doc.metadata or {}).items() if v}
+        warnings.extend(self._ocr_notes)
         tools = {"zimankit": zimankit_version()} if self.orthography else {}
+        if self._provider is not None and any(p.ocr for p in out_pages):
+            tools["ocr"] = f"{self._provider.name} {self._provider.version} ({self._provider.lang})"
         if self._lexicon is not None:
             tools["lexicon"] = f"{self._lexicon.source} ({len(self._lexicon)} words)"
         return Document(
             path=str(self.path), page_count=doc.page_count, metadata=meta,
             fonts=infos, pages=out_pages, warnings=warnings, tools=tools,
         )
+
+    def _text_layer(self, page: Page) -> None:
+        if self.orthography is not None and page.resolved:
+            try:
+                page.text, page.languages = self.orthography.page(page.resolved)
+            except Exception as exc:  # the text layer is optional; the resolved layer stays
+                page.warnings.append(ExtractionWarning(
+                    "orthography-failed", f"orthography rules failed: {exc}", page.number))
+
+    def _ocr_page(self, doc, page: Page) -> list[LineBox] | None:
+        """Whole-page OCR (FR-60). The resolved and text layers come from OCR; raw is kept.
+
+        Returns the line boxes for paragraph detection, or None when OCR could not run.
+        """
+        prov = self._ocr()
+        if prov is None:
+            return None
+        n = page.number
+        try:
+            lines, info = read_page(prov, doc[n - 1], self.ocr_chain)
+        except Exception as exc:  # OcrError, a timeout or an image that will not render
+            page.warnings.append(ExtractionWarning("ocr-failed", f"OCR failed: {exc}", n))
+            return None
+        page.ocr, page.method = info, PageMethod.OCR
+        page.coverage = page.verification = None
+        page.text, page.languages = None, {}
+        page.warnings = [w for w in page.warnings if w.code not in OCR_REPLACES]
+        page.resolved = "\n".join(ln.text for ln in lines)
+        self._text_layer(page)
+        if not lines:
+            page.warnings.append(ExtractionWarning("ocr-empty", "OCR found no text on the page", n))
+        elif info.confidence < LOW_OCR_CONFIDENCE:
+            page.warnings.append(ExtractionWarning(
+                "low-ocr-confidence", f"mean OCR confidence is {info.confidence:.0%}; the text may be wrong", n))
+        return [LineBox(ln.text, ln.bbox[3], ln.bbox[0], ln.bbox[2], ln.bbox[1], ln.bbox[3],
+                        round(ln.bbox[3] - ln.bbox[1], 2), ln.rtl) for ln in lines]
+
+    @staticmethod
+    def _weak_lines(lines) -> tuple[list[int], list[tuple[float, float, float, float]], int]:
+        """Indexes and boxes of the lines with too many unresolved glyphs, and the number of lines with glyphs."""
+        weak, boxes, total = [], [], 0
+        for i, line in enumerate(lines):
+            glyphs = [g for it in line.items for g in it.glyphs if not g.invisible and g.source != "blank"]
+            if not glyphs:
+                continue
+            total += 1
+            bad = sum(g.source is None for g in glyphs)
+            if bad >= REGION_MIN_GLYPHS and bad / len(glyphs) > REGION_UNRESOLVED:
+                weak.append(i)
+                boxes.append((min(g.bbox[0] for g in glyphs), min(g.bbox[1] for g in glyphs),
+                              max(g.bbox[2] for g in glyphs), max(g.bbox[3] for g in glyphs)))
+        return weak, boxes, total
+
+    def _ocr_lines(self, doc, page: Page, lines, weak: list[int], boxes) -> set[int]:
+        """Read the weak lines by OCR and put the result in their text (FR-60).
+
+        Returns the indexes of the lines that now hold OCR text.
+        """
+        prov = self._ocr() if weak else None
+        if prov is None:
+            return set()
+        try:
+            found = read_lines(prov, doc[page.number - 1], boxes, self.ocr_chain)
+        except Exception as exc:  # the resolved text of these lines stays
+            page.warnings.append(ExtractionWarning("ocr-failed", f"OCR of single lines failed: {exc}", page.number))
+            return set()
+        done = {i: ln for i, ln in zip(weak, found, strict=True) if ln is not None}
+        for i, ln in done.items():
+            lines[i].text, lines[i].rtl = ln.text, ln.rtl
+        if done:
+            page.ocr = ocr_info(prov, self.ocr_chain, list(done.values()), len(weak))
+        return set(done)
 
     def _verify(self, page: Page, lines, verifier: Verifier) -> None:
         """Shape-back score for the page, and a warning for lines below the threshold (FR-50, FR-51)."""
@@ -347,19 +474,30 @@ class KurdPDF:
                 page.warnings.append(ExtractionWarning(
                     "ambiguous", f"{settled.undecided} word(s) with glyphs that draw more than one letter "
                     "were not found in the word list; the Sorani default was kept", n))
+        read: set[int] = set()
+        if self.ocr == "auto":
+            weak, weak_boxes, total = self._weak_lines(lines)
+            if weak and len(weak) > PAGE_OCR_SHARE * total:
+                ocr_boxes = self._ocr_page(doc, page)
+                if ocr_boxes is not None:
+                    return ocr_boxes
+            read = self._ocr_lines(doc, page, lines, weak, weak_boxes)
         boxes = line_boxes(lines)
         page.resolved = "\n".join(b.text for b in boxes)
-        self._verify(page, lines, verifier)
-        if self.orthography is not None and page.resolved:
-            try:
-                page.text, page.languages = self.orthography.page(page.resolved)
-            except Exception as exc:  # the text layer is optional; the resolved layer stays
-                page.warnings.append(ExtractionWarning("orthography-failed", f"orthography rules failed: {exc}", n))
+        self._verify(page, [ln for i, ln in enumerate(lines) if i not in read], verifier)
+        self._text_layer(page)
         only_map = set(page.sources) <= {"tounicode"} and not stats.replaced and not stats.partial
         page.method = PageMethod.UNICODE if only_map else PageMethod.RECOVERED
-        if stats.unresolved:
+        unresolved = stats.unresolved
+        if read:
+            page.method = PageMethod.MIXED
+            covered = [g for i in read for it in lines[i].items for g in it.glyphs
+                       if not g.invisible and g.source != "blank"]
+            page.sources["ocr"] = len(covered)
+            unresolved -= sum(g.source is None for g in covered)
+        if unresolved:
             page.warnings.append(ExtractionWarning(
-                "unresolved", f"{stats.unresolved} glyph(s) could not be resolved"
+                "unresolved", f"{unresolved} glyph(s) could not be resolved"
                 + (" and are marked U+FFFD" if self.mark_unresolved else " and were left out"), n))
         if stats.replaced:
             page.warnings.append(ExtractionWarning(

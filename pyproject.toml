@@ -10,6 +10,7 @@ requires-python = ">=3.14"
 license = "GPL-3.0-or-later"
 keywords = ["kurdish", "sorani", "ckb", "pdf", "harfbuzz", "text-extraction"]
 dependencies = [
+    "pillow>=11,<14",
     "pymupdf>=1.26,<2",
     "python-docx>=1.1,<2",
     "rich>=14,<15",

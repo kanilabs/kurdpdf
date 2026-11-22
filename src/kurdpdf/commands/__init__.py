@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from ..errors import ConfigError, InputError
+from ..ocr.preprocess import parse_chain
 from ..text.orthography import Orthography, parse_rules
 from .atlas import load_atlas
 
@@ -23,6 +24,17 @@ def extractor_options(args, cfg) -> dict:
     threshold = args.min_verification if args.min_verification is not None else cfg.checks.min_verification
     if not 0 <= threshold <= 1:
         raise InputError(f"--min-verification must be between 0 and 1, not {threshold}")
+    ocr = getattr(args, "ocr", None) or (cfg.ocr.mode if getattr(args, "command", None) != "inspect" else "never")
+    if ocr not in ("auto", "always", "never"):
+        raise ConfigError(f"[ocr] mode must be auto, always or never, not {ocr!r}")
+    preprocess = getattr(args, "ocr_preprocess", None) or cfg.ocr.preprocess
+    try:
+        parse_chain(preprocess)
+    except ValueError as exc:
+        raise InputError(str(exc)) from None
+    tessdata = getattr(args, "tessdata", None) or cfg.ocr.tessdata
+    if tessdata and not Path(tessdata).expanduser().is_dir():
+        raise InputError(f"tessdata folder not found: {tessdata}")
     lexicon = args.lexicon or cfg.lexicon.path
     if lexicon and not Path(lexicon).is_file():
         raise InputError(f"word list not found: {lexicon}", "Import one with: kurdpdf lexicon import <file>")
@@ -33,4 +45,8 @@ def extractor_options(args, cfg) -> dict:
         "lexicon": lexicon,  # loaded only when a page needs it
         "orthography": Orthography(rules) if enabled else None,
         "min_verification": threshold,
+        "ocr": ocr,
+        "ocr_lang": getattr(args, "ocr_lang", None) or cfg.ocr.lang,
+        "tessdata": Path(tessdata).expanduser() if tessdata else None,
+        "ocr_preprocess": preprocess,
     }

@@ -20,11 +20,12 @@ import pymupdf
 
 from .errors import InputError
 from .glyphs.atlas import Atlas, default_atlas
+from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
 from .glyphs.gsub import check_font
 from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, identify, load_tables, map_agreement
-from .glyphs.resolve import FontContext, Resolver, document_labels
+from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
 from .layout.order import order_page
@@ -275,7 +276,7 @@ class KurdPDF:
         """Font census only (the same data as ``extract().fonts``)."""
         doc = open_pdf(self.path, self._password, **self._limits)
         try:
-            fonts, _scans, _labels, gid_labels = self._census(
+            fonts, _scans, _labels, gid_labels, _dots = self._census(
                 doc, list(range(1, doc.page_count + 1)), FingerprintCache()
             )
             infos = [_font_info(f) for f in fonts.values()]
@@ -294,8 +295,11 @@ class KurdPDF:
         return sorted(set(wanted))
 
     def _census(self, doc: pymupdf.Document, numbers: list[int], cache: FingerprintCache):
-        """Pass 1: fonts, per-page facts and ToUnicode values seen per fingerprint."""
+        """Pass 1: fonts, per-page facts, ToUnicode values seen per fingerprint, and the dots that
+        unmapped bodies of dot fonts carry (``glyphs/dots.py``)."""
         fonts: dict[int, PdfFont] = {}
+        dots: dict[str, Counter] = {}
+        extents: dict = {}
         scans: list[_PageScan] = []
         labels: dict[tuple[int, str], Counter] = {}
         gid_labels: dict[int, dict[int, Counter]] = {}
@@ -311,6 +315,9 @@ class KurdPDF:
             except Exception as exc:  # one broken page must not stop the document (FR-57)
                 warn.append(ExtractionWarning("page-failed", f"page could not be read: {exc}", n))
                 glyphs, unmatched, raw = [], set(), ""
+            if any(g.unicode in DOTS for g in glyphs):
+                faces = {x: f.face for x, f in fonts.items()}
+                collect_evidence(glyphs, faces, clean_unicode, dots, extents)
             for name in sorted(unmatched):
                 warn.append(ExtractionWarning("font-unmatched", f"no font program matched span font {name!r}", n))
             visible = 0
@@ -337,7 +344,30 @@ class KurdPDF:
                     frozenset(g.font_xref for g in glyphs if not g.invisible and g.font_xref is not None),
                 )
             )
-        return fonts, scans, labels, gid_labels
+        self._dot_sample(doc, numbers, fonts, cache, dots, extents)
+        return fonts, scans, labels, gid_labels, dots
+
+    def _dot_sample(self, doc, numbers, fonts, cache, dots: dict[str, Counter], extents: dict) -> None:
+        """Add the dots that bodies carry on pages spread over the whole document when only some
+        pages are converted: one page seldom shows enough to tell a feh from a tooth. Producers
+        embed a subset per page; the evidence is pooled by fingerprint, so other pages' subsets
+        count. Their fonts are loaded apart and never join the census."""
+        if len(numbers) >= doc.page_count or not any(dot_font(f.chars) for f in fonts.values()):
+            return
+        others: dict[int, PdfFont] = dict(fonts)
+        step = max(1, doc.page_count / PROBE_PAGES)
+        wanted = set(numbers)
+        for n in sorted({int(i * step) + 1 for i in range(min(doc.page_count, PROBE_PAGES))} - wanted):
+            try:
+                page = doc[n - 1]
+                for entry in page.get_fonts(full=True):
+                    if entry[0] not in others:
+                        others[entry[0]] = load_pdf_font(doc, entry)
+                glyphs, _ = page_glyphs(page, others, cache, collect=False)
+            except Exception:  # evidence only; a broken page is reported when it is converted
+                continue
+            if any(g.unicode in DOTS for g in glyphs):
+                collect_evidence(glyphs, {x: f.face for x, f in others.items()}, clean_unicode, dots, extents)
 
     def _extract(
         self,
@@ -350,14 +380,23 @@ class KurdPDF:
         if progress:
             progress(0, len(numbers))
         cache = FingerprintCache()
-        fonts, scans, label_counts, gid_labels = self._census(doc, numbers, cache)
+        fonts, scans, label_counts, gid_labels, dot_counts = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
         checks = _check_maps(fonts, infos, gid_labels)
         legacy = _legacy_tables(fonts, infos, label_counts)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = self.atlas
+        # dots may sit on bodies drawn from a sibling subset whose map has no dot symbols
+        bodies = body_letters(dot_counts) if any(dot_font(f.chars) for f in fonts.values()) else None
         contexts = {
-            x: FontContext(x, classes[x], f.face, map_check=checks.get(x), legacy=legacy.get(x))
+            x: FontContext(
+                x,
+                classes[x],
+                f.face,
+                map_check=checks.get(x),
+                legacy=legacy.get(x),
+                dots=bodies,
+            )
             for x, f in fonts.items()
         }
         resolver = Resolver(atlas, document_labels(label_counts, classes), contexts)

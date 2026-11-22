@@ -55,7 +55,7 @@ def test_input_errors_exit_3(tmp_path, capsys):
     f = tmp_path / "x.pdf"
     f.write_text("hi")
     assert main(["--raw", "inspect", str(f)]) == 3
-    err = capsys.readouterr().err
+    err = " ".join(capsys.readouterr().err.split())  # the console wraps long temp paths
     assert "not a PDF" in err and "fix:" in err
 
 

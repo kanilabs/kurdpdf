@@ -162,3 +162,16 @@ def test_alik_font_with_arabic_map_in_wrong_order_reads_through_legacy_table():
     assert all(f.font_class == FontClass.C1 for f in doc.fonts if f.xref in (5, 33))  # their maps agree
     text = doc.pages[-1].resolved
     assert "هەموو" in text and "ئێوەوەیە" in text
+
+
+def test_separate_dot_glyphs_fold_into_their_letters():
+    # corpus/047: Mirza subsets written with dotless bodies (U+FFFD) and dots (U+FBB2...) apart
+    path = next((REAL_PDFS / "corpus").glob("047_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/047 is not available")
+    page = KurdPDF(path, ocr="never").extract(pages=[4]).pages[0]
+    assert page.coverage == 1.0 and page.sources.get("dots", 0) > 150
+    text = page.resolved
+    assert "به‌موسڵمان" in text and "پارێزراوە" in text and "گه‌ر" in text
+    assert "القتل" in text and "موقوف" in text and "من حاله" in text  # feh bodies, dot of final ں
+    assert not any("﮲" <= c <= "﯁" or c == "�" for c in text)

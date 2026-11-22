@@ -41,11 +41,19 @@ def _in(cp: int, ranges: tuple[tuple[int, int], ...]) -> bool:
 
 
 def text_stats(chars: str) -> Counter:
-    """Count the kinds of characters a font's text layer produces (spaces ignored)."""
+    """Count the kinds of characters a font's text layer produces (spaces ignored).
+
+    In a font whose map includes the Arabic dot symbols, U+FFFD is a dotless letter body that the
+    dots beside it complete (``glyphs/dots.py``), not a broken map: those count as ``bodies``.
+    """
     c: Counter = Counter()
+    dots = any(0xFBB2 <= ord(ch) <= 0xFBC1 for ch in chars)
     for ch in chars:
         cp = ord(ch)
         if ch.isspace():
+            continue
+        if dots and cp == 0xFFFD:
+            c["bodies"] += 1
             continue
         c["total"] += 1
         if cp == 0xFFFD or cp < 0x20 or _in(cp, PRIVATE_USE):

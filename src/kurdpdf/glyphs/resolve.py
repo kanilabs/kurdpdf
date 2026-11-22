@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from ..model import FontClass, Glyph
 from .atlas import Atlas, Entry, self_shape_map
 from .charset import MIRROR, is_arabic_letter, is_presentation_form
+from .dots import Metrics, compose_dots
 from .faces import LoadedFace
 from .gsub import MapCheck
 from .legacy import LegacyTable, compose_marks
@@ -58,6 +59,7 @@ class FontContext:
     map_check: MapCheck | None = None  # joining-form check that demoted the font to C2
     legacy: LegacyTable | None = None  # family table of a legacy font (FR-37)
     choices: dict[int, tuple[str, str]] | None = None  # glyph id -> (letter, form) the word list chose
+    dots: dict[str, str] | None = None  # dot font: outline fingerprint of an unmapped body -> its dotless letter
     _self_map: dict[int, tuple[str, str]] | None = None
 
     def self_map(self) -> dict[int, tuple[str, str]]:
@@ -124,6 +126,7 @@ class Resolver:
         self.labels = labels
         self.fonts = fonts
         self._marks: list[tuple[Glyph, str]] = []  # legacy mark glyphs of the page, composed after
+        self._extents: Metrics = {}
 
     def resolve_page(self, glyphs: list[Glyph]) -> PageStats:
         stats = PageStats()
@@ -135,6 +138,7 @@ class Resolver:
         if self._marks:
             compose_marks(self._marks, glyphs)
             self._marks = []
+        compose_dots(glyphs, self.fonts, self._extents)
         for g in glyphs:
             if g.invisible or g.source == "blank":
                 continue

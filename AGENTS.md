@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts) and 12 (Ali-K fonts with wrong Arabic maps) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps) and 13 (separate dot glyphs) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -24,6 +24,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ); also for C1 fonts with legacy outlines whose Arabic map disagrees with the table (`map_agreement`)
+- separate dot glyphs (`glyphs/dots.py`): fonts that draw dotted letters as a dotless body plus dot glyphs (U+FBB2–FBC1) and marks; dots attach to the nearest base by ink, U+FFFD bodies become tooth or feh letters from the dots they carry across the document (pooled by fingerprint)
 - symbol-cmap fonts whose text reads as Latin words or figures are `latin`, not C4 (`census.reads_as_latin`)
 - `/Rotate` pages mapped to upright coordinates
 - OCR through the system `tesseract` binary (`ocr/`): whole pages for scanned pages, low coverage and `--ocr always`; single lines with many unresolved glyphs (method `mixed`); whole page when most lines need it. `Page.ocr` records provider, model, confidence and the raw OCR output. Measured accuracy in `docs/ocr.md` (spike S-6)
@@ -87,6 +88,7 @@ src/kurdpdf/
   glyphs/gsub.py         ToUnicode check against the font's joining forms (C1 -> C2)
   glyphs/verify.py       shape-back verification score
   glyphs/legacy.py       C4 legacy tables: slots, identification, marks, derive_tables
+  glyphs/dots.py         dotless bodies and separate dot glyphs folded into letters
   data/legacy/           shipped legacy tables (gzip JSON, derived from outlines)
   layout/order.py        lines, spaces, joiners, bidi from glyph positions
   metrics.py             CER and WER

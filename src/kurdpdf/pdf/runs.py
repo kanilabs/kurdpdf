@@ -93,16 +93,24 @@ def load_pdf_font(doc: pymupdf.Document, entry: tuple) -> PdfFont:
     )
 
 
-def _span_score(font: PdfFont, chars: list, size: float) -> float:
-    """How well a span fits a font program: valid glyph IDs plus agreeing advances."""
+def _span_score(font: PdfFont, chars: list, size: float, ink: bool = False) -> float:
+    """How well a span fits a font program: valid glyph IDs and agreeing advances. With ``ink``
+    (candidates of one name), also whether the program draws every glyph of the span: a subset
+    embeds each glyph it is used for, and subsets of one font on one
+    page keep every advance but only their own outlines."""
     if font.face is None:
         return 0.0
     count = font.face.glyph_count
     gids = [c[1] for c in chars]
     valid = sum(1 for g in gids if 0 <= g < count) / len(gids)
-    if valid < 1 or len(chars) < 2:
+    if valid < 1:
         return valid
     hbfont, upem = font.face.font, font.face.upem
+    drawn = {c[1] for c in chars if not chr(c[0]).isspace()} if ink else set()
+    inked = sum(1 for g in drawn if (e := hbfont.get_glyph_extents(g)) is not None and e.width)
+    share = 1.0 if drawn and inked == len(drawn) else 0.0  # a share would favour the largest subset
+    if len(chars) < 2:
+        return valid + share
     agree = total = 0
     for a, b in zip(chars, chars[1:], strict=False):
         dx = abs(b[2][0] - a[2][0])
@@ -111,7 +119,7 @@ def _span_score(font: PdfFont, chars: list, size: float) -> float:
             continue
         total += 1
         agree += abs(dx - predicted) <= 0.5 + 0.03 * predicted
-    return valid + (agree / total if total else 0)
+    return valid + (agree / total if total else 0) + share
 
 
 def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
@@ -125,7 +133,7 @@ def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
     chars = span["chars"]
     if not chars:
         return pool[0]
-    return max(pool, key=lambda f: _span_score(f, chars, span["size"]))
+    return max(pool, key=lambda f: _span_score(f, chars, span["size"], ink=bool(named)))
 
 
 def page_glyphs(

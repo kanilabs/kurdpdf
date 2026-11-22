@@ -127,6 +127,11 @@ For each glyph the first source that passes its check wins:
 6. For a C2 font whose map gives letters in glyph order, the letter the word list chose for the
    glyph's joining group (source `wordlist`, see below).
 
+Fonts that draw dotted letters as a dotless body and separate dot glyphs (their map has the
+Arabic dot symbols U+FBB2 to U+FBC1) are put back together afterwards: each dot joins the letter
+its ink sits on, and a body mapped to U+FFFD becomes ب/ت/ن/ی/پ or ف/ق/ڤ from the dots it carries
+across the document (source `dots`).
+
 Anything else stays unresolved; it is never guessed. Pages where less than 60% of glyphs resolve
 keep the raw text (`low-coverage`).
 

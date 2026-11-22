@@ -46,6 +46,19 @@ does not know is left unresolved and reported; it is never guessed.
 The atlas holds fingerprints and labels, not outlines. Still, build it only from fonts you have the
 right to use.
 
+## Separate dot glyphs
+
+Some fonts (Mirza, Nizar Ruqaa) build dotted letters from a dotless body and dot glyphs, and some
+applications write those glyphs apart. Their maps send the dots to the Arabic dot symbols
+(U+FBB2 to U+FBC1), the small v and hamza to combining marks, and the bodies to U+FFFD or to the
+dotless letter (ح for خ). KurdPDF joins each dot to the letter of the same size and line whose
+ink (from the font's glyph extents) is nearest, and composes the letter (ح + one dot above = خ).
+A U+FFFD body is a tooth (ب ت ن ی پ) or a feh (ف ق ڤ): a body that carries dots at least five
+times, almost never below, is a feh. The evidence is counted over the whole document by outline
+fingerprint, since such producers embed a new subset on every page; when only some pages are
+converted, up to 40 pages spread over the document are read for it. These letters have source
+`dots`.
+
 ## Legacy fonts
 
 Ali-K, Ali-A and Zanest fonts put every Kurdish letter in a fixed *slot* (a Latin or symbol code

@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 from collections import Counter
+from types import SimpleNamespace
 
 from kurdpdf.glyphs.atlas import Atlas
+from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots
 from kurdpdf.glyphs.gsub import Variable, check_map
 from kurdpdf.glyphs.legacy import MAP_AGREE, LegacyTable, map_agreement
 from kurdpdf.glyphs.resolve import FontContext, Resolver
 from kurdpdf.layout.order import order_page
 from kurdpdf.model import FontClass
+from kurdpdf.pdf.census import text_stats
+from kurdpdf.pdf.runs import match_span_font
 from kurdpdf.text.ambiguity import choose_letters
 from kurdpdf.text.lexicon import Lexicon, key
 
@@ -113,3 +117,60 @@ def test_map_agreement_by_skeleton():
     shifted = {"e": Counter({"م": 60}), "p": Counter({"ا": 30}), "r": Counter({"ر": 20})}
     share, total = map_agreement(table, shifted)
     assert total == 110 and share < MAP_AGREE
+
+
+def _dot(kind, x, y=94.0):
+    return glyph(kind, x - 0.5, w=1.0, y=y, source="tounicode", fp=f"dot-{x}")
+
+
+def test_body_letters_tell_feh_from_tooth_by_their_dots():
+    evidence = {
+        "tooth": Counter({"1b": 9, "2a": 4, "2b v": 2}),
+        "feh": Counter({"1a": 20, "2a": 9, "h": 1}),  # one stray hamza of a neighbour
+        "rare": Counter({"1a": 2}),  # too few to call it a feh
+        "marks": Counter({"?a": 3}),  # only unmapped marks: unknown body
+    }
+    assert body_letters(evidence) == {"tooth": TOOTH, "feh": FEH, "rare": TOOTH}
+
+
+def test_dots_fold_into_the_body_whose_ink_they_sit_on():
+    glyphs = [
+        glyph("", 10, source=None, fp="tooth"),
+        _dot("\ufbb3", 13, y=104),  # one dot below: ب
+        glyph("", 20, source=None, fp="feh"),
+        _dot("\ufbb4", 23),  # two dots above: ق
+        glyph("ح", 30, source="tounicode", form="init"),
+        _dot("\ufbb2", 33),  # one dot above ح: خ
+        glyph("ر", 40, source="tounicode"),
+        _dot("\ufbb6", 60),  # nowhere near a base: stays
+    ]
+    fonts = {1: FontContext(1, FontClass.C3, None, dots={"tooth": TOOTH, "feh": FEH})}
+    assert compose_dots(glyphs, fonts, {}) == 3
+    assert [g.chars for g in glyphs] == ["ب", "", "ق", "", "خ", "", "ر", "\ufbb6"]
+    assert glyphs[0].source == "dots" and glyphs[1].form == "part" and glyphs[5].source == "tounicode"
+
+
+def test_dots_need_a_document_with_dot_fonts():
+    glyphs = [glyph("", 10, source=None, fp="tooth"), _dot("\ufbb3", 13, y=104)]
+    assert compose_dots(glyphs, {1: FontContext(1, FontClass.C3, None)}, {}) == 0
+    assert glyphs[0].chars == ""
+
+
+def test_replacement_bodies_of_a_dot_font_are_not_a_broken_map():
+    assert text_stats("\ufffd\ufffd\ufbb2\ufe91")["bad"] == 0
+    assert text_stats("\ufffd\ufffd\ufe91")["bad"] == 2
+
+
+def _subset(xref, inked):
+    def extents(gid):
+        return SimpleNamespace(width=100 if gid in inked else 0)
+
+    font = SimpleNamespace(get_glyph_h_advance=lambda gid: 500, get_glyph_extents=extents)
+    return SimpleNamespace(xref=xref, names={"mirzabold"}, face=SimpleNamespace(glyph_count=900, font=font, upem=1000))
+
+
+def test_span_goes_to_the_subset_that_has_its_outlines():
+    # two subsets of one font on one page: same glyph count and advances, different outlines
+    span = {"font": "Mirza-Bold", "size": 12.0, "chars": [(0xFEA3, 703, (0, 0), (0, 0, 6, 6))]}
+    empty, full = _subset(1, set()), _subset(2, {703})
+    assert match_span_font(span, [empty, full]) is full

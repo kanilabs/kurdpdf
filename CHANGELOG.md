@@ -23,6 +23,10 @@ First release.
   comparing the map with the family table, and read through the table.
 - Latin fonts written with a symbol cmap (Calibri, Cambria in Word PDFs) are read as Latin when
   their text reads as words or figures, instead of being taken for a legacy Kurdish font.
+- Fonts that draw dotted letters as a dotless body and separate dot glyphs (Mirza, as Canva on
+  iOS writes it) are read whole: each dot joins the letter its ink sits on, and bodies mapped to
+  U+FFFD become ب/ت/ن/ی/پ or ف/ق/ڤ from the dots they carry across the document. When several
+  subsets of one font share a page, each span goes to the subset that has its outlines.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

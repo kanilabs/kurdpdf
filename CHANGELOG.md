@@ -15,7 +15,9 @@ First release.
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.
-- Sorani word list import (`kurdpdf lexicon import`) to settle look-alike letters.
+- Sorani word list import (`kurdpdf lexicon import`) to settle look-alike letters, and to choose
+  one letter per joining group, for the whole document, when a ToUnicode map numbers letters in
+  glyph order (as Word writes some Arabic fonts).
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

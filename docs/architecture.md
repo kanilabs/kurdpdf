@@ -34,7 +34,10 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    its check: ToUnicode checked against the atlas, the legacy table, the atlas
    (`glyphs/atlas.py`), labels learned from trusted fonts in the same document, the font's own cmap
    and GSUB, glyph names. Look-alike letters are settled with the word list
-   (`text/ambiguity.py`, `text/lexicon.py`). Unresolved glyphs stay unresolved.
+   (`text/ambiguity.py`, `text/lexicon.py`). For maps that number letters in glyph order, the
+   failed joining groups (`MapCheck.variables`) get one letter each for the whole document: a probe
+   pass over sample pages picks the letters that make the most known words
+   (`ambiguity.choose_letters`). Unresolved glyphs stay unresolved.
 6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
    positions, not from the order in the content stream. Ruled tables (`layout/tables.py`, grids
    from the PDF's drawn lines) are taken out first and their glyphs placed in cells; columns are

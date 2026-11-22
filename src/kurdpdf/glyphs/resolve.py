@@ -57,6 +57,7 @@ class FontContext:
     groups: dict[int, int] | None = None  # glyph id -> nominal glyph id from GSUB, when known
     map_check: MapCheck | None = None  # joining-form check that demoted the font to C2
     legacy: LegacyTable | None = None  # family table of a legacy font (FR-37)
+    choices: dict[int, tuple[str, str]] | None = None  # glyph id -> (letter, form) the word list chose
     _self_map: dict[int, tuple[str, str]] | None = None
 
     def self_map(self) -> dict[int, tuple[str, str]]:
@@ -216,6 +217,10 @@ class Resolver:
             return
         if label is not None:
             self._from_entry(g, label.entry, "labels", 0.85, hint, stats)
+            return
+        if ctx is not None and ctx.choices and g.gid in ctx.choices:
+            chars, form = ctx.choices[g.gid]
+            self._set(g, chars, "wordlist", 0.75, form)
             return
         if ctx is not None:
             gid = ctx.groups.get(g.gid, g.gid) if ctx.groups else g.gid

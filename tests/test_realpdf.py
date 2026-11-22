@@ -5,6 +5,7 @@ from collections import Counter
 import pytest
 
 from kurdpdf import FontClass, KurdPDF, PageMethod
+from kurdpdf.text.lexicon import import_lexicon, load_lexicon
 
 from .conftest import REAL_PDFS
 
@@ -82,6 +83,26 @@ def test_word_sequential_tounicode_is_c2():
     doc, c = classes("rezman.pdf", pages=[2, 3])
     assert c[FontClass.C2]
     assert any("joining forms" in f.evidence for f in doc.fonts if f.font_class == FontClass.C2)
+
+
+@pytest.fixture(scope="module")
+def word_list(tmp_path_factory):
+    bundles = sorted((REAL_PDFS.parent / "temp" / "data" / "zimankit-lexicon").glob("zimankit-lexicon-*.tar.zst"))
+    if not bundles:
+        pytest.skip("no local zimankit lexicon bundle")
+    dest, _ = import_lexicon(bundles[-1], tmp_path_factory.mktemp("lexicon") / "lexicon-ckb.tsv.gz")
+    return load_lexicon(dest)
+
+
+def test_broken_word_map_letters_are_chosen_with_the_word_list(word_list):
+    doc = KurdPDF(REAL_PDFS / "rezman.pdf", lexicon=word_list, ocr="never").extract(pages=[3, 4])
+    for page in doc.pages:
+        assert page.sources.get("wordlist", 0) > 400 and page.coverage >= 0.9
+    text = doc.pages[0].resolved
+    assert "بەرهەمهێنرێت" in text and "هاوکات" in text and "فەرهەنگیی" in text
+    plain = KurdPDF(REAL_PDFS / "rezman.pdf", ocr="never").extract(pages=[3])  # no word list imported
+    assert any(w.code == "wordlist-needed" for w in plain.warnings)
+    assert "wordlist" not in plain.pages[0].sources
 
 
 def test_alik_book_reads_through_legacy_table():

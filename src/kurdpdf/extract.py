@@ -38,7 +38,7 @@ from .ocr.run import read_lines, read_page
 from .pdf.census import classify_font, has_symbol_cmap
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
-from .text.ambiguity import settle
+from .text.ambiguity import choose_letters, settle
 from .text.lexicon import Lexicon, load_lexicon
 from .text.orthography import Orthography, zimankit_version
 
@@ -52,6 +52,7 @@ REGION_UNRESOLVED = 0.1  # a line with more unresolved glyphs than this share is
 REGION_MIN_GLYPHS = 2  # ... when it has at least this many (a dropped glyph breaks its word)
 PAGE_OCR_SHARE = 0.5  # when more lines than this share need OCR, the whole page is read instead
 LOW_OCR_CONFIDENCE = 0.6  # mean OCR confidence below which a page is reported
+PROBE_PAGES = 40  # pages read to choose the letters of a broken ToUnicode map (spread over the document)
 OCR_REPLACES = {"scanned", "low-coverage", "invisible-text"}  # page warnings a successful page OCR answers
 
 
@@ -161,6 +162,7 @@ class _PageScan:
     visible: int
     any_glyphs: bool
     warnings: list[ExtractionWarning] = field(default_factory=list)
+    fonts: frozenset[int] = frozenset()  # xrefs of the fonts that draw visible glyphs
 
 
 class KurdPDF:
@@ -318,6 +320,7 @@ class KurdPDF:
                     visible,
                     bool(glyphs),
                     warn,
+                    frozenset(g.font_xref for g in glyphs if not g.invisible and g.font_xref is not None),
                 )
             )
         return fonts, scans, labels, gid_labels
@@ -347,6 +350,7 @@ class KurdPDF:
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
         warnings: list[ExtractionWarning] = []
+        self._choose_letters(doc, scans, fonts, cache, resolver, infos, warnings)
         self._ocr_notes = []
         out_pages: list[Page] = []
         laid_out: list[tuple[Page, list[LineBox]]] = []
@@ -555,6 +559,58 @@ class KurdPDF:
         except Exception as exc:
             page.warnings.append(ExtractionWarning("tables-failed", f"table detection failed: {exc}", page.number))
             return []
+
+    def _choose_letters(self, doc, scans, fonts, cache, resolver: Resolver, infos, warnings) -> None:
+        """Letters for the glyph groups of broken ToUnicode maps, chosen with the word list (FR-34).
+
+        A sample of pages is resolved and ordered with every group drawn as its likeliest letter;
+        ``choose_letters`` then keeps the letters the document's words support, and pass 2 uses them.
+        """
+        variables, var_of, owners = [], {}, {}
+        for x, ctx in resolver.fonts.items():
+            if ctx.map_check is None:
+                continue
+            for var in ctx.map_check.variables:
+                for gid in var.forms:
+                    var_of[(x, gid)] = len(variables)
+                owners[len(variables)] = x
+                variables.append(var)
+        if not variables:
+            return
+        names = {fi.xref: fi.name for fi in infos}
+        if self.lexicon.source == "fallback":
+            for x in sorted(set(owners.values())):
+                warnings.append(
+                    ExtractionWarning(
+                        "wordlist-needed",
+                        f"{names.get(x, x)}: letters of its broken ToUnicode map can be chosen with a word list; "
+                        "import one with: kurdpdf lexicon import <file>",
+                    )
+                )
+            return
+        targets = set(owners.values())
+        pages = [s.number for s in scans if s.fonts & targets]
+        step = max(1, len(pages) / PROBE_PAGES)
+        sample = sorted({pages[int(i * step)] for i in range(min(len(pages), PROBE_PAGES))})
+        for v, var in enumerate(variables):  # first candidates while the sample is read
+            ctx = resolver.fonts[owners[v]]
+            ctx.choices = ctx.choices or {}
+            ctx.choices.update({gid: (var.candidates[0], form) for gid, form in var.forms.items()})
+        ordered = []
+        try:
+            for n in sample:
+                glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
+                resolver.resolve_page(glyphs)
+                ordered.append(order_page(glyphs))
+            chosen = choose_letters(ordered, var_of, variables, self.lexicon)
+        except Exception as exc:  # the groups then stay unresolved, as without a word list
+            warnings.append(ExtractionWarning("wordlist-failed", f"choosing letters with the word list failed: {exc}"))
+            chosen = {}
+        for x in targets:
+            resolver.fonts[x].choices = {}
+        for v, letter in chosen.items():
+            ctx = resolver.fonts[owners[v]]
+            ctx.choices.update({gid: (letter, form) for gid, form in variables[v].forms.items()})
 
     def _resolve_page(
         self, doc, page: Page, fonts, cache, resolver: Resolver, verifier: Verifier, keep_glyphs: bool

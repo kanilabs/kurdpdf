@@ -13,7 +13,7 @@ Phase 8 (local web page). What works now:
 - A glyph atlas built from Unicode reference fonts you supply (`kurdpdf atlas build`). Glyphs are matched by outline. ToUnicode values are checked against the atlas and corrected when they name a different letter.
 - Reading order rebuilt from glyph positions: lines, word spaces, ZWNJ, mixed right-to-left and left-to-right text, numbers and brackets.
 - Shape-back verification: the recovered text is shaped again with HarfBuzz and compared with the glyphs drawn on the page. Each page gets a score.
-- Look-alike letters (ک/ك, ی/ي, ە/ه) settled with a Sorani word list you import (`kurdpdf lexicon import`). No word list is shipped.
+- Look-alike letters (ک/ك, ی/ي, ە/ه) settled with a Sorani word list you import (`kurdpdf lexicon import`). The same list recovers the letters of ToUnicode maps written in glyph order. No word list is shipped.
 - A separate orthography layer made with zimankit's Sorani rules, only on lines identified as Central Kurdish. Digits, URLs, e-mail addresses, emoji, harakat, tatweel and ZWNJ are kept. Each rule can be turned off.
 - Warnings for lines that fail shape-back verification, and `--strict` to fail the run (exit code 6).
 - Legacy Kurdish fonts (Ali-K, Ali-A, Zanest) read through shipped glyph tables. The font is identified by its glyph outlines, not its name. Separate accent marks (ڕ ڵ ۆ ێ) are joined to their letters. Glyphs the tables do not cover are left unresolved and reported, never guessed.

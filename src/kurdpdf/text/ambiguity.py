@@ -5,18 +5,32 @@ and Farsi YEH and KAF look alike). The resolver settles them with a ToUnicode va
 of the class, and leaves the rest on a default with ``Glyph.alternatives`` set. Here every word
 that holds such glyphs is tried with each combination; the known word with the highest frequency
 wins. Words the list does not settle keep the default and are counted for a warning.
+
+``choose_letters`` works on the whole document instead: a font whose ToUnicode map failed the
+joining-form check (``glyphs/gsub.py``) has groups of glyph ids that draw one unknown letter. Every
+group takes the candidate that turns the most words of the document into known words, one group at
+a time, until no group changes. A choice the words do not support is left unresolved; before
+it is dropped, inflected forms are tried through zimankit's analyser (``Lexicon.recognises``).
 """
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import islice, product
+from typing import TYPE_CHECKING
 
 from ..glyphs.charset import ZWNJ, is_arabic_letter
 from ..layout.order import Item, Line, join_text
 from .lexicon import Lexicon
 
+if TYPE_CHECKING:
+    from ..glyphs.gsub import Variable
+
 MAX_COMBINATIONS = 64  # words with more combinations than this keep their defaults
+ROUNDS = 6  # passes over the variables of choose_letters
+MIN_HITS = 3  # known words a chosen letter needs
+MIN_RATE = 0.5  # its share of known words, against the share in words without variables
 
 
 @dataclass(slots=True)
@@ -88,3 +102,83 @@ def settle(lines: list[Line], lexicon: Lexicon) -> Settled:
         if changed:
             line.text = join_text(line.logical).strip()
     return result
+
+
+Token = str | tuple[int, str]  # fixed text, or (variable, text after the letter)
+
+
+def _tokens(word: list[Item], var_of: dict[tuple[int | None, int], int]) -> tuple[Token, ...]:
+    out: list[Token] = []
+    for it in word:
+        g = it.glyphs[0] if it.glyphs else None
+        v = var_of.get((g.font_xref, g.gid)) if g is not None else None
+        if v is None:
+            out.append(it.text)
+        else:
+            out.append((v, it.text[len(g.chars) :] if it.text.startswith(g.chars) else ""))
+    return tuple(out)
+
+
+def choose_letters(
+    pages: list[list[Line]], var_of: dict[tuple[int | None, int], int], variables: list[Variable], lexicon: Lexicon
+) -> dict[int, str]:
+    """Variable index -> letter for the variables the document's words support.
+
+    ``pages`` are lines ordered with every variable glyph drawn as its first candidate; ``var_of``
+    maps (font xref, glyph id) to the variable index.
+    """
+    words: Counter[tuple[Token, ...]] = Counter()
+    plain = plain_known = 0
+    known: dict[tuple[str, bool], bool] = {}
+
+    def is_known(text: str, stems: bool = False) -> bool:
+        form = _lookup_form(text)
+        if (form, stems) not in known:
+            known[form, stems] = lexicon.recognises(form) if stems else lexicon.frequency(form) > 0
+        return known[form, stems]
+
+    for lines in pages:
+        for line in lines:
+            for word in _words(line.logical):
+                toks = _tokens(word, var_of)
+                if any(isinstance(t, tuple) for t in toks):
+                    words[toks] += 1
+                elif any(is_arabic_letter(c) for t in toks for c in t):  # Kurdish words without variables
+                    plain += 1
+                    plain_known += is_known("".join(toks))  # type: ignore[arg-type]
+    index: dict[int, list[tuple[Token, ...]]] = defaultdict(list)
+    for w in words:
+        for v in dict.fromkeys(t[0] for t in w if isinstance(t, tuple)):
+            index[v].append(w)
+    assign: dict[int, str | None] = {v: spec.candidates[0] for v, spec in enumerate(variables)}
+
+    def text(w: tuple[Token, ...]) -> str:
+        return "".join(t if isinstance(t, str) else (assign[t[0]] or "\ufffd") + t[1] for t in w)
+
+    def hits(v: int, letter: str | None, stems: bool = False) -> int:
+        keep, assign[v] = assign[v], letter
+        n = sum(words[w] for w in index[v] if is_known(text(w), stems))
+        assign[v] = keep
+        return n
+
+    for _ in range(ROUNDS):
+        changed = False
+        for v in index:
+            spec = variables[v]
+            options = spec.candidates if spec.group else (spec.candidates[0],)
+            best = max(options, key=lambda c: hits(v, c))  # ties keep the earlier candidate
+            if hits(v, best) > hits(v, assign[v]):
+                assign[v], changed = best, True
+        if not changed:
+            break
+    rate = plain_known / plain if plain else 0.0
+    chosen: dict[int, str] = {}
+    for v, ws in index.items():
+        letter = assign[v]
+        total = sum(words[w] for w in ws)
+        if not letter:
+            continue
+        need = max(MIN_HITS, MIN_RATE * rate * total)
+        if hits(v, letter) >= need or hits(v, letter, stems=True) >= need:  # stems are slow: only when needed
+            chosen[v] = letter
+    return chosen

@@ -123,7 +123,9 @@ For each glyph the first source that passes its check wins:
 2. For a font whose map failed the joining-form check (C2), only the letters that passed.
 3. The atlas, by exact outline fingerprint, including base glyphs drawn with separate dots.
 4. Labels learned from trusted fonts in the same document.
-5. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
+5. For a C2 font whose map gives letters in glyph order, the letter the word list chose for the
+   glyph's joining group (source `wordlist`, see below).
+6. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
 
 Anything else stays unresolved; it is never guessed. Pages where less than 60% of glyphs resolve
 keep the raw text (`low-coverage`).
@@ -134,6 +136,14 @@ When one outline stands for several characters (ک/ك, ی/ي, ە/ه), the choice
 2. The word list. Each combination of the word's letters is tried, and the most frequent known
    word wins (source `wordlist`).
 3. Otherwise the Sorani letter, with an `ambiguous` warning.
+
+Some producers (Word among them) write a ToUnicode map that numbers letters in glyph order, so
+the initial, medial and final forms of one letter carry different letters. The font's GSUB table
+still says which glyphs are forms of one letter, and whether that letter joins on both sides.
+Before the pages are read, KurdPDF reads up to 40 sample pages and picks, for each such group, the
+letter that makes the most words known to the word list; a choice is kept only when enough words
+support it. Groups without a choice stay unresolved. Without an imported word list this step is
+skipped with a `wordlist-needed` warning.
 
 Every line is shaped back with HarfBuzz and compared with the drawn glyphs. Lines of five or more
 glyphs that score below `--min-verification` give a `low-verification` warning.

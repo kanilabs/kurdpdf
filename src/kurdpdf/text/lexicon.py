@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
+from zimankit.skills_ckb.morphology import CkbAnalyzer
 from zimankit.skills_ckb.orthography import normalize_word
 
 from ..config import user_data_dir
@@ -28,6 +29,7 @@ from ..errors import InputError
 
 LEXICON_NAME = "lexicon-ckb.tsv.gz"
 WORDS_MEMBER = "kurdish_words_ckb.parquet"
+MIN_STEM = 3  # letters a stem found by the morphological analyser needs to count
 SKIP_TIERS = {"bronze"}  # the bundle's lowest tier is mostly unchecked web text
 # The commonest Sorani function words, used only when no word list has been imported.
 FALLBACK_WORDS = (
@@ -56,6 +58,7 @@ def key(word: str) -> str:
 class Lexicon:
     words: dict[str, int] = field(default_factory=dict)  # normalized word -> frequency
     source: str = "fallback"
+    _analyzer: CkbAnalyzer | None = field(default=None, repr=False, compare=False)
 
     def __len__(self) -> int:
         return len(self.words)
@@ -66,6 +69,19 @@ class Lexicon:
 
     def __contains__(self, word: str) -> bool:
         return self.frequency(word) > 0
+
+    def recognises(self, word: str) -> bool:
+        """True when the word is listed, or zimankit's analyser finds a listed stem in it (an
+        inflected form such as کتێبەکانمان of کتێب)."""
+        if self.frequency(word) > 0:
+            return True
+        if self._analyzer is None:
+            self._analyzer = CkbAnalyzer(_Analysed(self))
+        try:
+            best = self._analyzer.best(word)
+        except Exception:  # an odd token must not stop the lookup
+            return False
+        return best is not None and best.lemma != word and len(best.lemma) >= MIN_STEM and best.lemma in self
 
     @classmethod
     def fallback(cls) -> Lexicon:
@@ -94,6 +110,25 @@ class Lexicon:
             for word, freq in sorted(self.words.items(), key=lambda kv: (-kv[1], kv[0])):
                 fh.write(f"{word}\t{freq}\n")
         tmp.replace(path)
+
+
+@dataclass(slots=True)
+class _Analysed:
+    """The word list as zimankit's analyser expects it (no part-of-speech data)."""
+
+    lexicon: Lexicon
+
+    def __contains__(self, word: str) -> bool:
+        return self.lexicon.frequency(word) > 0
+
+    def freq(self, word: str) -> int:
+        return self.lexicon.frequency(word)
+
+    def pos_of(self, word: str) -> set[str]:
+        return set()
+
+    def gender_of(self, word: str) -> str | None:
+        return None
 
 
 def load_lexicon(path: str | Path | None = None) -> Lexicon:

@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page) and 9 (layout: tables and prose columns) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) and 10 (accuracy: word-list letters for glyph-order maps) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -20,6 +20,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - ruled tables (`layout/tables.py`): grids from PyMuPDF `find_tables(strategy="lines")` (structure only, its text is never used), glyphs placed by centre, columns rebuilt from positions; table blocks with `cells` in JSON, pipe tables in Markdown, DOCX tables, tab-separated TXT rows; `--no-tables`
 - TXT, Markdown, DOCX (`w:bidi`, `w:rtl`, `w:cs` font, `ku-Arab-IQ`) and JSON export; JSON Schema in `data/kurdpdf.schema.json`
 - the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
+- glyph-order ToUnicode maps (phase 10): failed joining groups become `MapCheck.variables`; a probe pass over up to 40 sample pages picks one letter per group with the word list (`text/ambiguity.py:choose_letters`, source `wordlist`); `wordlist-needed` without an imported list
 - the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ)

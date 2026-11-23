@@ -33,6 +33,7 @@ from ..model import Document
 
 MAX_JOBS = 8  # finished results kept in memory; older ones are dropped
 DEFAULT_MAX_UPLOAD_MB = 200
+DRAIN_LIMIT = 64 * 1024 * 1024  # an oversized body up to this size is read and dropped before the 413
 LAYERS = ("best", "text", "resolved", "raw")
 TYPES = {
     "txt": "text/plain; charset=utf-8",
@@ -270,6 +271,10 @@ class Handler(BaseHTTPRequestHandler):
             raise RequestError(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required") from None
         if length > self.server.app.max_upload:
             self.close_connection = True
+            # Read (and drop) the body first, so the client gets the message, not a broken pipe.
+            left = length if length <= DRAIN_LIMIT else 0
+            while left > 0 and (chunk := self.rfile.read(min(left, 1 << 16))):
+                left -= len(chunk)
             limit = self.server.app.max_upload // (1024 * 1024)
             raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"the file is larger than {limit} MB")
         data = self.rfile.read(length)

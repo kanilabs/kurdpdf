@@ -113,8 +113,9 @@ def test_pages_option(server, latin_pdf):
 
 
 def test_upload_limits(server):
-    res, data = request(server, "POST", "/api/jobs", body=b"x" * (1024 * 1024 + 1))
-    assert res.status == 413 and "1 MB" in json.loads(data)["error"]
+    for _ in range(5):  # the server reads the body before answering: a 413, never a broken pipe
+        res, data = request(server, "POST", "/api/jobs", body=b"x" * (1024 * 1024 + 1))
+        assert res.status == 413 and "1 MB" in json.loads(data)["error"]
     assert request(server, "POST", "/api/jobs", body=b"")[0].status == 400
     assert request(server, "POST", "/api/jobs?ocr=sometimes", body=b"%PDF")[0].status == 400
 

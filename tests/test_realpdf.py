@@ -210,3 +210,12 @@ def test_font_with_only_quotation_marks_is_not_a_legacy_font():
     assert quotes.font_class == FontClass.LATIN
     assert any(f.font_class == FontClass.C4 for f in doc.fonts)  # the book's Ali-K fonts stay C4
     assert any("«" in p.resolved and "»" in p.resolved for p in doc.pages)
+
+
+def test_regular_spans_do_not_go_to_the_bold_subset():
+    # Shasanam Goran regular and bold: the bold program's face names include the family name, and
+    # the regular map gives some forms presentation code points; both maps are good
+    doc = KurdPDF(REAL_PDFS / "corpus/037_20200330_20200330_1335.pdf", ocr="never").extract(pages=[69])
+    shasanam = [f for f in doc.fonts if f.name.startswith("Shasanam") and f.font_class != FontClass.UNUSED]
+    assert shasanam and all(f.font_class in (FontClass.C1, FontClass.C3) for f in shasanam)  # not C2
+    assert "يملك رجل من أهل بيتي" in doc.pages[0].resolved

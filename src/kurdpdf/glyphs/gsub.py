@@ -16,6 +16,7 @@ document (``text/ambiguity.py:choose_letters``).
 from __future__ import annotations
 
 import struct
+import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field
 
@@ -126,10 +127,18 @@ class MapCheck:
         return f"ToUnicode disagrees with the font's own joining forms in {self.bad_groups} of {self.checked} letters"
 
 
+def _base(value: str) -> str:
+    """A presentation form (U+FB50–FDFF, U+FE70–FEFF) as its base letters: a map may give one
+    form of a letter its presentation code point and the others the letter itself."""
+    if value and ("\ufb50" <= value[0] <= "\ufdff" or "\ufe70" <= value[0] <= "\ufeff"):
+        return unicodedata.normalize("NFKC", value[0]) + value[1:]
+    return value
+
+
 def _letter(labels: dict[int, Counter], gid: int) -> str | None:
     counter = labels.get(gid)
     if counter:
-        value = counter.most_common(1)[0][0]
+        value = _base(counter.most_common(1)[0][0])
         if value and is_arabic_letter(value[0]):
             return value
     return None

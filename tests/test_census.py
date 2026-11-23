@@ -50,6 +50,7 @@ def test_symbol_cmap_means_legacy():
 def test_symbol_cmap_latin_words_are_latin():
     # Word writes Calibri or Cambria with a symbol cmap; their text reads as words
     assert cls("compounding and derivationInflectionNounderivational", symbol_cmap=True) == FontClass.LATIN
+    assert cls("Morphological Proses", symbol_cmap=True) == FontClass.LATIN  # a bold heading in its own subset
     assert cls(" ".join(f"Page {n}" for n in range(324, 331)), symbol_cmap=True) == FontClass.LATIN
     assert cls("Page 324 Page 325", symbol_cmap=True) == FontClass.C4  # too few letters to tell
     assert cls("324 325 326", symbol_cmap=True) == FontClass.LATIN

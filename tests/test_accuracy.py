@@ -167,7 +167,12 @@ def _subset(xref, inked):
         return SimpleNamespace(width=100 if gid in inked else 0)
 
     font = SimpleNamespace(get_glyph_h_advance=lambda gid: 500, get_glyph_extents=extents)
-    return SimpleNamespace(xref=xref, names={"mirzabold"}, face=SimpleNamespace(glyph_count=900, font=font, upem=1000))
+    return SimpleNamespace(
+        xref=xref,
+        basefont="ABCDEF+Mirza-Bold",
+        names={"mirzabold"},
+        face=SimpleNamespace(glyph_count=900, font=font, upem=1000),
+    )
 
 
 def test_span_goes_to_the_subset_that_has_its_outlines():
@@ -222,3 +227,27 @@ def test_a_single_value_needs_its_own_words_not_an_ae_spelling():
         glyphs += _line(["X", "و", "باش"], 100 + 20 * i, {"X": 80})
     variables = [Variable({80: ""}, ("يه",), False)]
     assert choose_letters([order_page(glyphs)], {(1, 80): 0}, variables, lex) == {}
+
+
+# -- phase 17: one family in regular and bold, presentation forms in a good map ----------------
+
+
+def test_span_goes_to_the_font_whose_basefont_it_names():
+    # the bold program's face names include the family name; the regular span must not go to it
+    span = {"font": "Shasanam Goran", "size": 12.0, "chars": [(0xFEA3, 703, (0, 0), (0, 0, 6, 6))]}
+    bold, regular = _subset(1, {703}), _subset(2, {703})
+    bold.names, bold.basefont = {"shasanamgoran", "shasanamgoranbold"}, "ABCDEE+Shasanam Goran,Bold"
+    regular.names, regular.basefont = {"shasanamgoran", "shasanamgoranregular"}, "ABCEEE+Shasanam Goran"
+    assert match_span_font(span, [bold, regular]) is regular
+    span["font"] = "Shasanam Goran,Bold"
+    assert match_span_font(span, [bold, regular]) is bold
+
+
+def test_presentation_forms_agree_with_their_base_letter():
+    # one form of a letter mapped to its presentation code point, the others to the letter
+    groups = {n: {"init": n + 1, "medi": n + 2, "fina": n + 3} for n in range(10, 50, 10)}
+    labels = {}
+    for n, letter, form in zip(range(10, 50, 10), "ثحقل", "ﺜﺤﻘﻠ", strict=True):
+        labels |= {n: Counter({letter: 3}), n + 1: Counter({letter: 2}), n + 2: Counter({form: 1})}
+    check = check_map(groups, labels)
+    assert check.checked == 4 and not check.bad_groups and not check.wrong

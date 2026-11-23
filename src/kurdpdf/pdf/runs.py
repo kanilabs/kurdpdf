@@ -127,7 +127,9 @@ def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
         return None
     key = norm_name(span["font"])
     named = [f for f in candidates if key in f.names]
-    pool = named or candidates
+    # A bold program's face names often include the family name; the BaseFont says which it is.
+    exact = [f for f in named if norm_name(f.basefont) == key]
+    pool = exact or named or candidates
     if len(pool) == 1:
         return pool[0]
     chars = span["chars"]

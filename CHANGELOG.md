@@ -37,6 +37,9 @@ First release.
   يه) needs its own words, and ties go to the reading known as written.
 - A font that draws only quotation marks « » and other punctuation is no longer taken for a
   legacy font: « » count as punctuation, not as Latin-1 letters.
+- Text of a regular font no longer goes to its bold sibling when the bold program carries the
+  family name: the font whose BaseFont the span names comes first. A ToUnicode map that gives
+  some forms of a letter their presentation code points is no longer taken for a broken map.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

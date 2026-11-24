@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import pymupdf
@@ -23,9 +23,9 @@ from .glyphs.atlas import Atlas, default_atlas
 from .glyphs.charset import SORANI_LETTERS
 from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font
 from .glyphs.faces import face_names
-from .glyphs.fingerprint import FingerprintCache
+from .glyphs.fingerprint import FingerprintCache, outline_fingerprint
 from .glyphs.gsub import Variable, check_font
-from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, identify, load_tables, map_agreement
+from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, gid_order, identify, load_tables, map_agreement
 from .glyphs.near import near_entries, outline, reference_loader
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels
 from .glyphs.verify import Verifier
@@ -175,7 +175,10 @@ def _near_atlas(atlas: Atlas, fonts: dict[int, PdfFont], classes: dict[int, Font
 
 
 def _legacy_tables(
-    fonts: dict[int, PdfFont], infos: list[FontInfo], labels: dict[tuple[int, str], Counter] | None = None
+    fonts: dict[int, PdfFont],
+    infos: list[FontInfo],
+    labels: dict[tuple[int, str], Counter] | None = None,
+    gid_labels: dict[int, dict[int, Counter]] | None = None,
 ) -> dict[int, LegacyTable]:
     """Family tables for legacy fonts (FR-37), identified by outline fingerprints, else by name.
 
@@ -183,7 +186,9 @@ def _legacy_tables(
     and becomes C4 (a PUA ToUnicode map makes an Ali-K font look like C2). So does a Unicode font
     (C1) whose outlines match a family when its ToUnicode letters disagree with the family table
     (``legacy.map_agreement``): Ali-K fonts are also written with Arabic letters in the wrong
-    order. A name alone is trusted only for fonts already classed C4.
+    order. A name alone is trusted only for fonts already classed C4. A font whose glyph IDs
+    follow one of the family's glyph orders (``legacy.gid_order``) gets a table that reads glyphs
+    without a known outline by their glyph ID.
     """
     tables = load_tables()
     found: dict[int, LegacyTable] = {}
@@ -206,9 +211,16 @@ def _legacy_tables(
             if fi.font_class == FontClass.C4:
                 fi.evidence += "; no legacy table matched"
             continue
-        found[fi.xref] = table
         fi.font_class = FontClass.C4
         fi.evidence += f"; legacy table {table.family} v{table.version} (by {how})"
+        if table.orders and font.face is not None and (drawn := (gid_labels or {}).get(fi.xref)):
+            order, agree, total = gid_order(
+                table, drawn, lambda g, face=font.face: outline_fingerprint(face.font, g, face.upem)
+            )
+            if order is not None:
+                table = replace(table, order=order)
+                fi.evidence += f"; glyph IDs in the family order ({agree}/{total})"
+        found[fi.xref] = table
     return found
 
 
@@ -329,7 +341,7 @@ class KurdPDF:
             )
             infos = [_font_info(f) for f in fonts.values()]
             _check_maps(fonts, infos, gid_labels)
-            _legacy_tables(fonts, infos, _labels)
+            _legacy_tables(fonts, infos, _labels, gid_labels)
             return infos
         finally:
             doc.close()
@@ -431,7 +443,7 @@ class KurdPDF:
         fonts, scans, label_counts, gid_labels, dot_counts = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
         checks = _check_maps(fonts, infos, gid_labels)
-        legacy = _legacy_tables(fonts, infos, label_counts)
+        legacy = _legacy_tables(fonts, infos, label_counts, gid_labels)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = _near_atlas(self.atlas, fonts, classes, cache)
         # dots may sit on bodies drawn from a sibling subset whose map has no dot symbols

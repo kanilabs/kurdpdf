@@ -255,3 +255,17 @@ def test_halabja_family_fonts_read_through_their_legacy_table():
         assert c4 and all("legacy table halabja" in f.evidence and "by fingerprint" in f.evidence for f in c4)
         text = doc.pages[0].resolved.replace("ـ", "")
         assert doc.pages[0].coverage >= 0.99 and all(w in text for w in words)
+
+
+def test_ali_fonts_read_by_their_family_glyph_order():
+    # corpus/050 (Word, Ali-K Sahifa Bold) and 026: Word renumbers the subset codes and gives the
+    # kashida and ligatures codes such as "!", but keeps the glyph IDs of the family order
+    corpus = REAL_PDFS / "corpus"
+    for pattern, page, words in (("050_*.pdf", 5, ("پێناسەی", "نووسینی")), ("026_*.pdf", 10, ("نووسەر", "دەوڵەمەندی"))):
+        path = next(corpus.glob(pattern), None)
+        if path is None:
+            pytest.skip(f"corpus/{pattern} is not available")
+        doc = KurdPDF(path, ocr="never").extract(pages=[page])
+        assert any("glyph IDs in the family order" in f.evidence for f in doc.fonts)
+        text = doc.pages[0].resolved.replace("ـ", "")
+        assert doc.pages[0].coverage >= 0.99 and all(w in text for w in words)

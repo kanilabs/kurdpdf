@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import replace
+
 import pymupdf
 import pytest
 
 from kurdpdf import FontClass, KurdPDF
 from kurdpdf.glyphs.legacy import (
+    ORDER_MIN,
     LegacyTable,
     byte_slot,
     compose_marks,
+    gid_order,
     identify,
     load_tables,
     slot_of,
@@ -57,10 +62,65 @@ def test_halabja_family_table():
 
 
 def test_table_roundtrip(tmp_path):
-    table = LegacyTable("demo", 2, {0x41: ("ا", "isol")}, {0xF8: "below"}, {"ab" * 10: 0x41}, "demo")
+    table = LegacyTable(
+        "demo", 2, {0x41: ("ا", "isol")}, {0xF8: "below"}, {"ab" * 10: 0x41}, "demo", orders=[{3: 0x20, 4: 0x21}]
+    )
     table.save(tmp_path / "demo.json.gz")
     loaded = load_tables(str(tmp_path))["demo"]
-    assert loaded == table
+    assert loaded == table and loaded.orders == [{3: 0x20, 4: 0x21}]
+
+
+# -- glyph orders -------------------------------------------------------------------------------
+
+# a toy family: slot s draws letter s; its fonts keep glyph ID s + 3
+_ORDER_LETTERS = "ابپتجچحخدرڕزژسشعغفڤقکگلڵمنوۆەهیێ"
+_ORDER_TABLE = LegacyTable(
+    "toy",
+    1,
+    {0x20 + i: (ch, "isol") for i, ch in enumerate(_ORDER_LETTERS)},
+    orders=[{0x20 + i + 3: 0x20 + i for i in range(len(_ORDER_LETTERS))}],
+)
+
+
+def _labels(pairs):
+    """gid -> Counter of the ToUnicode value a PDF gives it (the slot written as a byte)."""
+    return {gid: Counter({chr(slot + 0x20): 3}) for gid, slot in pairs}
+
+
+def test_gid_order_accepts_a_font_in_the_family_order():
+    pairs = [(0x20 + i + 3, 0x20 + i) for i in range(20)]
+    order, agree, total = gid_order(_ORDER_TABLE, _labels(pairs), lambda g: None)
+    assert order == _ORDER_TABLE.orders[0] and agree == total == 20
+
+
+def test_gid_order_rejects_renumbered_subsets_and_thin_evidence():
+    # Word-style renumbering: codes in order of first use, glyph IDs unrelated to the slots
+    renumbered = [(0x20 + i + 3, 0x20 + (i * 7) % 30) for i in range(20)]
+    assert gid_order(_ORDER_TABLE, _labels(renumbered), lambda g: None)[0] is None
+    few = [(0x20 + i + 3, 0x20 + i) for i in range(ORDER_MIN - 1)]
+    assert gid_order(_ORDER_TABLE, _labels(few), lambda g: None)[0] is None
+
+
+def test_gid_order_counts_outlines_before_tounicode():
+    # the ToUnicode values are wrong ("!" for everything), the outlines name the slots
+    table = replace(_ORDER_TABLE, fingerprints={f"fp{i}": 0x20 + i for i in range(15)})
+    labels = {0x20 + i + 3: Counter({"!": 1}) for i in range(15)}
+    order, agree, _ = gid_order(table, labels, lambda g: f"fp{g - 0x23}")
+    assert order is not None and agree == 15
+
+
+def test_slot_for_uses_the_order_when_the_outline_is_unknown():
+    g = glyph("", 0, unicode="!", fp="unknown")
+    g.gid = 0x20 + 5 + 3
+    assert _ORDER_TABLE.slot_for(g) == slot_of("!")
+    assert replace(_ORDER_TABLE, order=_ORDER_TABLE.orders[0]).slot_for(g) == 0x20 + 5
+
+
+def test_shipped_ali_k_order_and_hand_labelled_slots():
+    k = load_tables()["ali-k"]
+    assert k.orders and k.orders[0][93] == 0x5F and k.slots[0x5F][0] == "ـ"  # Word's justification kashida
+    assert k.slots[0x01][0] == "الله" and k.slots[0x5E][0] == ","
+    assert all(t.orders for name, t in load_tables().items() if name != "halabja")
 
 
 def test_identify_by_fingerprint_then_name():

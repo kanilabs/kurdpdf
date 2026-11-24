@@ -21,7 +21,7 @@ import gzip
 import json
 import re
 from collections import Counter, defaultdict
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -39,6 +39,8 @@ MIN_SHARE = 0.3  # ... and the share of the font's fingerprints it must hold
 PRIORITY = ("ali-k", "zanest", "ali-a")  # a tie means only shared glyphs were used; prefer Kurdish
 MAP_MIN = 100  # glyphs drawn before a Unicode font's map is compared with its family table
 MAP_AGREE = 0.55  # share of them whose ToUnicode letter matches the table, below which the map is wrong
+ORDER_MIN = 10  # glyph IDs that must agree with a family glyph order before a font is read by it
+ORDER_AGREE = 0.75  # ... and the share of the compared glyph IDs that must agree
 # letters with one skeleton: Ali-K documents type ە as ة, پ as ث, ۆ as ؤ, ڕ as ر with a mark ...
 SKELETON = {
     c: k
@@ -62,8 +64,35 @@ HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from 
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.
 MARKS = {"ali-k": {0xF8: "below", 0xF2: "above", 0xE4: "above"}}  # 0xE4: the low v over ی teeth
 # Readings that override the votes. Brackets are the drawn shapes (the ordering step mirrors them);
-# Ali-K de/df are lam with a v above, which some reference fonts draw at another letter.
-EXTRA = {"ali-k": {0x28: ("(", ""), 0x29: (")", ""), 0xDE: ("ڵ", "isol"), 0xDF: ("ڵ", "fina")}}
+# Ali-K de/df are lam with a v above, which some reference fonts draw at another letter. ALI_SHARED
+# are glyphs no reference font draws, read from renders of the Ali-K and Ali-A designs: ligatures,
+# symbols (one design draws a star for *, another straight quotes) and the ornate parentheses.
+# The four thin bars at 0x0c-0x0f (joiner and direction stand-ins) are left without a reading.
+ALI_SHARED = {
+    0x01: ("الله", "liga"),
+    0x10: ("لمح", "liga"),
+    0x11: ("لمج", "liga"),
+    0x22: ('"', "isol"),
+    0x26: ("×", "isol"),
+    0x27: ("÷", "isol"),
+    0x2A: ("*", "isol"),
+    0x3C: ("“", "isol"),
+    0x3E: ("”", "isol"),
+    0x5E: (",", "isol"),
+    0x7B: ("\ufd3e", ""),
+    0x7D: ("\ufd3f", ""),
+}
+EXTRA = {
+    "ali-k": {
+        **ALI_SHARED,
+        0x04: ("پم", "liga"),
+        0x28: ("(", ""),
+        0x29: (")", ""),
+        0xDE: ("ڵ", "isol"),
+        0xDF: ("ڵ", "fina"),
+    },
+    "ali-a": {**ALI_SHARED, 0x04: ("ثم", "liga")},
+}
 PREFER_KURDISH = {"ali-k": True, "ali-a": False, "zanest": True}  # Ali-A is the Arabic layout
 COMPOSE = {
     "below": {"ر": "ڕ"},
@@ -79,11 +108,17 @@ class LegacyTable:
     marks: dict[int, str] = field(default_factory=dict)  # slot -> "above" | "below"
     fingerprints: dict[str, int] = field(default_factory=dict)  # outline fingerprint -> slot
     name_hint: str = ""
+    # glyph orders of the family's fonts (glyph ID -> slot), most common first; see ``gid_order``
+    orders: list[dict[int, int]] = field(default_factory=list)
+    order: dict[int, int] | None = None  # the order one PDF font was checked to follow (not saved)
 
     def slot_for(self, g: Glyph) -> int | None:
-        """The glyph's slot: from its outline when the table knows it, else from its ToUnicode value."""
+        """The glyph's slot: from its outline when the table knows it, then from its glyph ID when
+        the font follows one of the family's glyph orders, else from its ToUnicode value."""
         if g.fingerprint and g.fingerprint in self.fingerprints:
             return self.fingerprints[g.fingerprint]
+        if self.order is not None and g.gid in self.order:
+            return self.order[g.gid]
         return slot_of(g.unicode)
 
     def to_json(self) -> dict:
@@ -95,6 +130,7 @@ class LegacyTable:
             "slots": {f"{s:#04x}": list(v) for s, v in sorted(self.slots.items())},
             "marks": {f"{s:#04x}": k for s, k in sorted(self.marks.items())},
             "fingerprints": dict(sorted(self.fingerprints.items())),
+            "orders": [{str(g): s for g, s in sorted(o.items())} for o in self.orders],
         }
 
     @classmethod
@@ -108,6 +144,7 @@ class LegacyTable:
             {int(s, 16): k for s, k in data["marks"].items()},
             {fp: int(s) for fp, s in data["fingerprints"].items()},
             data.get("name_hint", ""),
+            [{int(g): int(s) for g, s in o.items()} for o in data.get("orders", [])],
         )
 
     def save(self, path: Path) -> None:
@@ -208,6 +245,46 @@ def map_agreement(table: LegacyTable, labels: dict[str, Counter]) -> tuple[float
     return (agree / total if total else 1.0), total
 
 
+def gid_order(
+    table: LegacyTable, gid_labels: dict[int, Counter], fingerprint: Callable[[int], str | None]
+) -> tuple[dict[int, int] | None, int, int]:
+    """The family glyph order a font follows, if any: (order, glyph IDs that agree, compared).
+
+    Legacy fonts of one design keep their glyphs in a fixed order, and PDF producers keep the
+    glyph IDs when they subset them, but not always the codes: Word gives glyphs outside the
+    symbol cmap (the kashida it adds for justification, ligatures) new codes such as ``!``, and a
+    slightly re-encoded program loses its fingerprints. Each glyph ID drawn is compared with an
+    order by the slot its outline names, else by the slot its ToUnicode value names; a glyph ID
+    counts once. An order needs ``ORDER_MIN`` glyph IDs that agree and ``ORDER_AGREE`` of those
+    compared, so a renumbered subset or a design in another order is not read by it.
+    """
+
+    def same(a: int, b: int) -> bool:
+        return (
+            a == b
+            or (a in table.slots and table.slots[a] == table.slots.get(b))
+            or (a in table.marks and table.marks[a] == table.marks.get(b))
+        )
+
+    known: dict[int, int] = {}
+    for gid, values in gid_labels.items():
+        slot = table.fingerprints.get(fingerprint(gid) or "")
+        if slot is None:
+            slot = slot_of(values.most_common(1)[0][0])
+        if slot is not None and (slot in table.slots or slot in table.marks):
+            known[gid] = slot
+    best: tuple[dict[int, int] | None, int, int] = (None, 0, 0)
+    for order in table.orders:
+        compared = [g for g in known if g in order]
+        agree = sum(same(known[g], order[g]) for g in compared)
+        if agree > best[1]:
+            best = (order, agree, len(compared))
+    order, agree, total = best
+    if order is None or agree < ORDER_MIN or agree < ORDER_AGREE * total:
+        return None, agree, total
+    return order, agree, total
+
+
 # -- marks --------------------------------------------------------------------------------------
 
 
@@ -287,6 +364,7 @@ def derive_tables(
     ref, used = _reference_votes(reference)
     slot_votes: dict[str, dict[int, Counter]] = defaultdict(lambda: defaultdict(Counter))
     fp_slots: dict[str, dict[str, set[int]]] = defaultdict(lambda: defaultdict(set))
+    orders: dict[str, Counter] = defaultdict(Counter)
     stats: Counter = Counter({"reference": used})
     for path in iter_font_files(legacy):
         try:
@@ -297,11 +375,13 @@ def derive_tables(
         if family is None or family in HAND_LABELLED:
             continue
         stats[family] += 1
-        for cp in loaded.face.unicodes:
+        order: dict[int, int] = {}
+        for cp in sorted(loaded.face.unicodes):
             slot = code_slot(cp)
             gid = loaded.font.get_nominal_glyph(cp)
             if slot is None or gid is None:
                 continue
+            order.setdefault(gid, slot)
             fp = outline_fingerprint(loaded.font, gid, loaded.upem)
             if fp is None:
                 continue
@@ -309,6 +389,7 @@ def derive_tables(
             if fp in ref:
                 for reading, n in ref[fp].items():
                     slot_votes[family][slot][reading] += n
+        orders[family][tuple(sorted(order.items()))] += 1
     tables = {}
     for family, fps in fp_slots.items():
         prefer = PREFER_KURDISH.get(family, True)
@@ -318,6 +399,8 @@ def derive_tables(
         for s in marks:
             slots.pop(s, None)
         table = LegacyTable(family, version, slots, marks, name_hint=NAME_HINTS[family])
+        # most common first; ties by the order itself so a rebuild gives the same table
+        table.orders = [dict(o) for o, _ in sorted(orders[family].items(), key=lambda kv: (-kv[1], kv[0]))]
         for fp, ss in fps.items():
             readings = {slots.get(s, ("?", str(s)) if s not in marks else ("mark", marks[s])) for s in ss}
             if len(readings) == 1:  # one outline at slots that disagree tells nothing

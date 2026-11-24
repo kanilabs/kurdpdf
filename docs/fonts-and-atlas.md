@@ -73,6 +73,15 @@ fewer than 55% of at least 100 glyphs have a ToUnicode letter with the same skel
 table's letter, the map is in some other order: the font becomes C4 and is read through the table
 (evidence `ToUnicode agrees with the … outlines for only …`).
 
+The fonts of one Ali-K, Ali-A or Zanest design keep their glyphs in a fixed order, and PDF
+producers keep the glyph IDs when they subset a font, though not always its codes: Word renumbers
+the codes in order of use and gives glyphs outside the symbol cmap (its justification kashida,
+ligatures) codes such as `!`. The tables record the glyph orders of the family's fonts. A PDF font
+is checked against them by the slot its outlines or its ToUnicode values name for each glyph ID;
+when at least 10 glyph IDs, and three quarters of those compared, agree with one order, glyphs
+without a known outline take their slot from their glyph ID (evidence `glyph IDs in the family
+order`). Fonts in another order, or subsets renumbered from scratch, are not read by it.
+
 The Halabja family (HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular,
 NesrinRegular, NaliRegular) is one byte encoding drawn by six designs. Its outlines match no
 Unicode font, so its table was read from renders of the glyphs, not derived (`HAND_LABELLED`).
@@ -96,7 +105,8 @@ do not join left is not a word space.
 
    Fonts are sorted into families by name with `NAME_HINTS` in `glyphs/legacy.py`; add a pattern
    for the new family there (and to `PRIORITY` if it shares outlines with another family).
-3. Slots no reference glyph matches can be set by hand in `EXTRA`, and mark glyphs in `MARKS`. A
+3. Slots no reference glyph matches can be set by hand in `EXTRA` (`ALI_SHARED` holds the ligatures
+   and symbols Ali-K and Ali-A share; glyph orders are collected by `derive_tables`), and mark glyphs in `MARKS`. A
    family no reference font matches at all goes in `HAND_LABELLED` and its table is written by hand
    (`LegacyTable(...).save(...)`) from renders of its glyphs.
 4. Make a PDF with the font in `temp-different-pdf-files/` (never committed), run

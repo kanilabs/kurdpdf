@@ -51,6 +51,11 @@ First release.
 - Text of a regular font no longer goes to its bold sibling when the bold program carries the
   family name: the font whose BaseFont the span names comes first. A ToUnicode map that gives
   some forms of a letter their presentation code points is no longer taken for a broken map.
+- Ali-K, Ali-A and Zanest fonts are also read by glyph ID when a font keeps its family's glyph
+  order: Word renumbers subset codes and gives its justification kashida and ligatures codes
+  such as "!", but keeps the glyph IDs. An order is used only when at least 10 glyph IDs, and
+  three quarters of those compared, agree with it. The الله, لمح and لمج ligatures, quotes, ×, ÷
+  and the ornate parentheses are now in the Ali tables.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

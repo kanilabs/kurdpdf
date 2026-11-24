@@ -119,6 +119,13 @@ class Atlas:
     def lookup_sequence(self, fps: tuple[str, ...]) -> Entry | None:
         return self.sequences.get(fps)
 
+    def with_entries(self, extra: dict[str, Entry]) -> Atlas:
+        """A copy that also knows ``extra`` (fingerprint -> entry); this atlas is not changed."""
+        atlas = Atlas()
+        atlas.fonts, atlas.sequences, atlas.max_sequence = self.fonts, self.sequences, self.max_sequence
+        atlas.glyphs = {**self.glyphs, **extra}
+        return atlas
+
     def families(self) -> list[dict]:
         return list(self.fonts)
 

@@ -26,6 +26,7 @@ from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache
 from .glyphs.gsub import Variable, check_font
 from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, identify, load_tables, map_agreement
+from .glyphs.near import near_entries, outline, reference_loader
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
@@ -155,6 +156,22 @@ def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: di
             fi.evidence = f"{fi.evidence}; {check.evidence}"
             checks[fi.xref] = check
     return checks
+
+
+def _near_atlas(atlas: Atlas, fonts: dict[int, PdfFont], classes: dict[int, FontClass], cache: FingerprintCache):
+    """The atlas plus near matches for glyphs of Arabic-script fonts whose outlines were re-encoded
+    (``glyphs/near.py``)."""
+    if not atlas.glyphs:
+        return atlas
+    work = []
+    for x, f in fonts.items():
+        if f.face is None or classes.get(x) not in PUA_CLASSES:
+            continue
+        face = f.face
+        fps = {gid: cache.get(x, face.font, gid, face.upem) for gid in f.gids if gid >= 0}
+        work.append((fps, lambda gid, face=face: outline(face.font, gid, face.upem)))
+    extra = near_entries(atlas, work, reference_loader(atlas))
+    return atlas.with_entries(extra) if extra else atlas
 
 
 def _legacy_tables(
@@ -416,7 +433,7 @@ class KurdPDF:
         checks = _check_maps(fonts, infos, gid_labels)
         legacy = _legacy_tables(fonts, infos, label_counts)
         classes = {fi.xref: fi.font_class for fi in infos}
-        atlas = self.atlas
+        atlas = _near_atlas(self.atlas, fonts, classes, cache)
         # dots may sit on bodies drawn from a sibling subset whose map has no dot symbols
         bodies = body_letters(dot_counts) if any(dot_font(f.chars) for f in fonts.values()) else None
         contexts = {

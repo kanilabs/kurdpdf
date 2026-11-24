@@ -219,3 +219,24 @@ def test_regular_spans_do_not_go_to_the_bold_subset():
     shasanam = [f for f in doc.fonts if f.name.startswith("Shasanam") and f.font_class != FontClass.UNUSED]
     assert shasanam and all(f.font_class in (FontClass.C1, FontClass.C3) for f in shasanam)  # not C2
     assert "يملك رجل من أهل بيتي" in doc.pages[0].resolved
+
+
+def test_reencoded_unicode_font_is_read_by_near_outlines(tmp_path):
+    # corpus/033 embeds UnikurdWeb with coordinates moved by a unit; exact fingerprints miss the
+    # initial and medial tooth letters, near outlines of the reference font find them
+    from kurdpdf.glyphs.atlas import build
+
+    from .conftest import ROOT
+
+    ref = ROOT / "temp" / "fonts" / "unicode-kurdish" / "Unikurd_Web"
+    if not ref.is_dir():
+        pytest.skip("temp/fonts/unicode-kurdish/Unikurd_Web is missing")
+    atlas, _ = build([ref])
+    doc = KurdPDF(REAL_PDFS / "corpus" / "033_456789cvbn.pdf", atlas=atlas, ocr="never").extract(
+        pages=[1], keep_glyphs=True
+    )
+    page = doc.pages[0]
+    assert "نووسینی" in page.resolved and "وەرگێڕانی" in page.resolved
+    web = {f.xref for f in doc.fonts if f.name.endswith("UnikurdWeb")}
+    drawn = [g for g in page.glyphs if g.font_xref in web and not g.invisible and g.form != "mark"]
+    assert drawn and not [g for g in drawn if g.source is None]

@@ -37,6 +37,10 @@ First release.
   يه) needs its own words, and ties go to the reading known as written.
 - A font that draws only quotation marks « » and other punctuation is no longer taken for a
   legacy font: « » count as punctuation, not as Latin-1 letters.
+- Fonts that a producer re-encoded when making the PDF (coordinates moved by a unit or two) are
+  read through the atlas: glyphs without an exact match are compared with the outlines of the
+  reference font that holds most of the font's exact matches (`glyphs/near.py`). A ligature mapped
+  to لى keeps its alef maksura when the atlas knows the glyph only as لي or لی.
 - The local web page reads an oversized upload before answering 413, so the browser shows the
   size message instead of a dropped connection.
 - Text of a regular font no longer goes to its bold sibling when the bold program carries the

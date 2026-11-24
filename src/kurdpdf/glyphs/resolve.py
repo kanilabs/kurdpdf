@@ -30,6 +30,7 @@ REPLACE_MIN_COUNT = 5  # occurrences a label needs before it may overrule a C3 T
 # Sources whose characters describe what the glyph looks like. In right-to-left runs a mirrored
 # glyph (a ")" drawn for a logical "(") must be mirrored back; ToUnicode values are logical already.
 VISUAL_SOURCES = {"atlas", "self", "name", "legacy"}
+YEHS = str.maketrans("\u0649\u06cc", "\u064a\u064a")  # alef maksura, Farsi yeh -> Arabic yeh
 
 
 def clean_unicode(value: str) -> str:
@@ -306,4 +307,8 @@ def _compatible(value: str, entry: Entry) -> bool:
         return True
     if any(base.startswith(c) or c.startswith(base) for c in entry.chars if len(c) > 1 or len(base) > 1):
         return True
+    if len(base) > 1:  # ligatures are labelled from pair letters only: لى is drawn like لي or لی
+        folded = base.translate(YEHS)
+        if any(len(c) > 1 and c.translate(YEHS) == folded for c in entry.chars):
+            return True
     return not any(ch.isalnum() for ch in base)

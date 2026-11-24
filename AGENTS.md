@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps), 13 (separate dot glyphs), 14 (legacy-encoded ه in the text layer), 15 (private-use glyphs) 16 (quotation-mark fonts, choice tie-breaks) and 17 (regular and bold of one family, presentation forms in good maps) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps), 13 (separate dot glyphs), 14 (legacy-encoded ه in the text layer), 15 (private-use glyphs) 16 (quotation-mark fonts, choice tie-breaks) and 17 (regular and bold of one family, presentation forms in good maps) and 18 (near outline matches for re-encoded fonts) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -25,6 +25,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - private-use glyphs (phase 15): glyphs whose map gives U+E000–F8FF in C1–C3 fonts become word-list variables pooled by (family, value) (`extract._pua_variables`); `choose_letters` counts legacy words as known through `heh_spellings` (never with ەە) for group variables only, ties broken by words known as written
 - « » are punctuation in the census, not Latin-1 letters (phase 16): a subset drawing only quotes and spaces is `latin`, not C4 without a table
 - spans go to the font whose BaseFont they name before fonts that only share a face name (phase 17: a bold program named with its family); the map check folds presentation forms to their base letters; 12 letters are enough for a symbol-cmap font's text to read as Latin words
+- re-encoded fonts (phase 18, `glyphs/near.py`): when a C1–C3 font's glyphs miss the atlas, the atlas font holding most of its exact matches (at least 10) is loaded from its recorded path and the missing glyphs are compared by outline (same commands, every coordinate within 3 units of a 1000-unit em); a match borrows that glyph's atlas entry for the document only (`Atlas.with_entries`). Needs a user atlas whose font files are still on disk
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ); also for C1 fonts with legacy outlines whose Arabic map disagrees with the table (`map_agreement`)
 - separate dot glyphs (`glyphs/dots.py`): fonts that draw dotted letters as a dotless body plus dot glyphs (U+FBB2–FBC1) and marks; dots attach to the nearest base by ink, U+FFFD bodies become tooth or feh letters from the dots they carry across the document (pooled by fingerprint)
@@ -92,6 +93,7 @@ src/kurdpdf/
   glyphs/verify.py       shape-back verification score
   glyphs/legacy.py       C4 legacy tables: slots, identification, marks, derive_tables
   glyphs/dots.py         dotless bodies and separate dot glyphs folded into letters
+  glyphs/near.py         near outline matches against the reference font (re-encoded fonts)
   data/legacy/           shipped legacy tables (gzip JSON, derived from outlines)
   layout/order.py        lines, spaces, joiners, bidi from glyph positions
   metrics.py             CER and WER

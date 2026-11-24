@@ -82,6 +82,25 @@ ALI_SHARED = {
     0x5E: (",", "isol"),
     0x7B: ("\ufd3e", ""),
     0x7D: ("\ufd3f", ""),
+    # vowel marks with their own advance, typed after the letter
+    0xE5: ("\u064f", "mark"),
+    0xE7: ("\u064b", "mark"),
+    0xE8: ("\u064c", "mark"),
+    0xE9: ("\u0651", "mark"),
+    0xEB: ("\u064d", "mark"),
+    0xEC: ("\u0651\u064e", "mark"),
+    0xED: ("\u0651\u064f", "mark"),
+    0xEE: ("\u0651\u064b", "mark"),
+    0xEF: ("\u0651\u064c", "mark"),
+    0xF0: ("\u0651\u0650", "mark"),
+    0xF3: ("\u064f", "mark"),
+}
+# Ali-A also has fatha, sukun and kasra where Ali-K draws its v marks and ع
+ALI_A_MARKS = {
+    0xE4: ("\u064e", "mark"),
+    0xE6: ("\u0652", "mark"),
+    0xEA: ("\u0650", "mark"),
+    0xF2: ("\u064e", "mark"),
 }
 EXTRA = {
     "ali-k": {
@@ -92,7 +111,7 @@ EXTRA = {
         0xDE: ("ڵ", "isol"),
         0xDF: ("ڵ", "fina"),
     },
-    "ali-a": {**ALI_SHARED, 0x04: ("ثم", "liga")},
+    "ali-a": {**ALI_SHARED, **ALI_A_MARKS, 0x04: ("ثم", "liga")},
 }
 PREFER_KURDISH = {"ali-k": True, "ali-a": False, "zanest": True}  # Ali-A is the Arabic layout
 COMPOSE = {

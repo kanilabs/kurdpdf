@@ -108,6 +108,18 @@ def test_allah_ligature_is_in_the_atlas_and_the_self_shape_map(ref_atlas, sorani
     assert word_glyph(face.font, "ب") is not None and word_glyph(face.font, "بب") is None
 
 
+def test_shadda_with_a_vowel_is_one_mark_in_the_atlas_and_the_self_shape_map(ref_atlas, sorani_font):
+    from kurdpdf.glyphs.faces import load_face
+
+    face = load_face(sorani_font.read_bytes())
+    drawn = [gid for gid, cluster in shape(face.font, "\u0640\u0651\u064e") if cluster > 0]
+    if len(drawn) != 1:
+        pytest.skip("the test font draws shadda and fatha apart")
+    entry = Atlas.load(ref_atlas).lookup(outline_fingerprint(face.font, drawn[0], face.upem))
+    assert entry is not None and entry.chars.get("\u0651\u064e") == {"mark"}
+    assert self_shape_map(face)[drawn[0]] == ("\u0651\u064e", "mark")
+
+
 # -- resolver ------------------------------------------------------------------------------
 
 

@@ -124,6 +124,15 @@ def test_shipped_ali_k_order_and_hand_labelled_slots():
     assert all(t.orders for name, t in load_tables().items() if name != "halabja")
 
 
+def test_shipped_ali_vowel_mark_slots():
+    t = load_tables()
+    a, k = t["ali-a"], t["ali-k"]
+    assert a.slots[0xE4] == ("\u064e", "mark") and a.slots[0xEA] == ("\u0650", "mark")
+    assert a.slots[0xEC] == k.slots[0xEC] == ("\u0651\u064e", "mark")
+    assert k.slots[0xE9] == ("\u0651", "mark")
+    assert 0xE4 not in k.slots and 0xEA not in k.slots  # Ali-K draws its v marks there
+
+
 def test_identify_by_fingerprint_then_name():
     a = LegacyTable("a", 1, fingerprints={f"a{i}": i for i in range(5)} | {"shared": 9})
     b = LegacyTable("b", 1, fingerprints={"b0": 0, "shared": 9})

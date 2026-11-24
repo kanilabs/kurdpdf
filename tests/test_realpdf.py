@@ -323,3 +323,18 @@ def test_allah_discretionary_ligature_read_from_the_embedded_font():
     rabar = {f.xref for f in doc.fonts if f.name == "Rabar_007"}
     allah = [g for pg in doc.pages for g in pg.glyphs or [] if g.font_xref in rabar and g.gid == 767]
     assert len(allah) > 100 and all(g.chars == "الله" for g in allah)
+
+
+def test_vowel_marks_of_ali_a_and_shadda_ligatures_are_read():
+    # corpus/005: Ali-A spacing harakat (0xE4...) and Traditional Arabic,Bold shadda+kasra (one glyph)
+    path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/005 is not available")
+    doc = KurdPDF(path, ocr="never").extract(keep_glyphs=True, pages=[4, 11, 12])
+    names = {f.xref: f.name for f in doc.fonts}
+    glyphs = [g for pg in doc.pages for g in pg.glyphs or []]
+    ali = [g for g in glyphs if names.get(g.font_xref) == "Ali-A-Traditional" and g.gid in (226, 227, 228, 232)]
+    assert ali and all(g.source and g.chars in ("\u064e", "\u064f", "\u0652", "\u0650") for g in ali)
+    bold = [g for g in glyphs if names.get(g.font_xref) == "Traditional Arabic,Bold" and g.gid == 271]
+    assert bold and all(g.chars == "\u0651\u0650" for g in bold)
+    assert "کَفَرُوا" in doc.pages[0].text

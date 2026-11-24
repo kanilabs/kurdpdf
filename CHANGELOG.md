@@ -71,6 +71,11 @@ First release.
 - The الله and لله ligatures are read: the atlas records them from reference fonts that draw
   either word as one glyph, and an embedded font that keeps them under discretionary ligatures
   (Rabar) names its own glyph.
+- Shadda with a vowel drawn as one glyph (ّ with َ ُ ِ or tanween) is read: the atlas records these
+  mark ligatures from reference fonts, and an embedded font with a cmap names its own.
+- Ali-A and Ali-K vowel marks are in the tables: Ali-A's fatha, damma, kasra, sukun, tanween,
+  shadda and shadda pairs at 0xE4–0xF3 (spacing glyphs typed after the letter), and the ones
+  Ali-K shares at the same codes.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

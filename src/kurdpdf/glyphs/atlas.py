@@ -50,6 +50,8 @@ CONTEXT = {"isol": ("", ""), "init": ("", ZWJ), "medi": (ZWJ, ZWJ), "fina": (ZWJ
 MAX_CLASS = 6  # more characters than this for one outline in one font: the entry is dropped
 PAIR_LETTERS = SORANI_LETTERS + "كيىةأإآؤ"
 WORD_LIGATURES = ("الله", "لله")  # drawn as one glyph by many Arabic fonts
+SHADDA = "\u0651"
+SHADDA_PAIRS = tuple(SHADDA + h for h in "\u064b\u064c\u064d\u064e\u064f\u0650")  # often one glyph
 
 
 @dataclass(slots=True)
@@ -233,6 +235,8 @@ def _strings() -> Iterator[tuple[str, int, int, str]]:
         yield ch, 0, 1, "isol"
     for mark in MARKS:  # on tatweel, so HarfBuzz draws no dotted circle
         yield TATWEEL + mark, 1, 2, "mark"
+    for pair in SHADDA_PAIRS:
+        yield TATWEEL + pair, 1, 3, "markpair"
     yield TATWEEL, 0, 1, "isol"
     for a in PAIR_LETTERS:
         if joining(a) != "D":
@@ -281,6 +285,11 @@ def shape_entries(loaded: LoadedFace, font_id: int) -> tuple[dict[str, Entry], d
             f = fp(gid)
             if f and start <= cluster < end:
                 by_cluster.setdefault(cluster, []).append(f)
+        if form == "markpair":  # shadda and a vowel drawn as one glyph, or nothing
+            seqs = list(by_cluster.values())
+            if len(seqs) == 1 and len(seqs[0]) == 1:
+                _add(glyphs, sequences, seqs[0], target, "mark", font_id)
+            continue
         if "+" in form:  # pair: ligature (one cluster) or contextual alternates
             fa, fb = form.split("+")
             if len(by_cluster) == 1 and start in by_cluster:
@@ -333,7 +342,13 @@ def self_shape_map(loaded: LoadedFace) -> dict[int, tuple[str, str]]:
                 result[gid] = (target, "liga")
             continue
         direction = "rtl" if any(joining(c) != "U" or c in ARABIC_PUNCT for c in target) else "ltr"
-        for gid, cluster in shape(font, text, direction):
+        out = shape(font, text, direction)
+        if form == "markpair":
+            gids = [gid for gid, cluster in out if gid and start <= cluster < end]
+            if len(gids) == 1 and gids[0] not in result:
+                result[gids[0]] = (target, "mark")
+            continue
+        for gid, cluster in out:
             if gid and start <= cluster < end and gid not in result:
                 result[gid] = (target, form)
     return result

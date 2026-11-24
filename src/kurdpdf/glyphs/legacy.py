@@ -41,6 +41,7 @@ MAP_MIN = 100  # glyphs drawn before a Unicode font's map is compared with its f
 MAP_AGREE = 0.55  # share of them whose ToUnicode letter matches the table, below which the map is wrong
 ORDER_MIN = 10  # glyph IDs that must agree with a family glyph order before a font is read by it
 ORDER_AGREE = 0.75  # ... and the share of the compared glyph IDs that must agree
+ORDER_COVER = 0.95  # share of a font's drawn glyphs a table must read to be chosen by glyph order alone
 # letters with one skeleton: Ali-K documents type ە as ة, پ as ث, ۆ as ؤ, ڕ as ر with a mark ...
 SKELETON = {
     c: k
@@ -283,6 +284,50 @@ def gid_order(
     if order is None or agree < ORDER_MIN or agree < ORDER_AGREE * total:
         return None, agree, total
     return order, agree, total
+
+
+def by_glyph_order(
+    tables: dict[str, LegacyTable],
+    gid_labels: dict[int, Counter],
+    fingerprint: Callable[[int], str | None],
+    chars: Iterable[str],
+    rank: Callable[[str], tuple],
+) -> tuple[LegacyTable | None, dict[int, int] | None, int, int]:
+    """The family of a legacy font that no fingerprint or name identifies, from its glyph order.
+
+    A design missing from the reference fonts (an Ali-K naskh named after the Arabic font it
+    imitates) still keeps the family's glyph order and slots. A table is a candidate when the font
+    follows one of its orders (``gid_order``) and the table reads ``ORDER_COVER`` of the glyphs the
+    font draws with an outline. Ali-K and Ali-A share their slots and differ in the letters drawn
+    there (ە and ة, ی and ي, پ and ث), so the candidates read the font's text and ``rank`` (a
+    language score of the text as written) chooses. Returns (table, order, agree, compared).
+    """
+    text = "".join(chars)
+    best: tuple = (None, None, 0, 0)
+    best_rank: tuple | None = None
+    for table in tables.values():
+        if not table.orders:
+            continue
+        order, agree, total = gid_order(table, gid_labels, fingerprint)
+        if order is None:
+            continue
+        drawn = read = 0
+        for gid, values in gid_labels.items():
+            if fingerprint(gid) is None:
+                continue  # blanks and fillers
+            n = sum(values.values())
+            drawn += n
+            slot = order.get(gid)
+            read += n if slot is not None and (slot in table.slots or slot in table.marks) else 0
+        if not drawn or read < ORDER_COVER * drawn:
+            continue
+        decoded = "".join(
+            " " if (s := slot_of(c)) == 0x20 else table.slots.get(s, ("", ""))[0] if s is not None else c for c in text
+        )
+        r = rank(decoded)
+        if best_rank is None or r > best_rank:
+            best, best_rank = (table, order, agree, total), r
+    return best
 
 
 # -- marks --------------------------------------------------------------------------------------

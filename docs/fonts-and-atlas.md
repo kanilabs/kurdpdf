@@ -82,6 +82,13 @@ when at least 10 glyph IDs, and three quarters of those compared, agree with one
 without a known outline take their slot from their glyph ID (evidence `glyph IDs in the family
 order`). Fonts in another order, or subsets renumbered from scratch, are not read by it.
 
+A legacy design that none of your reference fonts holds (an Ali-K naskh embedded under the name
+`TraditionalArabic`) matches no fingerprint and no name, but it keeps the family's glyph order. A
+table is then chosen when the font follows one of its orders and the table reads at least 95% of
+the glyphs the font draws. Ali-K and Ali-A share their slots and differ in the letters drawn there
+(ە and ة, ی and ي, پ and ث), so the font's text is read with each candidate and the reading
+zimankit identifies as Sorani wins (evidence `legacy table … (by glyph order, …)`).
+
 The Halabja family (HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular,
 NesrinRegular, NaliRegular) is one byte encoding drawn by six designs. Its outlines match no
 Unicode font, so its table was read from renders of the glyphs, not derived (`HAND_LABELLED`).

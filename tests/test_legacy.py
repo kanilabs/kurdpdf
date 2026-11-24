@@ -12,6 +12,7 @@ from kurdpdf import FontClass, KurdPDF
 from kurdpdf.glyphs.legacy import (
     ORDER_MIN,
     LegacyTable,
+    by_glyph_order,
     byte_slot,
     compose_marks,
     gid_order,
@@ -226,3 +227,34 @@ def test_rotated_page_reads_like_upright(tmp_path, sorani_font, ref_atlas):  # n
     doc.save(tmp_path / "r.pdf")
     page = KurdPDF(tmp_path / "r.pdf", atlas=ref_atlas).extract().pages[0]
     assert cer(page.resolved, SORANI_SAMPLE) <= 0.03
+
+
+def test_by_glyph_order_chooses_the_reading_the_rank_prefers():
+    # two families with the same slots and order, one drawing Kurdish letters, one Arabic stand-ins
+    kurdish = replace(_ORDER_TABLE, family="kurdish")
+    arabic = replace(
+        _ORDER_TABLE,
+        family="arabic",
+        slots={s: ({"ە": "ة", "ی": "ي", "پ": "ث"}.get(ch, ch), f) for s, (ch, f) in _ORDER_TABLE.slots.items()},
+    )
+    pairs = [(0x20 + i + 3, 0x20 + i) for i in range(len(_ORDER_LETTERS))]
+    labels = _labels(pairs)
+    chars = [chr(s + 0x20) for _, s in pairs]
+    tables = {"arabic": arabic, "kurdish": kurdish}
+    for prefer in ("ە", "ة"):
+        rank = lambda t, p=prefer: (p in t,)  # noqa: E731
+        table, order, agree, _ = by_glyph_order(tables, labels, lambda g: f"fp{g}", chars, rank)
+        assert table.family == ("kurdish" if prefer == "ە" else "arabic")
+        assert order == _ORDER_TABLE.orders[0] and agree == len(pairs)
+
+
+def test_by_glyph_order_needs_the_order_and_the_letters():
+    pairs = [(0x20 + i + 3, 0x20 + i) for i in range(len(_ORDER_LETTERS))]
+    chars = [chr(s + 0x20) for _, s in pairs]
+    # a table that reads only half the glyphs the font draws is no candidate
+    half = replace(_ORDER_TABLE, slots=dict(list(_ORDER_TABLE.slots.items())[:15]))
+    assert by_glyph_order({"half": half}, _labels(pairs), lambda g: f"fp{g}", chars, lambda t: (0,))[0] is None
+    # glyph IDs out of the family order
+    renumbered = [(0x20 + i + 3, 0x20 + (i * 7) % 30) for i in range(20)]
+    toy = {"toy": _ORDER_TABLE}
+    assert by_glyph_order(toy, _labels(renumbered), lambda g: f"fp{g}", chars, lambda t: (0,))[0] is None

@@ -269,3 +269,25 @@ def test_ali_fonts_read_by_their_family_glyph_order():
         assert any("glyph IDs in the family order" in f.evidence for f in doc.fonts)
         text = doc.pages[0].resolved.replace("ـ", "")
         assert doc.pages[0].coverage >= 0.99 and all(w in text for w in words)
+
+
+def test_unknown_ali_k_design_read_by_glyph_order():
+    # corpus/055 sets an Ali-K naskh design named TraditionalArabic that no reference font holds:
+    # its glyph IDs follow the Ali-K order, and the Ali-K reading is the Sorani one (not Ali-A)
+    path = next((REAL_PDFS / "corpus").glob("055_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/055 is not available")
+    doc = KurdPDF(path, ocr="never").extract(pages=[5])
+    assert any("legacy table ali-k v1 (by glyph order" in f.evidence for f in doc.fonts)
+    text = doc.pages[0].resolved.replace("ـ", "")
+    assert doc.pages[0].coverage >= 0.99 and all(w in text for w in ("نەخۆشییەکە", "جۆرەکانی"))
+
+
+def test_table_of_contents_leaders_in_a_symbol_cmap_font_are_latin():
+    # corpus/050: Word wrote Calibri with a symbol cmap for dot leaders (… and .) and figures
+    path = next((REAL_PDFS / "corpus").glob("050_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/050 is not available")
+    doc = KurdPDF(path, ocr="never").extract(pages=[24])
+    assert [f.font_class for f in doc.fonts if f.name == "Calibri"] == [FontClass.LATIN]
+    assert doc.pages[0].coverage >= 0.99

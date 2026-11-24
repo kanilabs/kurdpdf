@@ -56,6 +56,12 @@ First release.
   such as "!", but keeps the glyph IDs. An order is used only when at least 10 glyph IDs, and
   three quarters of those compared, agree with it. The الله, لمح and لمج ligatures, quotes, ×, ÷
   and the ornate parentheses are now in the Ali tables.
+- An Ali-K or Ali-A design that no reference font holds (an Ali-K naskh named after Traditional
+  Arabic) is identified by its glyph order: a table is a candidate when the font follows one of
+  its orders and the table reads nearly all its glyphs, and between Ali-K and Ali-A, which share
+  their slots, the reading zimankit identifies as Sorani wins.
+- Dot leaders (…) and figures in a symbol-cmap Latin font (Calibri in a Word table of contents)
+  are read as Latin, not taken for a legacy font.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

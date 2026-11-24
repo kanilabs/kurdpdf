@@ -32,7 +32,7 @@ MIN_WORD_LETTERS = 12  # letters in words before a symbol-cmap font's text can c
 VOWELS = (0.25, 0.6)  # share of vowels among the letters of Latin-script words
 SHARE_FLIPS = 0.25  # case changes per letter (an initial capital after a lowercase letter is one)
 SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
-NUMBER_MARKS = frozenset(" .,:;/-()%")
+NUMBER_MARKS = frozenset(" .,:;/-()%…")  # … : dot leaders of a table of contents
 SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
 QUOTES = frozenset("«»")  # Latin-1 punctuation that Kurdish text uses as itself
 

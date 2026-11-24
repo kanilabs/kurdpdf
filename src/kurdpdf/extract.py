@@ -25,7 +25,16 @@ from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache, outline_fingerprint
 from .glyphs.gsub import Variable, check_font
-from .glyphs.legacy import MAP_AGREE, MAP_MIN, LegacyTable, gid_order, identify, load_tables, map_agreement
+from .glyphs.legacy import (
+    MAP_AGREE,
+    MAP_MIN,
+    LegacyTable,
+    by_glyph_order,
+    gid_order,
+    identify,
+    load_tables,
+    map_agreement,
+)
 from .glyphs.near import near_entries, outline, reference_loader
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels
 from .glyphs.verify import Verifier
@@ -43,7 +52,7 @@ from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
 from .text.ambiguity import choose_letters, settle
 from .text.lexicon import Lexicon, load_lexicon
-from .text.orthography import Orthography, zimankit_version
+from .text.orthography import Orthography, sorani_rank, zimankit_version
 
 SCANNED_IMAGE_SHARE = 0.5  # image area / page area above which a text-less page counts as scanned
 NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontClass.C6}
@@ -174,6 +183,11 @@ def _near_atlas(atlas: Atlas, fonts: dict[int, PdfFont], classes: dict[int, Font
     return atlas.with_entries(extra) if extra else atlas
 
 
+def _fingerprinter(face) -> Callable[[int], str | None]:
+    """Outline fingerprints of a face's glyphs by glyph ID."""
+    return lambda gid: outline_fingerprint(face.font, gid, face.upem)
+
+
 def _legacy_tables(
     fonts: dict[int, PdfFont],
     infos: list[FontInfo],
@@ -188,7 +202,9 @@ def _legacy_tables(
     (``legacy.map_agreement``): Ali-K fonts are also written with Arabic letters in the wrong
     order. A name alone is trusted only for fonts already classed C4. A font whose glyph IDs
     follow one of the family's glyph orders (``legacy.gid_order``) gets a table that reads glyphs
-    without a known outline by their glyph ID.
+    without a known outline by their glyph ID. A C4 font no fingerprint or name identifies gets
+    the table whose glyph order it follows and whose reading of its text is most Sorani
+    (``legacy.by_glyph_order``).
     """
     tables = load_tables()
     found: dict[int, LegacyTable] = {}
@@ -207,16 +223,22 @@ def _legacy_tables(
             if total < MAP_MIN or share >= MAP_AGREE:
                 continue
             fi.evidence += f"; ToUnicode agrees with the {table.family} outlines for only {share:.0%} of {total} glyphs"
+        drawn = (gid_labels or {}).get(fi.xref)
+        fingerprint = _fingerprinter(font.face) if font.face is not None else None
+        if table is None and fi.font_class == FontClass.C4 and fingerprint and drawn:
+            table, order, agree, total = by_glyph_order(tables, drawn, fingerprint, font.chars, sorani_rank)
+            if table is not None:
+                fi.evidence += f"; legacy table {table.family} v{table.version} (by glyph order, {agree}/{total})"
+                found[fi.xref] = replace(table, order=order)
+                continue
         if table is None or (how == "name" and fi.font_class != FontClass.C4):
             if fi.font_class == FontClass.C4:
                 fi.evidence += "; no legacy table matched"
             continue
         fi.font_class = FontClass.C4
         fi.evidence += f"; legacy table {table.family} v{table.version} (by {how})"
-        if table.orders and font.face is not None and (drawn := (gid_labels or {}).get(fi.xref)):
-            order, agree, total = gid_order(
-                table, drawn, lambda g, face=font.face: outline_fingerprint(face.font, g, face.upem)
-            )
+        if table.orders and fingerprint and drawn:
+            order, agree, total = gid_order(table, drawn, fingerprint)
             if order is not None:
                 table = replace(table, order=order)
                 fi.evidence += f"; glyph IDs in the family order ({agree}/{total})"

@@ -15,7 +15,7 @@ from kurdpdf.layout.order import order_page
 from kurdpdf.metrics import cer
 from kurdpdf.text.ambiguity import settle
 from kurdpdf.text.lexicon import Lexicon, import_lexicon, load_lexicon
-from kurdpdf.text.orthography import RULES, Orthography, heh_spellings, parse_rules
+from kurdpdf.text.orthography import RULES, Orthography, heh_spellings, parse_rules, sorani_rank
 
 from .conftest import SORANI_SAMPLE
 from .test_resolution import _shaped, ref_atlas, visual  # noqa: F401  (ref_atlas is a fixture)
@@ -252,3 +252,11 @@ def test_heh_spellings_skip_double_ae():
     # word lists carry runs like ئەەەەن from stretched text; they must not confirm a reading
     assert heh_spellings("خهڵکه") == ["خەڵکە", "خەڵکه", "خهڵکە"]
     assert "ئەەەەن" not in heh_spellings("ئههههن") and "کۆمەەە" not in heh_spellings("کۆمههه")
+
+
+def test_sorani_rank_tells_kurdish_letters_from_arabic_stand_ins():
+    # the same Ali-K / Ali-A slots read with Kurdish letters and with Arabic ones (not normalized)
+    kurdish = "ئەگەر چاوەڕێی ئەوە بکەین کە نەخۆشییەکە بڵاوبێتەوە، دەبێ پێشتر خۆمان ئامادە بکەین"
+    arabic = kurdish.translate(str.maketrans({"ە": "ة", "ی": "ي", "پ": "ث", "گ": "ط", "چ": "ض", "ۆ": "ؤ"}))
+    assert sorani_rank(kurdish) > sorani_rank(arabic)
+    assert sorani_rank(kurdish)[0]

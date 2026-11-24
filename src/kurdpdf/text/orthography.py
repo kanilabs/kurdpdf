@@ -52,6 +52,7 @@ LEGACY_RATIO = 5  # word-final ه per ە above which a text is legacy encoded de
 MAX_HEH = 6  # ه letters inside one word that are tried (2**6 spellings)
 MIN_LEGACY_WORDS = 3  # words the ە reading fixes before the word list calls a text legacy encoded
 MIN_LID_WORDS = 3  # shorter lines take the page language
+LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
 
 
 def zimankit_version() -> str:
@@ -241,6 +242,19 @@ def _identify(text: str) -> str:
     except Exception:  # language ID is a gate, never a reason to fail a page
         return ""
     return "" if result.lang in ("und", "", None) else result.lang
+
+
+def sorani_rank(text: str) -> tuple[bool, float]:
+    """How Sorani the text reads as written: (identified as Sorani, zimankit's Sorani score).
+
+    Unlike the gate of the orthography layer, the text is not normalized first: it compares
+    readings that differ exactly in the letters normalization would fold (ە and ة, ی and ي).
+    """
+    try:
+        result = zimankit.identify(_PROTECTED.sub(" ", text[:LID_SAMPLE]))
+    except Exception:  # a choice between readings, never a reason to fail
+        return False, 0.0
+    return result.lang == "ckb", float((result.scores or {}).get("ckb", 0.0))
 
 
 def _word(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_tatweel: bool) -> str:

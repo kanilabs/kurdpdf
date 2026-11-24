@@ -291,3 +291,35 @@ def test_table_of_contents_leaders_in_a_symbol_cmap_font_are_latin():
     doc = KurdPDF(path, ocr="never").extract(pages=[24])
     assert [f.font_class for f in doc.fonts if f.name == "Calibri"] == [FontClass.LATIN]
     assert doc.pages[0].coverage >= 0.99
+
+
+def test_empty_space_glyph_in_a_broken_map_is_blank():
+    # corpus/005: Traditional Arabic,Bold maps its empty space glyph (gid 3) to ي
+    path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/005 is not available")
+    doc = KurdPDF(path, ocr="never").extract(keep_glyphs=True, pages=[11, 12])
+    xrefs = {f.xref for f in doc.fonts if f.name == "Traditional Arabic,Bold"}
+    spaces = [g for pg in doc.pages for g in pg.glyphs or [] if g.font_xref in xrefs and g.gid == 3]
+    assert spaces and all(g.source == "blank" and not g.chars for g in spaces)
+
+
+def test_names_and_web_footers_in_symbol_cmap_fonts_are_latin():
+    # corpus/017: Calibri,Bold author names with capitals; corpus/033: www.… footers with page numbers
+    for prefix, page, name in (("017", 3, "Calibri,Bold"), ("033", 2, "TimesNewRoman")):
+        path = next((REAL_PDFS / "corpus").glob(f"{prefix}_*.pdf"), None)
+        if path is None:
+            pytest.skip(f"corpus/{prefix} is not available")
+        doc = KurdPDF(path, ocr="never").extract(pages=[page])
+        assert {f.font_class for f in doc.fonts if f.name == name} == {FontClass.LATIN}
+
+
+def test_allah_discretionary_ligature_read_from_the_embedded_font():
+    # corpus/038: Rabar_007 keeps الله and لله under dlig; its glyph-order map gives يه
+    path = next((REAL_PDFS / "corpus").glob("038_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/038 is not available")
+    doc = KurdPDF(path, ocr="never").extract(keep_glyphs=True)
+    rabar = {f.xref for f in doc.fonts if f.name == "Rabar_007"}
+    allah = [g for pg in doc.pages for g in pg.glyphs or [] if g.font_xref in rabar and g.gid == 767]
+    assert len(allah) > 100 and all(g.chars == "الله" for g in allah)

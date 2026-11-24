@@ -62,6 +62,15 @@ First release.
   their slots, the reading zimankit identifies as Sorani wins.
 - Dot leaders (…) and figures in a symbol-cmap Latin font (Calibri in a Word table of contents)
   are read as Latin, not taken for a legacy font.
+- Empty glyphs (no ink) in fonts with a broken map are blanks, whatever letter the map gives
+  them (Traditional Arabic,Bold maps its space glyph to ي), and a .notdef written for a space the
+  font lacks is a blank too.
+- Latin text in symbol-cmap fonts is no longer taken for a legacy font when names repeat without
+  spaces (only lower-to-upper case changes inside a word count against Latin) or when a footer
+  holds only a web address or email and page numbers.
+- The الله and لله ligatures are read: the atlas records them from reference fonts that draw
+  either word as one glyph, and an embedded font that keeps them under discretionary ligatures
+  (Rabar) names its own glyph.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

@@ -8,7 +8,7 @@ import pymupdf
 import pytest
 
 from kurdpdf import FontClass, KurdPDF, PageMethod
-from kurdpdf.glyphs.atlas import Atlas, Entry, build, shape
+from kurdpdf.glyphs.atlas import Atlas, Entry, build, self_shape_map, shape, word_glyph
 from kurdpdf.glyphs.fingerprint import outline_fingerprint
 from kurdpdf.glyphs.gsub import check_map
 from kurdpdf.glyphs.resolve import FontContext, Resolver
@@ -93,6 +93,19 @@ def test_atlas_lookup_and_roundtrip(ref_atlas, sorani_font):
         gid = shape(face.font, text)[0][0]
         entry = atlas.lookup(outline_fingerprint(face.font, gid, face.upem))
         assert entry is not None and want in entry.chars
+
+
+def test_allah_ligature_is_in_the_atlas_and_the_self_shape_map(ref_atlas, sorani_font):
+    from kurdpdf.glyphs.faces import load_face
+
+    face = load_face(sorani_font.read_bytes())
+    gid = word_glyph(face.font, "الله")
+    if gid is None:
+        pytest.skip("the test font draws no الله ligature")
+    entry = Atlas.load(ref_atlas).lookup(outline_fingerprint(face.font, gid, face.upem))
+    assert entry is not None and entry.chars.get("الله") == {"liga"}
+    assert self_shape_map(face)[gid] == ("الله", "liga")
+    assert word_glyph(face.font, "ب") is not None and word_glyph(face.font, "بب") is None
 
 
 # -- resolver ------------------------------------------------------------------------------

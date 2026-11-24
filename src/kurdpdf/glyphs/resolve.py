@@ -51,6 +51,20 @@ def normalize_value(value: str) -> tuple[str, str]:
     return value, ""
 
 
+def draws_nothing(face: LoadedFace | None, gid: int) -> bool:
+    """True when the loaded program has the glyph and HarfBuzz finds no ink in it (a space glyph).
+
+    A face that cannot draw the glyph gives no extents, so it is not taken for a blank.
+    """
+    if face is None or gid < 0:
+        return False
+    try:
+        ext = face.font.get_glyph_extents(gid)
+    except OverflowError, ValueError:
+        return False
+    return ext is not None and ext.width == 0 and ext.height == 0
+
+
 @dataclass(slots=True)
 class FontContext:
     xref: int
@@ -155,6 +169,9 @@ class Resolver:
         cls = ctx.font_class if ctx else FontClass.C6
         value, value_form = normalize_value(clean_unicode(g.unicode))
         trusted = cls in TRUSTED_MAP
+        if g.gid == 0 and value.isspace():  # .notdef written for a space the font lacks
+            self._set(g, value, "blank", 1.0, "")
+            return
         if g.fingerprint is None:  # no outline: spaces and other blanks
             if value.isspace() or value in ("‌", "‍", "‏", "‎"):
                 self._set(g, value, "blank", 1.0, "")
@@ -162,7 +179,8 @@ class Resolver:
                 self._set(g, "", "blank", 1.0, "")  # filler glyphs (Ali-K "@"): spaced by position
             elif value and trusted:
                 self._set(g, value, "tounicode", 0.8, value_form)
-            elif not value:
+            elif not value or (ctx is not None and draws_nothing(ctx.face, g.gid)):
+                # an empty glyph (a space) is no letter, whatever a broken map says it is
                 self._set(g, "", "blank", 1.0, "")
             return
         entry = self.atlas.lookup(g.fingerprint)

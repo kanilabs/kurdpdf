@@ -35,8 +35,8 @@ kurdpdf atlas list --fonts
 ```
 
 For each font, KurdPDF shapes every Sorani and Arabic letter in each joining form, digits,
-punctuation, marks and common two-letter ligatures with HarfBuzz, and records the fingerprint of
-each glyph it draws. Fonts already in the atlas are skipped; `--fresh` starts over. Fonts without
+punctuation, marks, common two-letter ligatures and the الله and لله ligatures (also as
+discretionary ligatures) with HarfBuzz, and records the fingerprint of each glyph it draws. Fonts already in the atlas are skipped; `--fresh` starts over. Fonts without
 the Arabic-script letters are skipped.
 
 The more of the fonts used by your PDFs the atlas holds, the more glyphs can be identified.

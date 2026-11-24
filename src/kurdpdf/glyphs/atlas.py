@@ -2,7 +2,7 @@
 
 The atlas is built by shaping text with HarfBuzz on reference fonts: every letter in its four
 joining forms (ZWJ supplies the context), letter pairs for ligatures and contextual alternates,
-digits, punctuation and marks. Each drawn glyph is fingerprinted and recorded with the
+the الله and لله word ligatures, digits, punctuation and marks. Each drawn glyph is fingerprinted and recorded with the
 character(s) its cluster stands for. One fingerprint can stand for several characters (an
 ambiguity class, FR-34); multi-glyph clusters (a base plus separate dots) are kept as sequences.
 
@@ -49,6 +49,7 @@ FORMS = ("isol", "init", "medi", "fina")
 CONTEXT = {"isol": ("", ""), "init": ("", ZWJ), "medi": (ZWJ, ZWJ), "fina": (ZWJ, "")}
 MAX_CLASS = 6  # more characters than this for one outline in one font: the entry is dropped
 PAIR_LETTERS = SORANI_LETTERS + "كيىةأإآؤ"
+WORD_LIGATURES = ("الله", "لله")  # drawn as one glyph by many Arabic fonts
 
 
 @dataclass(slots=True)
@@ -195,7 +196,9 @@ class Atlas:
 # -- shaping ------------------------------------------------------------------------------
 
 
-def shape(font: hb.Font, text: str, direction: str = "rtl") -> list[tuple[int, int]]:
+def shape(
+    font: hb.Font, text: str, direction: str = "rtl", features: dict[str, bool] | None = None
+) -> list[tuple[int, int]]:
     """Shape ``text`` and return (glyph id, cluster) in visual order, one cluster per character."""
     buf = hb.Buffer()
     buf.add_str(text)
@@ -206,8 +209,17 @@ def shape(font: hb.Font, text: str, direction: str = "rtl") -> list[tuple[int, i
     else:
         buf.guess_segment_properties()
     buf.cluster_level = hb.BufferClusterLevel.MONOTONE_CHARACTERS
-    hb.shape(font, buf)
+    hb.shape(font, buf, features or {})
     return [(i.codepoint, i.cluster) for i in buf.glyph_infos]
+
+
+def word_glyph(font: hb.Font, word: str) -> int | None:
+    """The one glyph that draws ``word``, plain or as a discretionary ligature (Rabar's الله)."""
+    for features in (None, {"dlig": True}):
+        out = shape(font, word, "rtl", features)
+        if len(out) == 1 and out[0][0]:
+            return out[0][0]
+    return None
 
 
 def _strings() -> Iterator[tuple[str, int, int, str]]:
@@ -235,6 +247,8 @@ def _strings() -> Iterator[tuple[str, int, int, str]]:
                 if joining(b) != "D" and post:
                     continue
                 yield pre + a + b + post, len(pre), len(pre) + 2, f"{fa}+{fb}"
+    for word in WORD_LIGATURES:
+        yield word, 0, len(word), "word"
 
 
 def shape_entries(loaded: LoadedFace, font_id: int) -> tuple[dict[str, Entry], dict[tuple[str, ...], Entry]]:
@@ -253,6 +267,12 @@ def shape_entries(loaded: LoadedFace, font_id: int) -> tuple[dict[str, Entry], d
     for text, start, end, form in _strings():
         target = text[start:end]
         if any(ord(c) not in cmap for c in target):
+            continue
+        if form == "word":
+            gid = word_glyph(font, target)
+            f = fp(gid) if gid else None
+            if f:
+                _add(glyphs, sequences, [f], target, "liga", font_id)
             continue
         direction = "rtl" if any(joining(c) != "U" or c in ARABIC_PUNCT for c in target) else "ltr"
         out = shape(font, text, direction)  # visual order, as producers write glyphs into PDFs
@@ -306,6 +326,11 @@ def self_shape_map(loaded: LoadedFace) -> dict[int, tuple[str, str]]:
     for text, start, end, form in _strings():
         target = text[start:end]
         if "+" in form or any(ord(c) not in cmap for c in target):
+            continue
+        if form == "word":  # one glyph for the whole word, or nothing
+            gid = word_glyph(font, target)
+            if gid and gid not in result:
+                result[gid] = (target, "liga")
             continue
         direction = "rtl" if any(joining(c) != "U" or c in ARABIC_PUNCT for c in target) else "ltr"
         for gid, cluster in shape(font, text, direction):

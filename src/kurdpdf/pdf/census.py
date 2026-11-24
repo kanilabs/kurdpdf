@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from zimankit.shared_utils.normalizer import EMAIL_RE, URL_RE
+
 from ..model import FontClass
 
 PRESENTATION = ((0xFB50, 0xFDFF), (0xFE70, 0xFEFF))
@@ -30,7 +32,7 @@ SHARE_HIGH_LATIN = 0.15  # Latin-1 supplement among Latin characters: legacy Kur
 WORD = re.compile(r"[A-Za-z]+")
 MIN_WORD_LETTERS = 12  # letters in words before a symbol-cmap font's text can count as Latin words
 VOWELS = (0.25, 0.6)  # share of vowels among the letters of Latin-script words
-SHARE_FLIPS = 0.25  # case changes per letter (an initial capital after a lowercase letter is one)
+SHARE_FLIPS = 0.25  # capitals after a lowercase letter, per letter
 SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
 NUMBER_MARKS = frozenset(" .,:;/-()%…")  # … : dot leaders of a table of contents
 SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
@@ -130,20 +132,23 @@ def reads_as_latin(chars: str) -> bool:
     Word also writes plain Latin fonts (Calibri, Cambria) with a symbol cmap. Their letters carry a
     natural share of vowels and change case rarely (word spaces are not glyphs, so words run
     together). Legacy encodings use '@' for spaces, Latin-1 letters and punctuation inside words,
-    and their ASCII letters fall at random: few vowels and frequent case changes.
+    and their ASCII letters fall at random: few vowels and frequent case changes. An initial capital
+    (Martin Auer, ISBN) is no case change.
     """
     if chars.count("@") > SHARE_AT * len(chars):
         return False
     if any(c.isdigit() for c in chars) and all(c.isdigit() or c in NUMBER_MARKS for c in chars):
         return True  # page numbers and figures
+    rest = EMAIL_RE.sub(" ", URL_RE.sub(" ", chars))
+    if rest != chars and not WORD.search(rest):
+        return True  # a web address in the footer, with page numbers
     words = WORD.findall(chars)
     letters = sum(map(len, words))
     if letters < MIN_WORD_LETTERS:
         return False
     vowels = sum(c in "aeiouyAEIOUY" for w in words for c in w)
-    flips = sum(
-        a.islower() != b.islower() for w in words for a, b in zip(w, w[1:], strict=False) if b.isupper() or a.isupper()
-    )
+    # a capital after a lowercase letter: once per word in run-together words, at random in legacy text
+    flips = sum(a.islower() and b.isupper() for w in words for a, b in zip(w, w[1:], strict=False))
     symbols = sum(not (c.isalpha() or c.isdigit() or c.isspace()) for c in chars)
     return (
         VOWELS[0] <= vowels / letters <= VOWELS[1]

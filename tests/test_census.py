@@ -51,9 +51,11 @@ def test_symbol_cmap_latin_words_are_latin():
     # Word writes Calibri or Cambria with a symbol cmap; their text reads as words
     assert cls("compounding and derivationInflectionNounderivational", symbol_cmap=True) == FontClass.LATIN
     assert cls("Morphological Proses", symbol_cmap=True) == FontClass.LATIN  # a bold heading in its own subset
+    assert cls("1ISBN-10:23 Martin AuerMartin AuerMartin Auer", symbol_cmap=True) == FontClass.LATIN  # names
     assert cls(" ".join(f"Page {n}" for n in range(324, 331)), symbol_cmap=True) == FontClass.LATIN
     assert cls("Page 324 Page 325", symbol_cmap=True) == FontClass.C4  # too few letters to tell
     assert cls("324 325 326", symbol_cmap=True) == FontClass.LATIN
+    assert cls("1 www.pertwk.com  ……3 www.pertwk.com  …ًَ5 www.pertwk.com", symbol_cmap=True) == FontClass.LATIN
     # a table of contents: dot leaders (… and .) and page numbers in a symbol-cmap Calibri
     assert cls("…………………… 12 ………..……… 37 ……………. 105", symbol_cmap=True) == FontClass.LATIN
     # legacy encodings: '@' for spaces, Latin-1 letters, symbols, random case

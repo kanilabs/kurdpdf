@@ -8,9 +8,10 @@ from types import SimpleNamespace
 from kurdpdf.extract import PUA_CANDIDATES, _pua_variables
 from kurdpdf.glyphs.atlas import Atlas
 from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots
+from kurdpdf.glyphs.faces import load_face
 from kurdpdf.glyphs.gsub import Variable, check_map
 from kurdpdf.glyphs.legacy import MAP_AGREE, LegacyTable, map_agreement
-from kurdpdf.glyphs.resolve import FontContext, Resolver
+from kurdpdf.glyphs.resolve import FontContext, Resolver, draws_nothing
 from kurdpdf.layout.order import order_page
 from kurdpdf.model import FontClass
 from kurdpdf.pdf.census import text_stats
@@ -251,3 +252,25 @@ def test_presentation_forms_agree_with_their_base_letter():
         labels |= {n: Counter({letter: 3}), n + 1: Counter({letter: 2}), n + 2: Counter({form: 1})}
     check = check_map(groups, labels)
     assert check.checked == 4 and not check.bad_groups and not check.wrong
+
+
+def test_empty_glyph_is_blank_whatever_a_broken_map_says(sorani_font):
+    # corpus/005: Traditional Arabic Bold maps its space glyph (gid 3) to ي
+    face = load_face(sorani_font.read_bytes())
+    space = face.font.get_nominal_glyph(0x20)
+    letter = face.font.get_nominal_glyph(0x0628)
+    assert draws_nothing(face, space) and not draws_nothing(face, letter)
+    assert not draws_nothing(face, 10**6) and not draws_nothing(None, space)  # no glyph or no program
+    for cls, expected in ((FontClass.C2, ("", "blank")), (FontClass.C6, ("", None))):
+        g = glyph("", 10, source=None, unicode="ي")
+        g.gid, g.fingerprint = space, None  # no outline to fingerprint
+        Resolver(Atlas(), {}, {1: FontContext(1, cls, face if cls == FontClass.C2 else None)}).resolve_page([g])
+        assert (g.chars, g.source) == expected
+
+
+def test_notdef_written_for_a_space_is_a_blank():
+    # corpus/032: a legacy font without a space glyph; the producer drew .notdef for the spaces
+    g = glyph("", 10, source=None, fp="fp-notdef-box", unicode=" ")
+    g.gid = 0
+    Resolver(Atlas(), {}, {1: FontContext(1, FontClass.C4, None)}).resolve_page([g])
+    assert (g.chars, g.source) == (" ", "blank")

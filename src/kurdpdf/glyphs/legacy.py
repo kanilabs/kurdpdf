@@ -55,7 +55,10 @@ NAME_HINTS = {
     "ali-k": r"ali[-_ ]?k(?![a-z])|^al_k",
     "ali-a": r"ali[-_ ]?a(?![a-z])|^al_a",
     "zanest": r"zanest",
+    # one byte encoding drawn by six designs; "Unikurd Nali" and other Unicode fonts are not it
+    "halabja": r"(?:^|\+)(?:halabja|mewlewi|kerkuk|diyarbekir|nesrin|nali)regular",
 }
+HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from reference fonts
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.
 MARKS = {"ali-k": {0xF8: "below", 0xF2: "above", 0xE4: "above"}}  # 0xE4: the low v over ی teeth
 # Readings that override the votes. Brackets are the drawn shapes (the ordering step mirrors them);
@@ -291,7 +294,7 @@ def derive_tables(
         except Exception:
             continue
         family = family_from_name(" ".join([path.stem, path.parent.name, *face_names(loaded)]))
-        if family is None:
+        if family is None or family in HAND_LABELLED:
             continue
         stats[family] += 1
         for cp in loaded.face.unicodes:

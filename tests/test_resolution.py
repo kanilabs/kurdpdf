@@ -156,6 +156,11 @@ def test_blank_glyph_joiner_or_space():
     assert text_of(joiner) == "ە" + ZWNJ + "ک"
     space = [glyph("ک", 12), glyph(ZWNJ, 18, **blank), glyph("ە", 24)]  # fills a gap
     assert text_of(space) == "ە ک"
+    # a narrow filler without a value after ە (Halabja-family fonts) is neither a space nor a joiner
+    filler = [glyph("ک", 12), glyph("", 18, w=0.3, **blank), glyph("ە", 18.3)]
+    assert text_of(filler) == "ەک"
+    wide = [glyph("ک", 12), glyph("", 18, w=4, **blank), glyph("ە", 22)]
+    assert text_of(wide) == "ە ک"
 
 
 def test_joining_forms_veto_space_and_add_zwnj():

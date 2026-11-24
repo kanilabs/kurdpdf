@@ -73,7 +73,7 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 ## Known limits
 
 - Without an atlas built from fonts like the ones in your PDFs, broken text layers (C2) can only be partly recovered.
-- Legacy families other than Ali-K, Ali-A and Zanest (Mewlewi, Halabja) are not read yet.
+- Legacy families other than Ali-K, Ali-A, Zanest and the Halabja family (Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin) are not read yet.
 - OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](docs/ocr.md).
 - Tables without ruling lines are read as lines, row by row; tables printed sideways are not recognised.
 

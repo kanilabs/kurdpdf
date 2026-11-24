@@ -152,12 +152,14 @@ def _items(glyphs: list[Glyph], mark_unresolved: bool) -> list[Item]:
     real = [b for b in bases if b.kind != "S"]
     for g in blanks:
         # a blank glyph lying over a letter is a joiner (ZWNJ, ZWJ) that belongs to it; a blank
-        # glyph in a gap is a word space, whatever its ToUnicode value says
+        # glyph in a gap is a word space, whatever its ToUnicode value says. A filler without a
+        # value narrower than a word gap is no space (Halabja-family fonts put one after letters that
+        # do not join left, inside words as well)
         host = max(real, key=lambda b: _overlap(g, b), default=None)
         if host is not None and _overlap(g, host) > 0.5:
             if g.chars and unicodedata.category(g.chars[0]) == "Cf" and not host.text.endswith(g.chars):
                 host.text += g.chars
-        elif g.bbox[2] - g.bbox[0] > 0:
+        elif g.bbox[2] - g.bbox[0] > (0 if g.chars else SPACE_GAP * max(g.size, 1.0)):
             bases.append(Item([g], " ", x0=g.bbox[0], x1=g.bbox[2], kind="S"))
     bases.sort(key=lambda it: (it.x0, it.x1))
     for m in attached:

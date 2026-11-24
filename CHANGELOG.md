@@ -43,6 +43,11 @@ First release.
   to لى keeps its alef maksura when the atlas knows the glyph only as لي or لی.
 - The local web page reads an oversized upload before answering 413, so the browser shows the
   size message instead of a dropped connection.
+- The Halabja-family encoding is read through a shipped legacy table: HalabjaRegular,
+  MewlewiRegular, KerkukRegular, DiyarbekirRegular, NesrinRegular and NaliRegular share one byte
+  encoding with ligatures (نج, لم, ڵا ...) at their own codes. The extra "+1"/"+2" subsets, whose
+  codes the producer reassigned, are matched by outline. The narrow blank these fonts set after
+  letters that do not join left is no longer read as a word space.
 - Text of a regular font no longer goes to its bold sibling when the bold program carries the
   family name: the font whose BaseFont the span names comes first. A ToUnicode map that gives
   some forms of a letter their presentation code points is no longer taken for a broken map.

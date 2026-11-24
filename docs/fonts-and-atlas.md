@@ -13,7 +13,7 @@ cannot.
 | C1 | Unicode font with a good ToUnicode map | the map, checked against the atlas |
 | C2 | the map is wrong (U+FFFD, private-use characters, or letters that disagree with the font's own joining forms), but the program loads | the atlas by outline, labels learned from other fonts in the document, the font's own cmap and GSUB, the word list |
 | C3 | Arabic presentation forms, often in visual order | mapped back to base letters; order rebuilt from glyph positions |
-| C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A and Zanest |
+| C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A, Zanest and the Halabja family |
 | C5 | opaque program (MSTT31 fonts, Type 3) | OCR of the lines it covers |
 | C6 | no usable program (not embedded, or HarfBuzz cannot load it) | OCR |
 | latin | no Arabic-script text | the map as is |
@@ -73,6 +73,14 @@ fewer than 55% of at least 100 glyphs have a ToUnicode letter with the same skel
 table's letter, the map is in some other order: the font becomes C4 and is read through the table
 (evidence `ToUnicode agrees with the … outlines for only …`).
 
+The Halabja family (HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular,
+NesrinRegular, NaliRegular) is one byte encoding drawn by six designs. Its outlines match no
+Unicode font, so its table was read from renders of the glyphs, not derived (`HAND_LABELLED`).
+Ligatures such as نج, لم and ڵا sit at their own codes, and 0x3F is a short kashida. Producers
+split these fonts into extra subsets (`HalabjaRegular+1`, `+2`) with reassigned codes; those
+glyphs are matched by fingerprint only. The narrow blank glyph the family sets after letters that
+do not join left is not a word space.
+
 ### Adding a legacy family
 
 1. Collect the family's font files and a set of Unicode reference fonts.
@@ -88,7 +96,9 @@ table's letter, the map is in some other order: the font becomes C4 and is read 
 
    Fonts are sorted into families by name with `NAME_HINTS` in `glyphs/legacy.py`; add a pattern
    for the new family there (and to `PRIORITY` if it shares outlines with another family).
-3. Slots no reference glyph matches can be set by hand in `EXTRA`, and mark glyphs in `MARKS`.
+3. Slots no reference glyph matches can be set by hand in `EXTRA`, and mark glyphs in `MARKS`. A
+   family no reference font matches at all goes in `HAND_LABELLED` and its table is written by hand
+   (`LegacyTable(...).save(...)`) from renders of its glyphs.
 4. Make a PDF with the font in `temp-different-pdf-files/` (never committed), run
    `kurdpdf inspect`, and add a test with the expected class and text to `tests/test_realpdf.py`.
    Add a synthetic test in `tests/test_legacy.py` as well.

@@ -10,7 +10,7 @@ Kurdish PDFs break in many ways: legacy Latin-mapped fonts (Ali-K, Ali-A, Mewlew
 
 ## Status
 
-Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps), 13 (separate dot glyphs), 14 (legacy-encoded ه in the text layer), 15 (private-use glyphs) 16 (quotation-mark fonts, choice tie-breaks) and 17 (regular and bold of one family, presentation forms in good maps) and 18 (near outline matches for re-encoded fonts) are implemented. That covers:
+Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C4), 5 (exports), 6 (OCR), 7 (batch and release preparation), 8 (local web page), 9 (layout: tables and prose columns) 10 (accuracy: word-list letters for glyph-order maps), 11 (symbol-cmap Latin fonts), 12 (Ali-K fonts with wrong Arabic maps), 13 (separate dot glyphs), 14 (legacy-encoded ه in the text layer), 15 (private-use glyphs) 16 (quotation-mark fonts, choice tie-breaks) and 17 (regular and bold of one family, presentation forms in good maps) 18 (near outline matches for re-encoded fonts) and 19 (Halabja-family legacy table) are implemented. That covers:
 
 - the font census and classes, HarfBuzz faces and fingerprints
 - the glyph atlas (`kurdpdf atlas build`)
@@ -28,6 +28,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - re-encoded fonts (phase 18, `glyphs/near.py`): when a C1–C3 font's glyphs miss the atlas, the atlas font holding most of its exact matches (at least 10) is loaded from its recorded path and the missing glyphs are compared by outline (same commands, every coordinate within 3 units of a 1000-unit em); a match borrows that glyph's atlas entry for the document only (`Atlas.with_entries`). Needs a user atlas whose font files are still on disk
 - the verification threshold warning and `--strict` (exit code 6)
 - legacy tables for Ali-K, Ali-A and Zanest (`glyphs/legacy.py`, `data/legacy/`), identified by fingerprint, with mark composition (ڕ ڵ ۆ ێ); also for C1 fonts with legacy outlines whose Arabic map disagrees with the table (`map_agreement`)
+- the Halabja-family table (phase 19, `data/legacy/halabja.json.gz`, `HAND_LABELLED`): one byte encoding for HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular, NesrinRegular and NaliRegular, read from glyph renders (not derived from reference fonts); ligatures and the 0x3F kashida stub have form ""; glyphs of the "+1"/"+2" subsets (codes reassigned by the producer) are keyed by fingerprint only; a narrow blank glyph without a value (narrower than a word gap) is no space in `layout/order.py`
 - separate dot glyphs (`glyphs/dots.py`): fonts that draw dotted letters as a dotless body plus dot glyphs (U+FBB2–FBC1) and marks; dots attach to the nearest base by ink, U+FFFD bodies become tooth or feh letters from the dots they carry across the document (pooled by fingerprint)
 - symbol-cmap fonts whose text reads as Latin words or figures are `latin`, not C4 (`census.reads_as_latin`)
 - `/Rotate` pages mapped to upright coordinates
@@ -36,7 +37,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - local web page (`kurdpdf web`, `web/`): standard-library HTTP server on 127.0.0.1, per-run token (query for `/`, `X-KurdPDF-Token` header for the API), Host check against DNS rebinding, CSP with a per-response nonce, no request log; one job at a time, last 8 results in memory; uploads in a private temp folder removed after the job; `web/index.html` is self-contained and renders PDF text only with `textContent`
 - docs: `docs/` (install, usage, architecture, fonts-and-atlas, ocr, development, kurdish-support), `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`
 
-C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 lines are read by OCR. Tables for Mewlewi/Halabja are a later phase. No OCR model is shipped. See `PRD.md` section 9 if it exists locally (it is gitignored).
+C5 fuzzy matching was tried and not shipped (unreliable across designs); C5 lines are read by OCR. No OCR model is shipped. See `PRD.md` section 9 if it exists locally (it is gitignored).
 
 ## Commands
 
@@ -68,7 +69,7 @@ Filter long output (`| tail -40`). Never paste full logs or whole JSON exports i
 | C1 | Unicode font, good ToUnicode | raw text, bidi and joiner fixes (1–2) |
 | C2 | bad map (U+FFFD, PUA, letters that disagree with the font's GSUB forms) but loadable program | glyph atlas by fingerprint (2), word list (3) |
 | C3 | Arabic presentation forms, often visual order | base letters, position ordering (2) |
-| C4 | legacy Latin/symbol-mapped Kurdish font | per-font legacy table (4) |
+| C4 | legacy Latin/symbol-mapped Kurdish font | per-font legacy table (4, 19) |
 | C5 | opaque program (MSTT31, Type 3) | line or page OCR (6) |
 | C6 | no usable program (not embedded or HarfBuzz can't load it) | OCR (6) |
 | latin | no Arabic-script text | raw |

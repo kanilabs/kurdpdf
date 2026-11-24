@@ -8,6 +8,7 @@ import pytest
 from kurdpdf import FontClass, KurdPDF
 from kurdpdf.glyphs.legacy import (
     LegacyTable,
+    byte_slot,
     compose_marks,
     identify,
     load_tables,
@@ -41,6 +42,18 @@ def test_shipped_tables():
     assert k.slots[0x30] == ("٠", "isol")
     a = tables["ali-a"]
     assert a.slots[0x75][0] == "ص"  # the Arabic layout: no Kurdish letters at split votes
+
+
+def test_halabja_family_table():
+    from kurdpdf.glyphs.legacy import family_from_name
+
+    h = load_tables()["halabja"]
+    assert h.slots[byte_slot(0x3F)] == ("ـ", "")  # the narrow kashida stub
+    assert h.slots[byte_slot(0x41)] == ("ش", "medi") and h.slots[byte_slot(0xAB)] == ("ا", "isol")
+    assert len(h.fingerprints) > 600  # six designs, their +1/+2 subsets labelled by glyph
+    for name in ("ABCDEF+HalabjaRegular", "MewlewiRegular+1", "NaliRegular", "KerkukRegular"):
+        assert family_from_name(name) == "halabja"
+    assert family_from_name("UnikurdNali") is None and family_from_name("Unikurd Nali Regular") is None
 
 
 def test_table_roundtrip(tmp_path):

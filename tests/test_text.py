@@ -120,6 +120,37 @@ def test_legacy_kurdish_lines_on_a_foreign_page_are_fixed():
     assert langs == {"eng": 3, "ckb": 1} and text.endswith("ئەوە دەقی ئیمەیلەکەی منە بۆ نووسەر بە زمانی ئاڵمانی:")
 
 
+STANDINS = "ئةطةر بؤ نويَذ دةضيت ثيَش ئةوةى رِيَطاكة بطريت\nقال الله تعالى: ذلك الكتاب لا ريب فيه\nكيَ ئةم ذيانة دةبينيَت"
+STANDIN_WORDS = Lexicon(
+    {w: 5 for w in ("ئەگەر", "بۆ", "نوێژ", "دەچیت", "پێش", "ئەوەی", "ڕێگاکە", "بگریت", "کێ", "کی", "ژیانە", "ئەم")}
+)
+
+
+def test_arabic_keyboard_stand_ins_are_read_as_kurdish_letters():
+    text, langs = Orthography().page(STANDINS, STANDIN_WORDS)
+    lines = text.split("\n")
+    assert lines[0] == "ئەگەر بۆ نوێژ دەچیت پێش ئەوەی ڕێگاکە بگریت"
+    assert lines[2].startswith("کێ ئەم ژیانە")  # کیَ: known both ways without marks, the v reading wins
+    assert "ذلك الكتاب" in lines[1] and "الله" in lines[1]  # quoted Arabic keeps its letters and ال
+    assert langs.get("ckb", 0) >= 2
+
+
+def test_arabic_keyboard_stand_ins_need_a_page_typed_that_way_and_can_be_turned_off():
+    arabic = "قال الله تعالى: ذلك الكتاب لا ريب فيه هدى للمتقين الذين يؤمنون بالغيب"
+    assert Orthography().page(arabic, STANDIN_WORDS)[0] == arabic  # Arabic: no inner ة, no Kurdish word
+    off, _ = Orthography(parse_rules("-legacy-arabic-letters")).page(STANDINS, STANDIN_WORDS)
+    assert off.split("\n")[0] == STANDINS.split("\n")[0]  # read as Arabic, left as written
+    # without a word list, words with an inner ة (never Arabic) are still read
+    text, _ = Orthography().page("ئةطةر دةضيت بؤ ثيَشةوة دةرطاكة", None)
+    assert text.startswith("ئەگەر دەچیت") and text.endswith("پێشەوە دەرگاکە")
+
+
+def test_arabic_article_words_keep_their_bare_alef():
+    text, _ = Orthography().page("قورئان دەڵێت: قال الله تعالى و الحمد لله و ئەم کتێبە اسپ", None)
+    assert "الله" in text and "الحمد" in text and "ئالله" not in text
+    assert text.endswith("ئاسپ")  # other bare alefs still get the hamza
+
+
 # -- word list ----------------------------------------------------------------------------------
 
 

@@ -37,6 +37,10 @@ RULES: dict[str, tuple[bool, str]] = {
     "punctuation": (True, "Latin , ; ? and the Arabic percent sign to Kurdish punctuation"),
     "legacy-heh": (True, "word-final ه to ە in texts detected as legacy encoded"),
     "legacy-heh-medial": (True, "ه inside a word to ە in legacy-encoded texts, where the word list knows it"),
+    "legacy-arabic-letters": (
+        True,
+        "Arabic stand-ins of the Arabic keyboard (ة ث ض ط ذ ظ ؤ, يَ رِ لَ) to Kurdish letters in pages typed that way",
+    ),
     "initial-r": (True, "word-initial ر to ڕ"),
     "initial-hamza": (True, "ئ before a word-initial vowel"),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
@@ -51,6 +55,17 @@ _FINAL_HEH = re.compile(r"(?<=[\u0621-\u064a\u0671-\u06d3])ه(?![\u0621-\u064a\u
 LEGACY_RATIO = 5  # word-final ه per ە above which a text is legacy encoded despite a few ە
 MAX_HEH = 6  # ه letters inside one word that are tried (2**6 spellings)
 MIN_LEGACY_WORDS = 3  # words the ە reading fixes before the word list calls a text legacy encoded
+# Kurdish typed on an Arabic keyboard before Kurdish layouts: Arabic letters stand in for the
+# Kurdish ones, and a mark after a letter for the small v (ێ ڕ ڵ).
+STAND_IN_MARKS = {"يَ": "ێ", "ىَ": "ێ", "یَ": "ێ", "رِ": "ڕ", "لَ": "ڵ"}
+STAND_IN_LETTERS = str.maketrans("ةثضطذظؤكيى", "ەپچگژڤۆکیی")
+_STAND_IN_MARK = re.compile("|".join(STAND_IN_MARKS))
+_STAND_IN_LETTER = re.compile("[ثضطذظؤ]")  # letters Sorani does not write
+_STAND_IN = re.compile(_STAND_IN_LETTER.pattern + "|" + "|".join(STAND_IN_MARKS))
+_STAND_IN_WORD = re.compile(r"[\u0621-\u064a\u0671-\u06d3\u06d5\u064b-\u0652]+")  # letters and their marks
+_INNER_TEH = re.compile("ة(?=[\u064b-\u0652]*[\u0621-\u064a\u0671-\u06d3\u06d5])")  # Arabic writes it last
+MIN_STAND_IN_WORDS = 3  # words that show the stand-ins before a page is read as typed with them
+_ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
 
@@ -87,6 +102,8 @@ class Orthography:
     rules: dict[str, bool] = field(default_factory=lambda: parse_rules(None))
     _medial: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     _medial_lexicon: Lexicon | None = field(default=None, repr=False, compare=False)
+    _known: dict[str, bool] = field(default_factory=dict, repr=False, compare=False)
+    _known_lexicon: Lexicon | None = field(default=None, repr=False, compare=False)
 
     def _options(self, legacy: bool) -> CkbOrthographyOptions:
         return CkbOrthographyOptions(
@@ -104,6 +121,8 @@ class Orthography:
         the ه letters inside words of legacy-encoded text (rule ``legacy-heh-medial``).
         Returns the text and the number of lines per language.
         """
+        if self.rules["legacy-arabic-letters"]:
+            text = self._stand_ins(text, lexicon)
         lines = text.split("\n")
         found = [_identify(line) if len(line.split()) >= MIN_LID_WORDS else "" for line in lines]
         page_lang = _commonest(found) or _identify(text)
@@ -134,6 +153,48 @@ class Orthography:
                     line = _LETTERS.sub(lambda m: self._medial_heh(m.group(), words), line)
             out.append(line)
         return "\n".join(out), langs
+
+    def _stand_ins(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None) -> str:
+        """Kurdish letters for the Arabic stand-ins of a page typed on an Arabic keyboard.
+
+        The same letters are Arabic in quoted Arabic, so a word changes only when the page shows
+        the stand-ins (``MIN_STAND_IN_WORDS`` words with ة inside, or that the word list knows only
+        with Kurdish letters, more than it knows as written) and the word itself does: an inner ة,
+        which Arabic never writes, or a Kurdish spelling the word list knows where the written one
+        is unknown. The word list ignores marks, so a word whose mark reads as the small v (کیَ for
+        کێ) is known both ways; on such a page it changes when the Kurdish spelling is known.
+        """
+        inner = {w for w in _STAND_IN_WORD.findall(text) if _INNER_TEH.search(w)}
+        if not inner and not _STAND_IN.search(text):
+            return text
+        words = lexicon() if callable(lexicon) else lexicon
+        fixed: set[str] = set()
+        marks: set[str] = set()
+        listed = 0
+        if words is not None:
+            for w in set(_STAND_IN_WORD.findall(text)) - inner:
+                if not _STAND_IN.search(w):
+                    continue
+                written = self._recognises(w, words)
+                kurdish = self._recognises(stand_in_spelling(w), words)
+                if kurdish and not written:
+                    fixed.add(w)
+                elif kurdish and _STAND_IN_MARK.search(w):
+                    marks.add(w)  # no evidence either way
+                elif written and _STAND_IN_LETTER.search(w):
+                    listed += 1
+        shown = len(inner) + len(fixed)
+        if shown < MIN_STAND_IN_WORDS or shown <= listed:
+            return text
+        change = inner | fixed | marks
+        return _STAND_IN_WORD.sub(lambda m: stand_in_spelling(m.group()) if m.group() in change else m.group(), text)
+
+    def _recognises(self, word: str, lexicon: Lexicon) -> bool:
+        if self._known_lexicon is not lexicon:
+            self._known, self._known_lexicon = {}, lexicon
+        if word not in self._known:
+            self._known[word] = lexicon.recognises(word)
+        return self._known[word]
 
     def _medial_heh(self, word: str, lexicon: Lexicon) -> str:
         """The spelling of a legacy word with some inner ه read as ە that the word list knows.
@@ -176,6 +237,11 @@ class Orthography:
             pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel))
             out.append("".join(pieces))
         return "".join(out)
+
+
+def stand_in_spelling(word: str) -> str:
+    """``word`` with the Arabic-keyboard stand-ins read as the Kurdish letters (بةرضاو -> بەرچاو)."""
+    return _STAND_IN_MARK.sub(lambda m: STAND_IN_MARKS[m.group()], word).translate(STAND_IN_LETTERS)
 
 
 def heh_spellings(word: str) -> list[str]:
@@ -265,7 +331,7 @@ def _word(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_t
         options.kurdish_punctuation,
         options.legacy,
         options.fix_initial_r,
-        options.add_initial_hamza,
+        options.add_initial_hamza and not _ARTICLE.match(token),  # الله, القرآن in Kurdish text
         keep_harakat,
         keep_tatweel,
     )

@@ -338,3 +338,15 @@ def test_vowel_marks_of_ali_a_and_shadda_ligatures_are_read():
     bold = [g for g in glyphs if names.get(g.font_xref) == "Traditional Arabic,Bold" and g.gid == 271]
     assert bold and all(g.chars == "\u0651\u0650" for g in bold)
     assert "کَفَرُوا" in doc.pages[0].text
+
+
+def test_arabic_keyboard_stand_ins_are_read_in_the_text_layer(word_list):
+    # corpus/052: Kurdish typed on an Arabic keyboard (ة ض ذ for ە چ ژ, يَ for ێ) with Arabic references
+    path = next((REAL_PDFS / "corpus").glob("052_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/052 is not available")
+    page = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[49]).pages[0]
+    assert "نويَذ لة دواى كيَ" in page.resolved  # the resolved layer stays as written
+    assert page.text.startswith("نوێژ لە دوای کێ بکەم")
+    assert "سەرچاوەکان" in page.text
+    assert "القران الکریم" in page.text and "ئالقران" not in page.text  # Arabic article words keep ال

@@ -272,7 +272,7 @@ def heh_spellings(word: str) -> list[str]:
     """Spellings of a legacy-encoded word with some ه after its first letter read as ە, more ە
     first (the commoner reading in legacy text). Empty past ``MAX_HEH`` such letters. Spellings
     with ەە are left out: Sorani does not write it, and word lists carry such runs from stretched
-    or broken text."""
+    or broken text. ة counts as ە there, since word lists fold it into ە."""
     spots = [i for i, ch in enumerate(word) if ch == HEH and i > 0]
     if len(spots) > MAX_HEH:
         return []
@@ -283,7 +283,7 @@ def heh_spellings(word: str) -> list[str]:
             for i in chosen:
                 chars[i] = AE
             spelling = "".join(chars)
-            if AE + AE not in spelling:
+            if AE + AE not in spelling.replace("ة", AE):
                 out.append(spelling)
     return out
 

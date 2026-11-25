@@ -23,6 +23,10 @@ First release.
   fatha written as ا, shadda with fatha as ه) reads as the mark the font itself draws with it.
 - The text layer no longer drops a whole page when a word holds more than six inner ه, and a small
   v drawn as its own mark over ل ی و ر (read as ڵ ێ ۆ ڕ) is no longer written again after the letter; a v on the لا ligature reads ڵا (بڵاوکرێتەوە).
+- A glyph the joining-form check cannot reach (a contextual alternate, such as Sakkal Majalla's م
+  before ی) keeps its ToUnicode letter when the document itself writes its words with trusted
+  glyphs, even when the word list lacks them (مۆرفیمی beside مۆرفیمە). A word ending in ة no longer
+  counts as a legacy ە spelling with ەە, which let ة win over ە for a letter group.
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

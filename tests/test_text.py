@@ -325,3 +325,9 @@ def test_sorani_rank_tells_kurdish_letters_from_arabic_stand_ins():
     arabic = kurdish.translate(str.maketrans({"ە": "ة", "ی": "ي", "پ": "ث", "گ": "ط", "چ": "ض", "ۆ": "ؤ"}))
     assert sorani_rank(kurdish) > sorani_rank(arabic)
     assert sorani_rank(kurdish)[0]
+
+
+def test_heh_spellings_count_teh_marbuta_as_ae():
+    # word lists fold ة into ە, so ەة would pass as the ەە that Sorani does not write
+    assert heh_spellings("بەهة") == []
+    assert heh_spellings("بههة") == ["بەهة"]

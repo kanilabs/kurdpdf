@@ -10,7 +10,9 @@ wins. Words the list does not settle keep the default and are counted for a warn
 joining-form check (``glyphs/gsub.py``) has groups of glyph ids that draw one unknown letter. Every
 group takes the candidate that turns the most words of the document into known words, one group at
 a time, until no group changes. A choice the words do not support is left unresolved; before
-it is dropped, inflected forms are tried through zimankit's analyser (``Lexicon.recognises``).
+it is dropped, inflected forms are tried through zimankit's analyser (``Lexicon.recognises``), and
+a single value (a glyph the joining-form check could not reach) is also kept when its words begin
+like words the document writes with trusted glyphs.
 """
 
 from __future__ import annotations
@@ -32,6 +34,7 @@ MAX_COMBINATIONS = 64  # words with more combinations than this keep their defau
 ROUNDS = 6  # passes over the variables of choose_letters
 MIN_HITS = 3  # known words a chosen letter needs
 MIN_RATE = 0.5  # its share of known words, against the share in words without variables
+PREFIX_MIN = 4  # letters a word must begin with, through a single-value glyph, to match a document word
 
 
 @dataclass(slots=True)
@@ -132,6 +135,7 @@ def choose_letters(
     plain = plain_known = 0
     known: dict[tuple[str, bool], bool] = {}
     known_ae: dict[str, bool] = {}
+    every: list[tuple[list[Item], tuple[Token, ...]]] = []
 
     def is_known(text: str, stems: bool = False, legacy: bool = False) -> bool:
         """``legacy``: also known when an ە spelling is listed (legacy text writes ە as ه)."""
@@ -148,6 +152,7 @@ def choose_letters(
         for line in lines:
             for word in _words(line.logical):
                 toks = _tokens(word, var_of)
+                every.append((word, toks))
                 if any(isinstance(t, tuple) for t in toks):
                     words[toks] += 1
                 elif any(is_arabic_letter(c) for t in toks for c in t):  # Kurdish words without variables
@@ -193,4 +198,54 @@ def choose_letters(
         need = max(MIN_HITS, MIN_RATE * rate * total)
         if hits(v, letter) >= need or hits(v, letter, stems=True) >= need:  # stems are slow: only when needed
             chosen[v] = letter
+    singles = [v for v in index if v not in chosen and assign[v] and not variables[v].group]
+    if singles:
+        prefixes = _prefixes(every, chosen)
+        for v in singles:
+            need = max(MIN_HITS, MIN_RATE * rate * sum(words[w] for w in index[v]))
+            ws = index[v]
+            if sum(words[w] for w in ws if is_known(text(w)) or _begins(w, v, assign[v], chosen) in prefixes) >= need:
+                chosen[v] = assign[v]  # type: ignore[assignment]
     return chosen
+
+
+def _prefixes(every: list[tuple[list[Item], tuple[Token, ...]]], chosen: dict[int, str]) -> set[str]:
+    """Beginnings (``PREFIX_MIN`` letters or more) of the document's words, read up to their first
+    glyph that is still unsettled: glyphs the atlas, labels or the font resolved are drawn as
+    resolved, variables by their chosen letter."""
+    out: set[str] = set()
+    for word, toks in every:
+        lead = []
+        for it, t in zip(word, toks, strict=True):
+            if it.glyphs and it.glyphs[0].source is None:
+                break
+            if isinstance(t, str) or it.glyphs[0].source != "wordlist":
+                lead.append(it.text)
+            elif t[0] in chosen:
+                lead.append(chosen[t[0]] + t[1])
+            else:
+                break
+        form = _lookup_form("".join(lead))
+        out.update(form[:i] for i in range(PREFIX_MIN, len(form) + 1))
+    return out
+
+
+def _begins(w: tuple[Token, ...], v: int, letter: str, chosen: dict[int, str]) -> str:
+    """The word's beginning through the letter of ``v``, extended to ``PREFIX_MIN`` letters; other
+    variables by their chosen letter. Empty when the word is too short."""
+    out, letters, seen = [], 0, False
+    for t in w:
+        if isinstance(t, str):
+            chars = t
+        else:
+            chars = letter if t[0] == v else chosen.get(t[0], "\ufffd")
+        for ch in chars:
+            if seen and letters >= PREFIX_MIN:
+                break
+            out.append(ch)
+            letters += is_arabic_letter(ch)
+        seen = seen or (not isinstance(t, str) and t[0] == v)
+        if seen and letters >= PREFIX_MIN:
+            break
+    form = _lookup_form("".join(out))
+    return form if seen and sum(map(is_arabic_letter, form)) >= PREFIX_MIN else ""

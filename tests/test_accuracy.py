@@ -390,3 +390,38 @@ def test_notdef_written_for_a_space_is_a_blank():
     g.gid = 0
     Resolver(Atlas(), {}, {1: FontContext(1, FontClass.C4, None)}).resolve_page([g])
     assert (g.chars, g.source) == (" ", "blank")
+
+
+# -- phase 30: single values confirmed by the document's own words -------------------------------
+
+
+def _guessed(glyphs, gid):
+    for g in glyphs:
+        if g.gid == gid:
+            g.source = "wordlist"  # drawn with its candidate while the sample is read
+    return glyphs
+
+
+def test_a_single_value_is_kept_when_the_document_writes_the_word_with_trusted_glyphs():
+    # SakkalMajalla draws م before ی as its own glyph; the word list lacks the term مۆرفیمی, but the
+    # page writes مۆرفیمە with the plain م
+    lex = Lexicon({key(w): 10 for w in ("و", "باش")}, "test")
+    glyphs = []
+    for i in range(4):
+        glyphs += _line(["مۆرفیXی", "و", "مۆرفیمە", "باش"], 100 + 20 * i, {"X": 90})
+    variables = [Variable({90: ""}, ("م",), False)]
+    assert choose_letters([order_page(_guessed(glyphs, 90))], {(1, 90): 0}, variables, lex) == {0: "م"}
+
+
+def test_a_single_value_is_not_confirmed_by_its_own_words_or_a_short_beginning():
+    lex = Lexicon({key(w): 10 for w in ("و", "باش")}, "test")
+    glyphs = []
+    for i in range(4):  # the only مۆرفیم words hold the guessed glyph itself; نان begins with 3 letters
+        glyphs += _line(["مۆرفیXی", "مۆرفیXە", "و", "ناXی", "نانی", "باش"], 100 + 20 * i, {"X": 90})
+    variables = [Variable({90: ""}, ("م",), False)]
+    assert choose_letters([order_page(_guessed(glyphs, 90))], {(1, 90): 0}, variables, lex) == {}
+    glyphs = []
+    for i in range(4):  # a wrong value makes a beginning the document does not write
+        glyphs += _line(["مۆرفیXی", "و", "مۆرفیمە", "باش"], 100 + 20 * i, {"X": 90})
+    variables = [Variable({90: ""}, ("ن",), False)]
+    assert choose_letters([order_page(_guessed(glyphs, 90))], {(1, 90): 0}, variables, lex) == {}

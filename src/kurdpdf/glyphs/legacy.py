@@ -352,13 +352,21 @@ def by_glyph_order(
 # -- marks --------------------------------------------------------------------------------------
 
 
-def compose_marks(marks: list[tuple[Glyph, str]], glyphs: list[Glyph]) -> int:
+def compose_marks(
+    marks: list[tuple[Glyph, str]],
+    glyphs: list[Glyph],
+    ink: Callable[[Glyph], tuple[float, float, float, float] | None] | None = None,
+) -> int:
     """Fold each mark glyph into the letter it sits on (ر + v below -> ڕ). Returns the marks left over.
 
     Legacy fonts draw a mark at the pen position of its letter (the mark does not advance), and
     glyph boxes are advance boxes, not ink. So a mark belongs to the resolved legacy glyph of the
     same font on the same baseline whose origin is nearest to the mark's origin, within a fifth of
     the font size. The mark glyph then becomes a "part" of that letter.
+
+    On a ligature with more than one letter the mark could change (Ali-K's لي with the v of ێ),
+    the letter under the mark's ink takes it when ``ink`` gives ink boxes: a ligature draws its
+    letters right to left, so the mark's place across the glyph's ink picks the letter.
     """
     left = 0
     for m, kind in marks:
@@ -378,13 +386,23 @@ def compose_marks(marks: list[tuple[Glyph, str]], glyphs: list[Glyph]) -> int:
             if d <= best_d:
                 best, best_d = b, d
         table = COMPOSE[kind]
-        i = next((i for i, ch in enumerate(best.chars) if ch in table), None) if best else None
+        options = [i for i, ch in enumerate(best.chars) if ch in table] if best else []
+        i = _letter_under(m, best, options, ink) if len(options) > 1 and ink else (options[0] if options else None)
         if best is None or i is None:
             left += 1
             continue
         best.chars = best.chars[:i] + table[best.chars[i]] + best.chars[i + 1 :]
         m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", best.confidence, "part", ()
     return left
+
+
+def _letter_under(mark: Glyph, base: Glyph, options: list[int], ink: Callable) -> int:
+    """Index (one of ``options``) of the letter of a ligature that the mark's ink is drawn over."""
+    m, b = ink(mark), ink(base)
+    if m is None or b is None or b[2] <= b[0]:
+        return options[0]
+    slot = (b[2] - (m[0] + m[2]) / 2) / (b[2] - b[0]) * len(base.chars)  # letters from the right edge
+    return min(options, key=lambda i: abs(i + 0.5 - slot))
 
 
 # -- derivation (derive_tables) --------------------------------------------------------------------

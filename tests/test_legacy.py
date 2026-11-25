@@ -163,6 +163,24 @@ def test_mark_composes_with_letter_at_same_origin():
     assert left == 0 and reh.chars == "ڕ" and mark.form == "part" and mark.source == "legacy"
 
 
+def test_mark_on_a_ligature_goes_to_the_letter_under_its_ink():
+    # Ali-K's لي ligature drawn with the v at its left end, over the ي: لێ, not ڵي; with the v at
+    # the right end (over ل) it is ڵي, and without ink boxes the first letter takes it
+    inks = {}
+
+    def case(mark_x):
+        lig, mark = _legacy("لي", 10, "liga"), _legacy("", 10, "mark")
+        inks.update({id(lig): (10.0, 90.0, 18.5, 100.0), id(mark): (mark_x, 88.0, mark_x + 2.2, 90.0)})
+        assert compose_marks([(mark, "above")], [mark, lig], lambda g: inks.get(id(g))) == 0
+        return lig.chars
+
+    assert case(10.2) == "لێ"
+    assert case(16.0) == "ڵي"
+    lig, mark = _legacy("لي", 10, "liga"), _legacy("", 10, "mark")
+    compose_marks([(mark, "above")], [mark, lig])
+    assert lig.chars == "ڵي"
+
+
 def test_mark_without_letter_stays_unresolved():
     alef = _legacy("ا", 10, "fina")
     far, wrong = _legacy("", 40, "mark"), _legacy("", 10, "mark")

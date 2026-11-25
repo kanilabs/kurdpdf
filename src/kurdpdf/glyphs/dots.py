@@ -103,7 +103,7 @@ def _metrics(g: Glyph, faces: dict[int, LoadedFace | None], cache: Metrics):
     return cache[key]
 
 
-def _ink(g: Glyph, faces, cache: Metrics) -> tuple[float, float, float, float] | None:
+def ink_box(g: Glyph, faces, cache: Metrics) -> tuple[float, float, float, float] | None:
     """Ink box (x0, y0, x1, y1) of a glyph on the page, y down; its text-trace box when the font
     gives no extents. Dots are drawn high and moved down onto low letters (ں), so
     only their ink tells where they sit."""
@@ -139,14 +139,14 @@ def place_marks(glyphs: list[Glyph], faces: dict[int, LoadedFace | None], cache:
             continue
         if _metrics(m, faces, cache) is None:
             continue
-        ink = _ink(m, faces, cache)
+        ink = ink_box(m, faces, cache)
         middle, size = (ink[1] + ink[3]) / 2, max(m.size, 1.0)
         best, best_key = None, None
         for j in range(max(0, i - WINDOW), min(len(glyphs), i + WINDOW + 1)):
             b = glyphs[j]
             if j == i or abs(b.size - m.size) > 0.5 or b.invisible or not _ink_base(b):
                 continue
-            box = _ink(b, faces, cache)
+            box = ink_box(b, faces, cache)
             if box is None or not box[1] - NEAR_Y * size <= middle <= box[3] + NEAR_Y * size:
                 continue
             overlap = min(ink[2], box[2]) - max(ink[0], box[0])
@@ -190,7 +190,7 @@ def attach(
         k = None if m.invisible else kind(m)
         if k is None:
             continue
-        ink = _ink(m, faces, cache)
+        ink = ink_box(m, faces, cache)
         if ink is None:
             continue
         centre, middle, size = (ink[0] + ink[2]) / 2, (ink[1] + ink[3]) / 2, max(m.size, 1.0)
@@ -199,7 +199,7 @@ def attach(
             b = glyphs[j]
             if j == i or abs(b.size - m.size) > 0.5 or b.invisible or not base(b):
                 continue
-            box = _ink(b, faces, cache)
+            box = ink_box(b, faces, cache)
             if box is None or not box[0] - SLACK * size <= centre <= box[2] + SLACK * size:
                 continue
             if not box[1] - NEAR_Y * size <= middle <= box[3] + NEAR_Y * size:

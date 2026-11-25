@@ -16,6 +16,8 @@ First release.
   (Ali-K v-marks drawn at the pen between two letters, marks with a full advance, the v of ڕ under
   the tail of ر). A mark on the edge between two letters goes to the one whose ink reaches up to it
   (the v of ڵ beside ل's stem in Ali-K: جاڵجاڵۆکە, بەڵێ).
+  A legacy mark on a ligature goes to the letter of the ligature it is drawn over (Ali-K's لي with
+  the v of ێ: لێ, not ڵي).
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

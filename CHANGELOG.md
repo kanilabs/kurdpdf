@@ -18,6 +18,11 @@ First release.
   (the v of ڵ beside ل's stem in Ali-K: جاڵجاڵۆکە, بەڵێ).
   A legacy mark on a ligature goes to the letter of the ligature it is drawn over (Ali-K's لي with
   the v of ێ: لێ, not ڵي).
+  Marks that a font draws by raising their origin (KFGQPC KSA) join their letter's line instead of
+  making a line of their own, and a mark glyph that the PDF's map names as a letter (KFGQPC's
+  fatha written as ا, shadda with fatha as ه) reads as the mark the font itself draws with it.
+- The text layer no longer drops a whole page when a word holds more than six inner ه, and a small
+  v drawn as its own mark over ل ی و ر (read as ڵ ێ ۆ ڕ) is no longer written again after the letter; a v on the لا ligature reads ڵا (بڵاوکرێتەوە).
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

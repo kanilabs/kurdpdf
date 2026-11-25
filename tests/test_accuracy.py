@@ -226,6 +226,35 @@ def test_marks_over_two_whole_letters_go_by_the_nearer_middle():
     assert order_page(glyphs)[0].text == "بْع"
 
 
+def test_raised_marks_join_the_line_of_their_letter():
+    # KFGQPC KSA raises a mark's origin to where it is drawn, nearly a line above its letter
+    def word():
+        return [glyph("ل", 10, w=4.0), _with_gid(glyph("ُ", 11, w=0.0, y=91.0), 2), glyph("ا", 14, w=3.0)]
+
+    assert len(order_page(word())) == 2  # the mark alone makes a line
+    glyphs = word()
+    assert place_marks(glyphs, {1: _mark_face({2: (-300, 400, 0, 512, -341)})}, {}) == 1
+    assert glyphs[1].origin[1] == 100.0
+    assert [line.text for line in order_page(glyphs)] == ["الُ"]
+
+
+def test_zero_advance_glyphs_mapped_to_letters_read_as_the_marks_the_font_draws():
+    # KFGQPC KSA writes its fatha glyph with the ToUnicode value ا; its own cmap reaches it from
+    # U+064E and it has no advance
+    def resolve(advance, self_map, cls=FontClass.C1):
+        ctx = FontContext(1, cls, _mark_face({1: (-6, 449, advance)}))
+        ctx._self_map = self_map
+        g = glyph("", 10, source=None, fp="fp-kfgqpc-101", unicode="ا")
+        Resolver(Atlas(), {}, {1: ctx}).resolve_page([g])
+        return g.chars, g.source
+
+    assert resolve(0, {1: ("َ", "mark")}) == ("َ", "self")
+    assert resolve(0, {1: ("َّ", "mark")}) == ("َّ", "self")  # shadda+fatha, mapped to ه
+    assert resolve(464, {1: ("َ", "mark")}) == ("ا", "tounicode")  # a glyph with an advance keeps its map
+    assert resolve(0, {1: ("ا", "fina")}) == ("ا", "tounicode")
+    assert resolve(0, {}) == ("ا", "tounicode")
+
+
 def test_marks_on_no_letter_keep_their_box():
     # a letter mapped to a mark (a final م written as fatha) beside a comma: no letter's ink is under it
     glyphs = [glyph("،", 10, w=3.0), _with_gid(glyph("َ", 13, w=4.0), 2), glyph("ە", 17, w=4.0)]

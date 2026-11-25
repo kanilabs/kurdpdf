@@ -65,6 +65,25 @@ def draws_nothing(face: LoadedFace | None, gid: int) -> bool:
     return ext is not None and ext.width == 0 and ext.height == 0
 
 
+def mark_for_letter(ctx: FontContext, gid: int, value: str) -> tuple[str, str] | None:
+    """The mark the font itself draws with ``gid`` when a map gives that glyph a spacing letter.
+
+    KFGQPC KSA writes its fatha and shadda+fatha glyphs with ToUnicode values ا and ه; the font's
+    own cmap reaches them from the marks, and they have no advance. Only such a glyph changes: a
+    glyph with an advance, or one the font's cmap gives no mark, keeps its map value.
+    """
+    if not value or not is_arabic_letter(value[0]) or unicodedata.category(value[0]) == "Mn":
+        return None
+    hit = ctx.self_map().get(gid)
+    if not hit or hit[1] != "mark" or ctx.face is None:
+        return None
+    try:
+        advance = ctx.face.font.get_glyph_h_advance(gid)
+    except OverflowError, ValueError:
+        return None
+    return hit if advance == 0 else None
+
+
 @dataclass(slots=True)
 class FontContext:
     xref: int
@@ -204,6 +223,10 @@ class Resolver:
                     self._from_entry(g, entry, "atlas", 0.95, "", stats)
                     return
                 self._set(g, value, "tounicode", 0.9, value_form)
+                return
+            if ctx is not None and (hit := mark_for_letter(ctx, g.gid, value)):
+                stats.replaced += 1
+                self._set(g, hit[0], "self", 0.8, hit[1])
                 return
             # labels come from the document's own ToUnicode values, so they only overrule a minority
             # value when they are clear, and never inside a C1 font (its map is the label source)

@@ -131,7 +131,9 @@ def place_marks(glyphs: list[Glyph], faces: dict[int, LoadedFace | None], cache:
     (``MARK_GAP`` of the overlap share per font size) when the letter covers only part of the
     mark: Ali-K draws the v of ڵ on the edge between ل and the letter before it, overlapping both
     about equally, and only the stem of ل reaches it. A mark that lies wholly over two letters (a
-    sukun over ب under a tall ع) goes by the overlap and then the nearer middle.
+    sukun over ب under a tall ع) goes by the overlap and then the nearer middle. A placed mark
+    takes its letter's baseline: KFGQPC KSA raises each mark's origin to where it is drawn, nearly a
+    line above, and the mark would otherwise make a line of its own.
     """
     moved = 0
     for i, m in enumerate(glyphs):
@@ -165,6 +167,7 @@ def place_marks(glyphs: list[Glyph], faces: dict[int, LoadedFace | None], cache:
         if x0 >= x1:
             x0 = x1 = (best.bbox[0] + best.bbox[2]) / 2
         m.bbox = (x0, m.bbox[1], x1, m.bbox[3])
+        m.origin = (m.origin[0], best.origin[1])  # on its letter's line, however far it was raised
         moved += 1
     return moved
 

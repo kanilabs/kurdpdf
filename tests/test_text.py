@@ -299,6 +299,20 @@ def test_cli_lexicon_import_and_list(tmp_path, capsys, monkeypatch):
     assert main(["--raw", "lexicon", "import", str(tmp_path / "missing.txt")]) == 3
 
 
+def test_legacy_words_with_too_many_inner_heh_stay_as_written():
+    # past MAX_HEH inner ه there are no spellings to try
+    long = "ل" + "ه" * 7 + "ن"
+    text, _ = Orthography().page(LEGACY + " " + long, WORDS)
+    assert text.startswith("ئەوە دەقی") and long in text
+
+
+def test_small_v_composed_into_its_letter_is_not_put_back():
+    # zimankit reads ل + U+065A as ڵ; the v is in the letter now, other marks stay
+    text, _ = Orthography().page("دەولٚەتی خەلٚکی وٚ کوٚڕ بەلَٚێ بلاٚوکرێتەوە")
+    # ئ before a word-initial vowel; the v of a لا ligature comes after its alef
+    assert text == "دەوڵەتی خەڵکی ئۆ کۆڕ بەلَٚێ بڵاوکرێتەوە"
+
+
 def test_heh_spellings_skip_double_ae():
     # word lists carry runs like ئەەەەن from stretched text; they must not confirm a reading
     assert heh_spellings("خهڵکه") == ["خەڵکە", "خەڵکه", "خهڵکە"]

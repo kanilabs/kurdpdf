@@ -222,8 +222,8 @@ class Orthography:
             return self._medial[word]
         result = word
         if HEH in word[1:] and lexicon.frequency(word) == 0:
-            spellings = heh_spellings(word)
-            best = max(spellings, key=lexicon.frequency)
+            spellings = heh_spellings(word)  # empty when every spelling has ەە, or past MAX_HEH
+            best = max(spellings, key=lexicon.frequency, default=word)
             if lexicon.frequency(best) > 0:
                 result = best
             else:
@@ -368,6 +368,8 @@ def _normalize_token(
     options = CkbOrthographyOptions(
         digits="keep", kurdish_punctuation=punct, legacy=legacy, fix_initial_r=initial_r, add_initial_hamza=hamza
     )
+    # the v drawn on a لا ligature comes after its alef, which never carries one: it is ڵا
+    token = token.replace("لا" + SMALL_V, "ل" + SMALL_V + "ا")
     # zimankit trims; keep the token's own edges (a lone ZWNJ or mark must not vanish silently)
     result = normalize(token, options)
     keep = {ch for ch in token if (keep_harakat and ch in HARAKAT) or (keep_tatweel and ch == TATWEEL)}
@@ -376,8 +378,15 @@ def _normalize_token(
     return result
 
 
+SMALL_V = "\u065a"  # zimankit composes ل ی و ر with it into ڵ ێ ۆ ڕ
+V_LETTERS = frozenset("ڵێۆڕ")
+
+
 def _restore(original: str, normalized: str, keep: set[str]) -> str:
-    """Put back the marks zimankit dropped, next to the letters they belonged to."""
+    """Put back the marks zimankit dropped, next to the letters they belonged to.
+
+    A small v that zimankit composed into its letter (لٚ to ڵ) is in the letter, not dropped.
+    """
     sm = SequenceMatcher(None, original, normalized, autojunk=False)
     out = []
     for op, i1, i2, j1, j2 in sm.get_opcodes():
@@ -385,8 +394,15 @@ def _restore(original: str, normalized: str, keep: set[str]) -> str:
         if op == "equal" or op == "insert":
             out.append(normalized[j1:j2])
         elif op == "replace":
+            made = sum(ch in V_LETTERS for ch in normalized[j1:j2]) - sum(ch in V_LETTERS for ch in src)
+            marks = []
+            for ch in src:
+                if ch == SMALL_V and made > 0:
+                    made -= 1
+                elif ch in keep:
+                    marks.append(ch)
             out.append(normalized[j1:j2])
-            out.append("".join(ch for ch in src if ch in keep))
+            out.append("".join(marks))
         else:  # delete
             out.append("".join(ch for ch in src if ch in keep))
     return "".join(out)

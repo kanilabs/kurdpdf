@@ -50,6 +50,8 @@ FEH_MIN = 5  # dotted occurrences that fit a feh before a body counts as one
 FEH_STRAY = 0.1  # share of a feh's occurrences that may carry a stray mark of a neighbour
 WINDOW = 8  # glyphs before and after a dot in drawing order that may be its base
 NEAR_Y = 0.45  # font sizes a dot's ink centre may lie above or below its base's ink
+MARK_GAP = 1.0  # overlap share a mark loses per font size of vertical gap to a letter's ink
+MARK_FULL = 0.9  # overlap share from which a letter covers the mark and the gap does not count
 SLACK = 0.1  # font sizes a dot's centre may lie outside its base's ink
 
 # base letter -> {its dots and marks, sorted and joined by spaces: the letter they make}
@@ -125,7 +127,11 @@ def place_marks(glyphs: list[Glyph], faces: dict[int, LoadedFace | None], cache:
     their advance as well (the tail of ر under the next letter, where Zanest draws the v of ڕ), so
     the mark goes to the letter whose ink overlaps its ink most, and its box becomes the part of its
     ink over that letter's advance (the letter's middle when none is). A mark whose ink is on no
-    Arabic letter keeps its box.
+    Arabic letter keeps its box. The vertical gap between the inks counts against a letter
+    (``MARK_GAP`` of the overlap share per font size) when the letter covers only part of the
+    mark: Ali-K draws the v of ڵ on the edge between ل and the letter before it, overlapping both
+    about equally, and only the stem of ل reaches it. A mark that lies wholly over two letters (a
+    sukun over ب under a tall ع) goes by the overlap and then the nearer middle.
     """
     moved = 0
     for i, m in enumerate(glyphs):
@@ -146,7 +152,11 @@ def place_marks(glyphs: list[Glyph], faces: dict[int, LoadedFace | None], cache:
             overlap = min(ink[2], box[2]) - max(ink[0], box[0])
             if overlap <= 0:
                 continue
-            key = (overlap, -abs((box[0] + box[2]) / 2 - (ink[0] + ink[2]) / 2))
+            gap = max(box[1] - ink[3], ink[1] - box[3], 0.0)
+            share = overlap / max(ink[2] - ink[0], 1e-6)
+            if share < MARK_FULL:
+                share -= MARK_GAP * gap / size
+            key = (share, -abs((box[0] + box[2]) / 2 - (ink[0] + ink[2]) / 2))
             if best_key is None or key > best_key:
                 best, best_key = b, key
         if best is None:  # on no letter (a letter mapped to a mark, a mark on a digit): left alone

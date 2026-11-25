@@ -153,13 +153,14 @@ def test_dots_fold_into_the_body_whose_ink_they_sit_on():
 
 
 def _mark_face(ink):
-    """A stand-in face: glyph ID -> (x bearing, width, advance) in 2048 units to the em; other
-    glyphs have no extents (their text-trace box stands for their ink)."""
+    """A stand-in face: glyph ID -> (x bearing, width, advance[, y bearing, height]) in 2048 units
+    to the em; other glyphs have no extents (their text-trace box stands for their ink)."""
 
     def ext(gid):
         if gid not in ink:
             return None
-        return SimpleNamespace(x_bearing=ink[gid][0], width=ink[gid][1], y_bearing=1400, height=-1700)
+        y_bearing, height = ink[gid][3:5] if len(ink[gid]) > 3 else (1400, -1700)
+        return SimpleNamespace(x_bearing=ink[gid][0], width=ink[gid][1], y_bearing=y_bearing, height=height)
 
     font = SimpleNamespace(get_glyph_extents=ext, get_glyph_h_advance=lambda gid: ink.get(gid, (0, 0, 0))[2])
     return SimpleNamespace(font=font, upem=2048)
@@ -198,6 +199,31 @@ def test_marks_under_a_tail_go_to_the_letter_the_tail_belongs_to():
     face = _mark_face({2: (-710, 1160, 0), 3: (-680, 3070, 2390)})
     place_marks(glyphs, {1: face}, {})
     assert order_page(glyphs)[0].text == "رِو"
+
+
+def test_marks_between_two_letters_go_to_the_one_whose_ink_reaches_them():
+    # Ali-K draws the v of ڵ on the edge between ل and the letter before it (visual order ج َ ل),
+    # overlapping both about equally: the stem of ل reaches up to it, the body of ج stays below
+    glyphs = [
+        _with_gid(glyph("ج", 10, w=6.5), 3),
+        _with_gid(glyph("َ", 16.5, w=0.0), 2),
+        _with_gid(glyph("ل", 16.4, w=2.4), 4),
+    ]
+    face = _mark_face({2: (-340, 392, 0, 1600, -180), 3: (0, 990, 1110, 600, -900), 4: (-145, 555, 410, 1450, -1450)})
+    place_marks(glyphs, {1: face}, {})
+    assert order_page(glyphs)[0].text == "لَج"
+
+
+def test_marks_over_two_whole_letters_go_by_the_nearer_middle():
+    # a sukun wholly over ب and over the wide top of a tall ع beside it: the gap does not count
+    glyphs = [
+        _with_gid(glyph("ع", 10, w=4.0), 3),
+        _with_gid(glyph("ب", 14, w=4.0), 4),
+        _with_gid(glyph("ْ", 18, w=0.0), 2),
+    ]
+    face = _mark_face({2: (-597, 512, 0, 1300, -200), 3: (0, 1297, 683, 1500, -1500), 4: (0, 683, 683, 500, -500)})
+    place_marks(glyphs, {1: face}, {})
+    assert order_page(glyphs)[0].text == "بْع"
 
 
 def test_marks_on_no_letter_keep_their_box():

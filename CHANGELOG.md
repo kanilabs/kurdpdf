@@ -14,7 +14,8 @@ First release.
   text; pages with `/Rotate`.
 - Marks go to the letter their ink is drawn on, not the letter their advance box touches first
   (Ali-K v-marks drawn at the pen between two letters, marks with a full advance, the v of ڕ under
-  the tail of ر).
+  the tail of ر). A mark on the edge between two letters goes to the one whose ink reaches up to it
+  (the v of ڵ beside ل's stem in Ali-K: جاڵجاڵۆکە, بەڵێ).
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

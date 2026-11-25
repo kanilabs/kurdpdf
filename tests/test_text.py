@@ -156,6 +156,15 @@ def test_short_words_and_marks_alone_do_not_show_a_stand_in_page():
     assert Orthography().page("ذێ و ذێ ذەی ئاذێ", words)[0] == "ژێ و ژێ ژەی ئاژێ"  # ێ already composed
 
 
+def test_words_with_sorani_letters_read_their_stand_ins_on_any_page():
+    # one footer word typed on an Arabic keyboard on a Unicode Kurdish page: too few to show the page
+    words = Lexicon({w: 5 for w in ("ئەم", "کتێبە", "مافی", "چاپ", "پارێزراوە")})
+    page = "ئەم کتێبە حەدیث و قَالَ\nمافی چاپ پاریَزراوە"
+    text, _ = Orthography().page(page, words)
+    assert text.endswith("پارێزراوە")
+    assert "حەدیث" in text and "قَالَ" in text  # unknown in Kurdish spelling, or no Sorani letter
+
+
 def test_arabic_article_words_keep_their_bare_alef():
     text, _ = Orthography().page("قورئان دەڵێت: قال الله تعالى و الحمد لله و ئەم کتێبە اسپ", None)
     assert "الله" in text and "الحمد" in text and "ئالله" not in text

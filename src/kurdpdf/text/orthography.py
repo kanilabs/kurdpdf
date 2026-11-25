@@ -68,6 +68,7 @@ MIN_STAND_IN_WORDS = 3  # words that show the stand-ins before a page is read as
 MIN_EVIDENCE_LETTERS = 3  # shorter words show the stand-ins only with a mark (ثى, ثن of Arabic show nothing)
 _HARAKAT = re.compile("[\u064b-\u0652]")
 _KURDISH_LETTER = re.compile("[ێۆڕڵەڤپچژگ]")  # letters Arabic does not write
+_SORANI_LETTER = re.compile("[ەێۆڕڵڤ]")  # letters neither Arabic nor Persian writes
 _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
@@ -168,6 +169,10 @@ class Orthography:
         ``MIN_EVIDENCE_LETTERS`` only with a mark sequence or a Kurdish letter). The word list ignores marks, so a word
         whose mark reads as the small v (کیَ for کێ) is known both ways; on such a page it changes
         when the Kurdish spelling is known.
+
+        A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ: پاریَزراوە in a footer)
+        is Kurdish whatever the page, so it follows the same word rules on pages that do not show
+        the stand-ins.
         """
         inner = {w for w in _STAND_IN_WORD.findall(text) if _INNER_TEH.search(w)}
         if not inner and not _STAND_IN.search(text):
@@ -188,10 +193,12 @@ class Orthography:
                     marks.add(w)  # no evidence either way
                 elif written and _STAND_IN_LETTER.search(w):
                     listed += 1
+        change = inner | fixed | marks
         shown = len(inner) + sum(1 for w in fixed if _evidence(w))
         if shown < MIN_STAND_IN_WORDS or shown <= listed:
-            return text
-        change = inner | fixed | marks
+            change = {w for w in change if _SORANI_LETTER.search(w)}  # Kurdish on any page
+            if not change:
+                return text
         return _STAND_IN_WORD.sub(lambda m: stand_in_spelling(m.group()) if m.group() in change else m.group(), text)
 
     def _recognises(self, word: str, lexicon: Lexicon) -> bool:

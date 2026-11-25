@@ -84,6 +84,8 @@ First release.
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
+  A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any
+  page (پاریَزراوە for پارێزراوە in a footer).
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

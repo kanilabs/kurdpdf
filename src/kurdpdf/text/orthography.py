@@ -65,6 +65,9 @@ _STAND_IN = re.compile(_STAND_IN_LETTER.pattern + "|" + "|".join(STAND_IN_MARKS)
 _STAND_IN_WORD = re.compile(r"[\u0621-\u064a\u0671-\u06d3\u06d5\u064b-\u0652]+")  # letters and their marks
 _INNER_TEH = re.compile("ة(?=[\u064b-\u0652]*[\u0621-\u064a\u0671-\u06d3\u06d5])")  # Arabic writes it last
 MIN_STAND_IN_WORDS = 3  # words that show the stand-ins before a page is read as typed with them
+MIN_EVIDENCE_LETTERS = 3  # shorter words show the stand-ins only with a mark (ثى, ثن of Arabic show nothing)
+_HARAKAT = re.compile("[\u064b-\u0652]")
+_KURDISH_LETTER = re.compile("[ێۆڕڵەڤپچژگ]")  # letters Arabic does not write
 _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
@@ -161,8 +164,10 @@ class Orthography:
         the stand-ins (``MIN_STAND_IN_WORDS`` words with ة inside, or that the word list knows only
         with Kurdish letters, more than it knows as written) and the word itself does: an inner ة,
         which Arabic never writes, or a Kurdish spelling the word list knows where the written one
-        is unknown. The word list ignores marks, so a word whose mark reads as the small v (کیَ for
-        کێ) is known both ways; on such a page it changes when the Kurdish spelling is known.
+        is unknown (only words whose letters change count towards the page, and shorter words than
+        ``MIN_EVIDENCE_LETTERS`` only with a mark sequence or a Kurdish letter). The word list ignores marks, so a word
+        whose mark reads as the small v (کیَ for کێ) is known both ways; on such a page it changes
+        when the Kurdish spelling is known.
         """
         inner = {w for w in _STAND_IN_WORD.findall(text) if _INNER_TEH.search(w)}
         if not inner and not _STAND_IN.search(text):
@@ -183,7 +188,7 @@ class Orthography:
                     marks.add(w)  # no evidence either way
                 elif written and _STAND_IN_LETTER.search(w):
                     listed += 1
-        shown = len(inner) + len(fixed)
+        shown = len(inner) + sum(1 for w in fixed if _evidence(w))
         if shown < MIN_STAND_IN_WORDS or shown <= listed:
             return text
         change = inner | fixed | marks
@@ -237,6 +242,18 @@ class Orthography:
             pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel))
             out.append("".join(pieces))
         return "".join(out)
+
+
+def _evidence(word: str) -> bool:
+    """A word the word list knows only in its Kurdish spelling shows the stand-ins when a letter
+    changes (not only a mark: Arabic writes يَ, رِ, لَ) and it is long enough to tell, a mark
+    changes too or it holds a letter only Kurdish writes (ذيَ or ذێ for ژێ; ثى and ثن of Arabic
+    chains of narrators are none of these)."""
+    if not (_STAND_IN_LETTER.search(word) or "ة" in word):
+        return False
+    if len(_HARAKAT.sub("", word)) >= MIN_EVIDENCE_LETTERS:
+        return True
+    return bool(_STAND_IN_MARK.search(word) or _KURDISH_LETTER.search(word))
 
 
 def stand_in_spelling(word: str) -> str:

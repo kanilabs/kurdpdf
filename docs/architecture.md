@@ -39,7 +39,8 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    pass over sample pages picks the letters that make the most known words
    (`ambiguity.choose_letters`). Unresolved glyphs stay unresolved.
 6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
-   positions, not from the order in the content stream. Ruled tables (`layout/tables.py`, grids
+   positions, not from the order in the content stream. Marks go to the letter under their ink (font
+   extents), not under their advance box. Ruled tables (`layout/tables.py`, grids
    from the PDF's drawn lines) are taken out first and their glyphs placed in cells; columns are
    split at a gutter unless their rows share baselines and do not look like prose columns.
 7. **Verify** (`glyphs/verify.py`): each line's text is shaped again with the document's fonts and

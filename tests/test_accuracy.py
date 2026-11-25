@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from kurdpdf.extract import PUA_CANDIDATES, _pua_variables
 from kurdpdf.glyphs.atlas import Atlas
-from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots
+from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots, place_marks
 from kurdpdf.glyphs.faces import load_face
 from kurdpdf.glyphs.gsub import Variable, check_map
 from kurdpdf.glyphs.legacy import MAP_AGREE, LegacyTable, map_agreement
@@ -150,6 +150,67 @@ def test_dots_fold_into_the_body_whose_ink_they_sit_on():
     assert compose_dots(glyphs, fonts, {}) == 3
     assert [g.chars for g in glyphs] == ["ب", "", "ق", "", "خ", "", "ر", "\ufbb6"]
     assert glyphs[0].source == "dots" and glyphs[1].form == "part" and glyphs[5].source == "tounicode"
+
+
+def _mark_face(ink):
+    """A stand-in face: glyph ID -> (x bearing, width, advance) in 2048 units to the em; other
+    glyphs have no extents (their text-trace box stands for their ink)."""
+
+    def ext(gid):
+        if gid not in ink:
+            return None
+        return SimpleNamespace(x_bearing=ink[gid][0], width=ink[gid][1], y_bearing=1400, height=-1700)
+
+    font = SimpleNamespace(get_glyph_extents=ext, get_glyph_h_advance=lambda gid: ink.get(gid, (0, 0, 0))[2])
+    return SimpleNamespace(font=font, upem=2048)
+
+
+def _with_gid(g, gid):
+    g.gid = gid
+    return g
+
+
+def test_marks_go_to_the_letter_their_ink_is_drawn_on():
+    # Ali-K: the v-mark has no advance and sits at the pen between ذ and ی (visual order ذ َ ی),
+    # its ink pulled to the right over ی: the word is یَذ (ێژ), not یذَ
+    def word():
+        return [glyph("ذ", 533.4, w=4.2), _with_gid(glyph("َ", 537.6, w=0.0), 2), glyph("ي", 537.6, w=3.8)]
+
+    assert order_page(word())[0].text == "يذَ"  # the pen box alone touches both letters
+    glyphs = word()
+    assert place_marks(glyphs, {1: _mark_face({2: (28, 339, 0)})}, {}) == 1
+    assert glyphs[1].bbox[0] > 537.6 and glyphs[0].bbox == word()[0].bbox
+    assert order_page(glyphs)[0].text == "يَذ"
+
+
+def test_marks_with_an_advance_go_by_their_ink_too():
+    # a mark with a full advance spans ل and ا (visual order ل ا); its ink is over ل: لَا
+    glyphs = [glyph("ل", 389.6, w=2.4), _with_gid(glyph("َ", 389.6, w=7.2), 2), glyph("ا", 392.0, w=3.6)]
+    assert order_page(glyphs)[0].text == "اَل"
+    place_marks(glyphs, {1: _mark_face({2: (-158, 339, 1038)})}, {})
+    assert order_page(glyphs)[0].text == "الَ"
+
+
+def test_marks_under_a_tail_go_to_the_letter_the_tail_belongs_to():
+    # Zanest draws the v of ڕ under the tail of ر, which reaches left under the و beside it
+    # (visual order و ر): the mark's ink lies mostly in و's advance box but on ر's ink
+    glyphs = [glyph("و", 527.5, w=11.6), _with_gid(glyph("ِ", 539.1, w=0.0), 2), _with_gid(glyph("ر", 539.1, w=14.0), 3)]
+    face = _mark_face({2: (-710, 1160, 0), 3: (-680, 3070, 2390)})
+    place_marks(glyphs, {1: face}, {})
+    assert order_page(glyphs)[0].text == "رِو"
+
+
+def test_marks_on_no_letter_keep_their_box():
+    # a letter mapped to a mark (a final م written as fatha) beside a comma: no letter's ink is under it
+    glyphs = [glyph("،", 10, w=3.0), _with_gid(glyph("َ", 13, w=4.0), 2), glyph("ە", 17, w=4.0)]
+    assert place_marks(glyphs, {1: _mark_face({2: (-500, 300, 680)})}, {}) == 0
+    assert glyphs[1].bbox[0] == 13
+
+
+def test_marks_keep_their_box_without_a_face():
+    glyphs = [glyph("ذ", 10), glyph("َ", 16, w=0.0), glyph("ي", 16)]
+    assert place_marks(glyphs, {1: None}, {}) == 0
+    assert glyphs[1].bbox[0] == glyphs[1].bbox[2] == 16
 
 
 def test_dots_need_a_document_with_dot_fonts():

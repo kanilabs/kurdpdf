@@ -166,7 +166,9 @@ def _items(glyphs: list[Glyph], mark_unresolved: bool) -> list[Item]:
         if not real:
             break
         cx = (m.bbox[0] + m.bbox[2]) / 2
-        host = next((b for b in real if b.x0 - 0.5 <= cx <= b.x1 + 0.5), None)
+        host = next((b for b in real if b.x0 < cx < b.x1), None)
+        if host is None:
+            host = next((b for b in real if b.x0 - 0.5 <= cx <= b.x1 + 0.5), None)
         if host is None:
             host = min(real, key=lambda b: min(abs(cx - b.x0), abs(cx - b.x1)))
         host.glyphs.append(m)

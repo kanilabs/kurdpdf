@@ -26,7 +26,7 @@ from collections import Counter
 from collections.abc import Callable
 
 from ..model import Glyph
-from .charset import TATWEEL
+from .charset import TATWEEL, is_arabic_letter, is_mark
 from .faces import LoadedFace
 
 # dot symbols and the marks such fonts draw as separate glyphs -> what they add to a body
@@ -110,6 +110,53 @@ def _ink(g: Glyph, faces, cache: Metrics) -> tuple[float, float, float, float] |
         return g.bbox if g.bbox[2] > g.bbox[0] else None
     x0 = g.origin[0] + m[0] * g.size
     return x0, g.origin[1] - m[3] * g.size, x0 + m[1] * g.size, g.origin[1] - m[4] * g.size
+
+
+def _ink_base(g: Glyph) -> bool:
+    return bool(g.chars) and g.form not in ("part", "mark") and is_arabic_letter(g.chars[0])
+
+
+def place_marks(glyphs: list[Glyph], faces: dict[int, LoadedFace | None], cache: Metrics) -> int:
+    """Move each mark glyph's box onto the letter its ink is drawn on. Returns the marks moved.
+
+    A mark's text-trace box is its advance: without advance it is the pen position, on the edge
+    between two letters, and some legacy fonts give marks a full advance that spans the next letter
+    too (they draw the mark after its letter, with the ink pulled back over it). Letters reach past
+    their advance as well (the tail of ر under the next letter, where Zanest draws the v of ڕ), so
+    the mark goes to the letter whose ink overlaps its ink most, and its box becomes the part of its
+    ink over that letter's advance (the letter's middle when none is). A mark whose ink is on no
+    Arabic letter keeps its box.
+    """
+    moved = 0
+    for i, m in enumerate(glyphs):
+        if m.invisible or m.form == "part" or not (m.form == "mark" or is_mark(m.chars)):
+            continue
+        if _metrics(m, faces, cache) is None:
+            continue
+        ink = _ink(m, faces, cache)
+        middle, size = (ink[1] + ink[3]) / 2, max(m.size, 1.0)
+        best, best_key = None, None
+        for j in range(max(0, i - WINDOW), min(len(glyphs), i + WINDOW + 1)):
+            b = glyphs[j]
+            if j == i or abs(b.size - m.size) > 0.5 or b.invisible or not _ink_base(b):
+                continue
+            box = _ink(b, faces, cache)
+            if box is None or not box[1] - NEAR_Y * size <= middle <= box[3] + NEAR_Y * size:
+                continue
+            overlap = min(ink[2], box[2]) - max(ink[0], box[0])
+            if overlap <= 0:
+                continue
+            key = (overlap, -abs((box[0] + box[2]) / 2 - (ink[0] + ink[2]) / 2))
+            if best_key is None or key > best_key:
+                best, best_key = b, key
+        if best is None:  # on no letter (a letter mapped to a mark, a mark on a digit): left alone
+            continue
+        x0, x1 = max(ink[0], best.bbox[0]), min(ink[2], best.bbox[2])
+        if x0 >= x1:
+            x0 = x1 = (best.bbox[0] + best.bbox[2]) / 2
+        m.bbox = (x0, m.bbox[1], x1, m.bbox[3])
+        moved += 1
+    return moved
 
 
 def _unknown_mark(g: Glyph, faces, cache: Metrics) -> str | None:

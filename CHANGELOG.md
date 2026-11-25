@@ -12,6 +12,9 @@ First release.
   font's own cmap and GSUB, glyph names. Unresolved glyphs are reported, never guessed.
 - Reading order from glyph positions: lines, spaces, ZWNJ, mixed right-to-left and left-to-right
   text; pages with `/Rotate`.
+- Marks go to the letter their ink is drawn on, not the letter their advance box touches first
+  (Ali-K v-marks drawn at the pen between two letters, marks with a full advance, the v of ڕ under
+  the tail of ر).
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.
@@ -79,6 +82,8 @@ First release.
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.
+  Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
+  narrators).
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

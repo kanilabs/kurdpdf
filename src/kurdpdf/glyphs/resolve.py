@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from ..model import FontClass, Glyph
 from .atlas import Atlas, Entry, self_shape_map
 from .charset import MIRROR, is_arabic_letter, is_presentation_form
-from .dots import Metrics, compose_dots
+from .dots import Metrics, compose_dots, place_marks
 from .faces import LoadedFace
 from .gsub import MapCheck
 from .legacy import LegacyTable, compose_marks
@@ -154,6 +154,7 @@ class Resolver:
             compose_marks(self._marks, glyphs)
             self._marks = []
         compose_dots(glyphs, self.fonts, self._extents)
+        place_marks(glyphs, {x: ctx.face for x, ctx in self.fonts.items()}, self._extents)
         for g in glyphs:
             if g.invisible or g.source == "blank":
                 continue

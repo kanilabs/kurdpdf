@@ -145,6 +145,17 @@ def test_arabic_keyboard_stand_ins_need_a_page_typed_that_way_and_can_be_turned_
     assert text.startswith("ئەگەر دەچیت") and text.endswith("پێشەوە دەرگاکە")
 
 
+def test_short_words_and_marks_alone_do_not_show_a_stand_in_page():
+    # a chain of narrators: ثى and ثن are too short to tell, يَد changes only a mark Arabic writes
+    words = Lexicon({w: 5 for w in ("پی", "پن", "ێد", "قاڵ")})
+    arabic = "حَدَّثَنَا عَبْد الرَّزَّاق قَالَ ثى ثي ثن يَد"
+    assert Orthography().page(arabic, words)[0] == arabic
+    # a short word with a stand-in letter and the v mark does show it: ذيَ is ژێ
+    words = Lexicon({w: 5 for w in ("ژێ", "ژەی", "ئاژێ")})
+    assert Orthography().page("ذيَ و ذيَ ذةى ئاذيَ", words)[0] == "ژێ و ژێ ژەی ئاژێ"
+    assert Orthography().page("ذێ و ذێ ذەی ئاذێ", words)[0] == "ژێ و ژێ ژەی ئاژێ"  # ێ already composed
+
+
 def test_arabic_article_words_keep_their_bare_alef():
     text, _ = Orthography().page("قورئان دەڵێت: قال الله تعالى و الحمد لله و ئەم کتێبە اسپ", None)
     assert "الله" in text and "الحمد" in text and "ئالله" not in text

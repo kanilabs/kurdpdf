@@ -186,6 +186,7 @@ Named rules:
 | `legacy-heh-medial` | on | in the same texts, ه inside a word becomes ە where the word list knows that spelling (listed words and words with no known spelling stay as written); with a word list, a page also counts as legacy encoded when more of its words are known with ە than as written |
 | `initial-r` | on | word-initial ر becomes ڕ |
 | `initial-hamza` | on | ئ is added before a word-initial vowel |
+| `arabic-initial` | on | with a word list, a word that begins with ا أ إ آ, has no Kurdish-only letter and is not in the list keeps its alef (ابن, احمد of quoted Arabic, not ئابن, ئاحمد); on a page that writes ئ itself, words with أ إ آ always do |
 | `strip-harakat` | off | remove short-vowel marks |
 | `strip-tatweel` | off | remove tatweel |
 

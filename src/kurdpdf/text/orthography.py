@@ -43,6 +43,10 @@ RULES: dict[str, tuple[bool, str]] = {
     ),
     "initial-r": (True, "word-initial ر to ڕ"),
     "initial-hamza": (True, "ئ before a word-initial vowel"),
+    "arabic-initial": (
+        True,
+        "words the word list does not know keep an initial ا أ إ آ (Arabic quoted in Kurdish lines)",
+    ),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
     "strip-tatweel": (False, "remove tatweel (kashida)"),
 }
@@ -69,6 +73,9 @@ MIN_EVIDENCE_LETTERS = 3  # shorter words show the stand-ins only with a mark (�
 _HARAKAT = re.compile("[\u064b-\u0652]")
 _KURDISH_LETTER = re.compile("[ێۆڕڵەڤپچژگ]")  # letters Arabic does not write
 _SORANI_LETTER = re.compile("[ەێۆڕڵڤ]")  # letters neither Arabic nor Persian writes
+_SEAT = re.compile(r"^[^\u0621-\u06ff]*([اأإآ])")  # a word that begins with an alef Kurdish writes as ئا ئە ئی
+_SEAT_SPELLING = {"آ": "ئا", "أ": "ئە", "إ": "ئی"}  # zimankit's reading of the Arabic hamza seats
+MIN_HAMZA_WORDS = 3  # words a page writes with ئ before its أ إ آ are read as Arabic
 _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
@@ -121,8 +128,9 @@ class Orthography:
     def page(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None = None) -> tuple[str, dict[str, int]]:
         """Normalize the Central Kurdish lines of one page; other lines are kept as they are.
 
-        ``lexicon`` (or a function that loads it, called only for legacy-encoded pages) settles
-        the ه letters inside words of legacy-encoded text (rule ``legacy-heh-medial``).
+        ``lexicon`` (or a function that loads it, called only for legacy-encoded pages and pages
+        with words that begin with an alef) settles the ه letters inside words of legacy-encoded
+        text (rule ``legacy-heh-medial``) and which alef words are Arabic (rule ``arabic-initial``).
         Returns the text and the number of lines per language.
         """
         if self.rules["legacy-arabic-letters"]:
@@ -146,13 +154,14 @@ class Orthography:
             if not legacy:
                 words = None
         options = self._options(legacy)
+        arabic = self._arabic_words(kurdish, words if words is not None else lexicon)
         langs: dict[str, int] = {}
         out = []
         for line, lang in zip(lines, found, strict=True):
             if lang:
                 langs[lang] = langs.get(lang, 0) + 1
             if lang == "ckb":
-                line = self.line(line, options)
+                line = self.line(line, options, arabic)
                 if words is not None:
                     line = _LETTERS.sub(lambda m: self._medial_heh(m.group(), words), line)
             out.append(line)
@@ -201,6 +210,25 @@ class Orthography:
                 return text
         return _STAND_IN_WORD.sub(lambda m: stand_in_spelling(m.group()) if m.group() in change else m.group(), text)
 
+    def _arabic_words(self, kurdish: str, lexicon: Lexicon | Callable[[], Lexicon] | None) -> frozenset[str]:
+        """Words of the Kurdish lines that begin with an alef and read as Arabic (rule
+        ``arabic-initial``): ابن, أبو, احمد of Arabic quoted in Kurdish text keep their alef instead
+        of reading as ئابن, ئەبو, ئاحمد. A word is Arabic when the word list does not know it, or,
+        for a hamza seat (أ إ آ), when the page writes ئ itself at the start of ``MIN_HAMZA_WORDS``
+        words: its typist had ئ, so أو is Arabic, not ئەو. A word with a letter Arabic does not
+        write (ە ێ ۆ ڕ ڵ ڤ پ چ ژ گ) is Kurdish. Without a word list nothing is kept."""
+        if lexicon is None or not self.rules["arabic-initial"]:
+            return frozenset()
+        found = _STAND_IN_WORD.findall(kurdish)
+        candidates = {w for w in found if w[0] in "اأإآ" and not _KURDISH_LETTER.search(w)}
+        if not candidates:
+            return frozenset()
+        hamza = sum(1 for w in found if w[0] == "ئ") >= MIN_HAMZA_WORDS
+        words = lexicon() if callable(lexicon) else lexicon
+        return frozenset(
+            w for w in candidates if (hamza and w[0] != "ا") or not self._recognises(_HARAKAT.sub("", w), words)
+        )
+
     def _recognises(self, word: str, lexicon: Lexicon) -> bool:
         if self._known_lexicon is not lexicon:
             self._known, self._known_lexicon = {}, lexicon
@@ -231,7 +259,10 @@ class Orthography:
         self._medial[word] = result
         return result
 
-    def line(self, line: str, options: CkbOrthographyOptions | None = None) -> str:
+    def line(
+        self, line: str, options: CkbOrthographyOptions | None = None, arabic: frozenset[str] = frozenset()
+    ) -> str:
+        """Normalize one line; words in ``arabic`` keep their initial alef (``_arabic_words``)."""
         options = options or self._options(False)
         keep_harakat = not self.rules["strip-harakat"]
         keep_tatweel = not self.rules["strip-tatweel"]
@@ -243,10 +274,10 @@ class Orthography:
             pieces = []
             pos = 0
             for m in _PROTECTED.finditer(part):  # URLs, e-mail addresses and emoji pass through
-                pieces.append(_word(part[pos : m.start()], options, keep_harakat, keep_tatweel))
+                pieces.append(_word(part[pos : m.start()], options, keep_harakat, keep_tatweel, arabic))
                 pieces.append(m.group())
                 pos = m.end()
-            pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel))
+            pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel, arabic))
             out.append("".join(pieces))
         return "".join(out)
 
@@ -347,9 +378,18 @@ def sorani_rank(text: str) -> tuple[bool, float]:
     return result.lang == "ckb", float((result.scores or {}).get("ckb", 0.0))
 
 
-def _word(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_tatweel: bool) -> str:
+def _word(
+    token: str,
+    options: CkbOrthographyOptions,
+    keep_harakat: bool,
+    keep_tatweel: bool,
+    arabic: frozenset[str] = frozenset(),
+) -> str:
     if not token:
         return ""
+    letters = _STAND_IN_WORD.search(token)
+    if arabic and letters and letters.group() in arabic and _SEAT.match(token):
+        return _arabic_token(token, options, keep_harakat, keep_tatweel)
     return _normalize_token(
         token,
         options.kurdish_punctuation,
@@ -359,6 +399,20 @@ def _word(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_t
         keep_harakat,
         keep_tatweel,
     )
+
+
+def _arabic_token(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_tatweel: bool) -> str:
+    """A word the word list does not know that begins with an alef: no ئ is added, and an Arabic
+    hamza seat (أ إ آ) zimankit spells ئە ئی ئا is put back as written."""
+    seat = _SEAT.match(token)
+    result = _normalize_token(
+        token, options.kurdish_punctuation, options.legacy, options.fix_initial_r, False, keep_harakat, keep_tatweel
+    )
+    spelled = _SEAT_SPELLING.get(seat.group(1))
+    lead = seat.start(1)  # leading punctuation is not changed by the letter rules
+    if spelled and result[lead : lead + len(spelled)] == spelled:
+        result = result[:lead] + seat.group(1) + result[lead + len(spelled) :]
+    return result
 
 
 @lru_cache(maxsize=65536)

@@ -107,6 +107,10 @@ First release.
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.
+- With a word list, Arabic words in Kurdish lines that begin with an alef and that the list does
+  not know (ابن, احمد) keep it instead of reading as ئابن, ئاحمد (rule `arabic-initial`). On a page
+  that writes ئ itself, words written with أ إ آ are Arabic (أبو, إبن). Words with a letter only
+  Kurdish writes still get the hamza.
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
   A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any

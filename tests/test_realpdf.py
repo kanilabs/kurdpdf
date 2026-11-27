@@ -224,6 +224,15 @@ def test_line_drawn_twice_in_two_fonts_is_read_once():
     assert "مــــامۆستا ئـوسامە" in page.resolved and "ئئــوو" not in page.resolved
 
 
+def test_arabic_names_in_kurdish_lines_keep_their_alef(word_list):
+    # corpus/037: Kurdish prose quoting Arabic chains of narrators (إبن, ابن ...)
+    path = REAL_PDFS / "corpus/037_20200330_20200330_1335.pdf"
+    if not path.exists():
+        pytest.skip("corpus/037 is not available")
+    text = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[41]).pages[0].text
+    assert "إبن" in text and "ابن" in text and "ئیبن" not in text and "ئابن" not in text
+
+
 def test_font_with_only_quotation_marks_is_not_a_legacy_font():
     # a Unikugor subset that draws only spaces, « » ! ( ): « » are Latin-1 code points, not Ali-K
     doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf", ocr="never").extract(pages=list(range(5, 25)))

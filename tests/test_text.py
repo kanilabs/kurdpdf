@@ -171,6 +171,20 @@ def test_arabic_article_words_keep_their_bare_alef():
     assert text.endswith("ئاسپ")  # other bare alefs still get the hamza
 
 
+def test_arabic_words_the_word_list_does_not_know_keep_their_alef():
+    words = Lexicon(words={"ئەوە": 9, "ئەو": 9, "ئاسمان": 9, "کتێب": 9, "دەڵێت": 9})
+    line = "ئەوە کتێبە دەڵێت ابن احمد أُمَّةِ اسمان ەوە ارێزێت"
+    text, _ = Orthography().page(line, words)
+    out = text.split()
+    assert out[3:5] == ["ابن", "احمد"] and out[5].startswith("أُم")  # not ئابن ئاحمد ئەُم
+    assert out[6:] == ["ئاسمان", "ئەوە", "ئارێزێت"]  # known words and words with Kurdish letters
+    # a page that writes ئ itself reads أ إ آ as Arabic, even where the word list knows the Kurdish spelling
+    assert "أو" in Orthography().page("ئەوە ئەو ئاسمان أو إبن", words)[0]
+    assert "ئەو" in Orthography().page("أو کتێب", words)[0].split()  # no ئ on the page: ئەو typed with أ
+    assert "ئابن" in Orthography().page(line, None)[0]  # without a word list nothing is kept
+    assert "ئابن" in Orthography(parse_rules("-arabic-initial")).page(line, words)[0]
+
+
 # -- word list ----------------------------------------------------------------------------------
 
 

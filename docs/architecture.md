@@ -49,7 +49,9 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
 9. **Orthography** (`text/orthography.py`): the zimankit Sorani rules make the `text` layer, only
    on lines identified as Central Kurdish. Before identification, pages typed on an Arabic keyboard
    (ة ض ط ذ ث ؤ standing in for ە چ گ ژ پ ۆ) get the Kurdish letters, word by word with the word
-   list (rule `legacy-arabic-letters`); quoted Arabic keeps its letters.
+   list (rule `legacy-arabic-letters`); quoted Arabic keeps its letters. Arabic words that begin
+   with an alef keep it instead of taking a hamza when the word list does not know them (rule
+   `arabic-initial`).
 10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages
     (running headers are found by repetition).
 11. **Export** (`converters/`): TXT, Markdown, DOCX and JSON. The JSON Schema is

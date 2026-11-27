@@ -366,17 +366,23 @@ def compose_marks(
     same font on the same baseline whose origin is nearest to the mark's origin, within a fifth of
     the font size. The mark glyph then becomes a "part" of that letter. The distance counts both
     axes: text drawn several times a fraction of a point apart (fake bold) pairs each mark with the
-    letter of its own copy.
+    letter of its own copy. Text drawn twice at the same place ties on distance; the letter nearest
+    the mark in the content stream wins, and a letter another mark already composed (ێ from the
+    other copy's v) is skipped when nothing in it is left to change.
 
     On a ligature with more than one letter the mark could change (Ali-K's لي with the v of ێ),
     the letter under the mark's ink takes it when ``ink`` gives ink boxes: a ligature draws its
     letters right to left, so the mark's place across the glyph's ink picks the letter.
     """
     left = 0
+    index = {id(g): i for i, g in enumerate(glyphs)}
+    taken: set[int] = set()  # letters a mark composed in this call
     for m, kind in marks:
         size = max(m.size, 1.0)
-        best, best_d = None, 0.2 * size
-        for b in glyphs:
+        table = COMPOSE[kind]
+        at = index.get(id(m), 0)
+        best, best_key = None, (0.2 * size, math.inf)
+        for i, b in enumerate(glyphs):
             if (
                 b is m
                 or b.source != "legacy"
@@ -384,18 +390,19 @@ def compose_marks(
                 or b.form in ("part", "mark")
                 or b.font_xref != m.font_xref
                 or abs(b.origin[1] - m.origin[1]) > 0.5 * size
+                or (id(b) in taken and not any(ch in table for ch in b.chars))
             ):
                 continue
-            d = math.hypot(b.origin[0] - m.origin[0], b.origin[1] - m.origin[1])
-            if d <= best_d:
-                best, best_d = b, d
-        table = COMPOSE[kind]
+            key = (math.hypot(b.origin[0] - m.origin[0], b.origin[1] - m.origin[1]), abs(i - at))
+            if key <= best_key:
+                best, best_key = b, key
         options = [i for i, ch in enumerate(best.chars) if ch in table] if best else []
         i = _letter_under(m, best, options, ink) if len(options) > 1 and ink else (options[0] if options else None)
         if best is None or i is None:
             left += 1
             continue
         best.chars = best.chars[:i] + table[best.chars[i]] + best.chars[i + 1 :]
+        taken.add(id(best))
         m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", best.confidence, "part", ()
     return left
 

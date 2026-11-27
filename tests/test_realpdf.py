@@ -203,6 +203,17 @@ def test_private_use_letters_are_chosen_with_the_word_list(word_list):
     assert any(w.code == "wordlist-needed" for w in plain.warnings)
 
 
+def test_kurdish_letters_the_atlas_misses_are_chosen_with_the_word_list(local_atlas, word_list):
+    # corpus/002: a U+FFFD subset whose Arabic letters the atlas reads; its ۆ پ چ گ ک come from
+    # another design no reference font draws
+    path = next((REAL_PDFS / "corpus").glob("002_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/002 is not available")
+    page = KurdPDF(path, atlas=local_atlas, lexicon=word_list, ocr="never").extract(pages=[35]).pages[0]
+    assert page.sources.get("wordlist", 0) > 100 and page.coverage >= 0.95
+    assert all(w in page.resolved for w in ("بۆ", "چەند", "کۆد"))
+
+
 def test_font_with_only_quotation_marks_is_not_a_legacy_font():
     # a Unikugor subset that draws only spaces, « » ! ( ): « » are Latin-1 code points, not Ali-K
     doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf", ocr="never").extract(pages=list(range(5, 25)))

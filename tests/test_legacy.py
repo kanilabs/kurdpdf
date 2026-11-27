@@ -190,6 +190,22 @@ def test_marks_of_text_drawn_twice_go_to_their_own_copy():
     assert yeh1.chars == yeh2.chars == "ێ"
 
 
+def test_marks_of_text_drawn_twice_in_the_same_place_go_to_their_own_copy():
+    # the same چ ی ئ with its v drawn twice at one position (each copy: mark, then its letter):
+    # both ی read ێ, and no mark is left over because the other copy's ی took it first
+    def copy():
+        return [_legacy("چ", 4, "fina"), _legacy("", 10, "mark"), _legacy("ی", 10, "medi"), _legacy("ئ", 14, "init")]
+
+    first, second = copy(), copy()
+    marks = [(first[1], "above"), (second[1], "above")]
+    assert compose_marks(marks, first + second) == 0
+    assert first[2].chars == second[2].chars == "ێ"
+    # a letter that is ێ in the table (not composed here) still stops a stray mark
+    yeh, ae = _legacy("ێ", 10, "fina"), _legacy("ی", 11, "medi")
+    stray = _legacy("", 10, "mark")
+    assert compose_marks([(stray, "above")], [stray, yeh, ae]) == 1 and ae.chars == "ی"
+
+
 def test_shipped_ali_teh_reh_and_teh_meem_ligatures():
     # read from renders of every Ali-K and Ali-A design: ت with two dots joined to ر (not نز), and
     # Ali-A's تم

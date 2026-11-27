@@ -30,6 +30,11 @@ First release.
 - Legacy text drawn several times a fraction of a point apart (fake bold) keeps every mark on
   the letter of its own copy, so ێ ڕ ڵ ۆ no longer fall back to ی ر ل و there. Ali-K and Ali-A read
   their تر ligature (it was read as نز), and Ali-A its تم ligature.
+- Legacy text drawn twice at exactly the same place gives each copy's marks to its own letters, so
+  the second v no longer goes unread beside an ێ the first copy already made.
+- Glyphs of a U+FFFD font that no reference font draws (Kurdish letters added from another design
+  beside Arabic letters the atlas reads) are chosen with the word list, one glyph at a time. Fonts
+  with fewer than 10 glyphs in the atlas (symbol fonts) are left out.
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

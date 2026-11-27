@@ -5,7 +5,8 @@ from __future__ import annotations
 from collections import Counter
 from types import SimpleNamespace
 
-from kurdpdf.extract import PUA_CANDIDATES, _pua_variables
+from kurdpdf import extract
+from kurdpdf.extract import PUA_CANDIDATES, UNKNOWN_FOUND, _pua_variables, _unknown_variables
 from kurdpdf.glyphs.atlas import Atlas
 from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots, place_marks
 from kurdpdf.glyphs.faces import load_face
@@ -334,6 +335,38 @@ def test_private_use_glyphs_become_variables_pooled_by_family():
     assert found == [[(1, 10, ""), (2, 30, "")], [(2, 31, "")], [(3, 10, "")]]
     assert all(v.candidates == PUA_CANDIDATES and v.group for v, _ in _pua_variables(fonts, infos, gid_labels))
     assert PUA_CANDIDATES[:5] == ("ه", "ە", "ێ", "ڵ", "ڕ")  # ه first: ties keep the letter as written
+
+
+def _unknown_setup(found: int, font_class=FontClass.C2):
+    """A U+FFFD font: ``found`` glyphs the atlas reads (ids 100+), then id 10 that nothing reads,
+    11 the font's cmap draws, 12 without an advance (a mark), 13 mapped to a letter, 14 empty."""
+    known = {f"fp{100 + i}" for i in range(found)}
+    atlas = SimpleNamespace(lookup=lambda fp: object() if fp in known else None)
+    ctx = SimpleNamespace(
+        font_class=font_class,
+        legacy=None,
+        dots=None,
+        self_map=lambda: {11: ("ب", "isol")},
+        glyph_name=lambda gid: f"glyph{gid}",
+    )
+    font = SimpleNamespace(get_glyph_h_advance=lambda gid: 0 if gid == 12 else 500)
+    fonts = {1: SimpleNamespace(face=SimpleNamespace(font=font, upem=1000))}
+    resolver = SimpleNamespace(fonts={1: ctx}, atlas=atlas, labels={})
+    labels = {gid: Counter({"\ufffd": 3}) for gid in [10, 11, 12, 14, *range(100, 100 + found)]}
+    labels[13] = Counter({"ب": 3})
+    cache = SimpleNamespace(get=lambda key, font, gid, upem: None if gid == 14 else f"fp{gid}")
+    return resolver, fonts, {1: labels}, cache
+
+
+def test_unread_glyphs_of_a_replacement_char_font_become_variables(monkeypatch):
+    # corpus/002: the atlas reads the Arabic letters of a U+FFFD subset, not its Kurdish ۆ پ چ گ ک
+    monkeypatch.setattr(extract, "draws_nothing", lambda face, gid: False)
+    found = _unknown_variables(*_unknown_setup(UNKNOWN_FOUND))
+    assert [pairs for _, pairs in found] == [[(1, 10, "")]]
+    assert found[0][0].candidates == PUA_CANDIDATES and found[0][0].group
+    # a symbol font (Wingdings bullets) has no atlas letters, and other classes keep their own rules
+    assert _unknown_variables(*_unknown_setup(UNKNOWN_FOUND - 1)) == []
+    assert _unknown_variables(*_unknown_setup(UNKNOWN_FOUND, FontClass.C1)) == []
 
 
 def test_a_single_value_needs_its_own_words_not_an_ae_spelling():

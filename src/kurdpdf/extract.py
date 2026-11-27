@@ -35,8 +35,9 @@ from .glyphs.legacy import (
     load_tables,
     map_agreement,
 )
+from .glyphs.names import from_glyph_name
 from .glyphs.near import near_entries, outline, reference_loader
-from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels
+from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels, draws_nothing
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
 from .layout.order import order_page
@@ -69,6 +70,7 @@ PROBE_PAGES = 40  # pages read to choose the letters of a broken ToUnicode map (
 # in their joining forms, ە after a joining letter, the ڵا ligature): tried first for such glyphs
 PUA_CANDIDATES = tuple(dict.fromkeys(("ه", "ە", "ێ", "ڵ", "ڕ", "ۆ", "ڤ", "ڵا", "لا", *SORANI_LETTERS)))
 PUA_CLASSES = {FontClass.C1, FontClass.C2, FontClass.C3}
+UNKNOWN_FOUND = 10  # atlas-read glyphs a U+FFFD font needs before its unread glyphs get word-list variables
 OCR_REPLACES = {"scanned", "low-coverage", "invisible-text"}  # page warnings a successful page OCR answers
 
 
@@ -146,6 +148,38 @@ def _pua_variables(
             if _private_use(value):
                 pooled.setdefault((_family(font.basefont), value), []).append((fi.xref, gid, ""))
     return [(Variable({}, PUA_CANDIDATES, True), members) for _, members in sorted(pooled.items())]
+
+
+def _unknown_variables(
+    resolver: Resolver, fonts: dict[int, PdfFont], gid_labels: dict[int, dict[int, Counter]], cache: FingerprintCache
+) -> list[tuple[Variable, list[tuple[int, int, str]]]]:
+    """Word-list variables for the glyphs of C2 fonts whose map gives U+FFFD and that nothing else
+    resolves: no atlas entry, document label, cmap or glyph name. A producer that added the Kurdish
+    letters from another design (002's ۆ پ چ گ ک beside atlas-matched Arabic letters) leaves them
+    so. Each glyph is its own variable; glyphs without an advance (marks), dot fonts and fonts the
+    atlas reads fewer than ``UNKNOWN_FOUND`` glyphs of are left out.
+    """
+    out = []
+    for x, ctx in resolver.fonts.items():
+        face = fonts[x].face
+        if ctx.font_class != FontClass.C2 or face is None or ctx.legacy is not None or ctx.dots is not None:
+            continue
+        found, unknown = 0, []
+        for gid, counter in sorted(gid_labels.get(x, {}).items()):
+            fp = cache.get(x, face.font, gid, face.upem) if gid > 0 else None
+            if fp is None or counter.most_common(1)[0][0] != "\ufffd" or draws_nothing(face, gid):
+                continue
+            if resolver.atlas.lookup(fp) is not None:
+                found += 1
+            elif fp in resolver.labels or gid in ctx.self_map():
+                continue
+            elif clean_unicode(from_glyph_name(ctx.glyph_name(gid))[0]) or face.font.get_glyph_h_advance(gid) <= 0:
+                continue
+            else:
+                unknown.append(gid)
+        if found >= UNKNOWN_FOUND:  # an Arabic font the atlas reads, not a symbol font (Wingdings bullets)
+            out += [(Variable({}, PUA_CANDIDATES, True), [(x, gid, "")]) for gid in unknown]
+    return out
 
 
 def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]):
@@ -486,6 +520,7 @@ class KurdPDF:
 
         warnings: list[ExtractionWarning] = []
         pua = _pua_variables(fonts, infos, gid_labels)
+        pua += _unknown_variables(resolver, fonts, gid_labels, cache)
         self._choose_letters(doc, scans, fonts, cache, resolver, infos, warnings, pua)
         self._ocr_notes = []
         out_pages: list[Page] = []

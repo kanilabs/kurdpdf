@@ -80,14 +80,16 @@ _SORANI_LETTER = re.compile("[ەێۆڕڵڤ]")  # letters neither Arabic nor Pers
 _SEAT = re.compile(r"^[^\u0621-\u06ff]*([اأإآ])")  # a word that begins with an alef Kurdish writes as ئا ئە ئی
 _SEAT_SPELLING = {"آ": "ئا", "أ": "ئە", "إ": "ئی"}  # zimankit's reading of the Arabic hamza seats
 MIN_HAMZA_WORDS = 3  # words a page writes with ئ before its أ إ آ are read as Arabic
-# a vowel-initial letter run joined by a hyphen or slash, or by a bracket or quote that closes the
-# word before it, is a suffix written apart from its word; a bracket or quote that opens the token
-# cites one ((ەکە)): only ە ێ ۆ there, since Kurdish words written without their ئ begin with ا
-_BRACKETS = "()[]{}«»\"'“”‹›"
+# a vowel-initial letter run joined by a hyphen or slash, by a kashida after no letter ((٨)ـەمین, ـێ),
+# or by a bracket or quote that closes the word before it, is a suffix written apart from its word;
+# a bracket or quote that opens the token cites one ((ەکە)): only ە ێ ۆ there, since Kurdish words
+# written without their ئ begin with ا
+_BRACKETS = re.escape("()[]{}«»\"'“”‹›")
+_RUN = "[\u0621-\u064a\u0671-\u06d3\u06d5\u064b-\u0652\u200c]"  # letters, kashida, marks, ZWNJ
 _SUFFIX = re.compile(
-    rf"(?:(?<=[-‐‑/])|(?<=[^\s{re.escape(_BRACKETS)}][{re.escape(_BRACKETS)}]))[اەێۆ]"
-    rf"[ء-يٱ-ۓەً-ْ]*"
-    rf"|(?<=^[{re.escape(_BRACKETS)}])[ەێۆ][ء-يٱ-ۓەً-ْ]*"
+    rf"(?<!{_RUN})\u0640+[اەێۆ]{_RUN}*"
+    rf"|(?:(?<=[-\u2010\u2011/])|(?<=[^\s{_BRACKETS}][{_BRACKETS}]))[اەێۆ]{_RUN}*"
+    rf"|(?<=^[{_BRACKETS}])[ەێۆ]{_RUN}*"
 )
 _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
 MIN_LID_WORDS = 3  # shorter lines take the page language
@@ -497,12 +499,15 @@ def _restore(original: str, normalized: str, keep: set[str]) -> str:
             out.append(normalized[j1:j2])
         elif op == "replace":
             made = sum(ch in V_LETTERS for ch in normalized[j1:j2]) - sum(ch in V_LETTERS for ch in src)
-            marks = []
-            for ch in src:
+            # marks before the span's first letter belong to the letter before it (مَّة to مَّە)
+            first = next((i for i, ch in enumerate(src) if ch not in keep and ch != SMALL_V), len(src))
+            lead, marks = [], []
+            for i, ch in enumerate(src):
                 if ch == SMALL_V and made > 0:
                     made -= 1
                 elif ch in keep:
-                    marks.append(ch)
+                    (lead if i < first else marks).append(ch)
+            out.append("".join(lead))
             out.append(normalized[j1:j2])
             out.append("".join(marks))
         else:  # delete

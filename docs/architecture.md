@@ -53,6 +53,7 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    with an alef keep it instead of taking a hamza when the word list does not know them (rule
    `arabic-initial`). A suffix written apart from its word after a bracket, quote, hyphen or slash
    ((ڕوانگە)ەوە, /-ەکە/) takes no hamza (rule `attached-suffix`).
+   Marks and kashida zimankit drops are put back on the letter they were written on.
 10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages
     (running headers are found by repetition).
 11. **Export** (`converters/`): TXT, Markdown, DOCX and JSON. The JSON Schema is

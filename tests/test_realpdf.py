@@ -239,6 +239,13 @@ def test_suffix_after_a_closing_bracket_takes_no_hamza():
     assert "ڕوانگە(ەوە" in text and "ڕوانگە(ئەوە" not in text
 
 
+def test_kashida_stays_where_it_was_drawn_when_legacy_heh_becomes_ae():
+    # Ali-K text with ه for ە drawn after a kashida: ئـهو reads ئـەو, not ئەـو
+    path = REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf"
+    text = KurdPDF(path, ocr="never").extract(pages=[8]).pages[0].text
+    assert text.count("ئـەو") >= 10 and "ئەـو" not in text
+
+
 def test_font_with_only_quotation_marks_is_not_a_legacy_font():
     # a Unikugor subset that draws only spaces, « » ! ( ): « » are Latin-1 code points, not Ali-K
     doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf", ocr="never").extract(pages=list(range(5, 25)))

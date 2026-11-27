@@ -113,6 +113,9 @@ First release.
   Kurdish writes still get the hamza.
 - A suffix joined to its word by a closing bracket or quote ((ڕوانگە)ەوە, «کورد»ەکان), or cited
   after a hyphen or slash (/-ەکە/), no longer gets a hamza (rule `attached-suffix`; was ئەوە, ئەکە).
+  A suffix after a kashida that follows no letter ((٨)ـەمین, ـێ) takes none either.
+- Vowel marks and kashida stay on their letter when the text layer changes the next letter:
+  رَحْمَةُ reads ڕَحْمَەُ (was ڕَحْمەَُ) and legacy ئــهو reads ئــەو (was ئەــو).
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
   A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any

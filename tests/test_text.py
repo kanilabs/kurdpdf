@@ -180,6 +180,22 @@ def test_suffixes_joined_to_brackets_quotes_and_hyphens_take_no_hamza():
     assert Orthography(parse_rules("-attached-suffix")).line("(ڕوانگە)ەوە") == "(ڕوانگە)ئەوە"
 
 
+def test_marks_and_kashida_stay_on_their_letter_when_the_next_letter_changes():
+    o = Orthography()
+    assert o.line("رَحْمَةُ") == "ڕَحْمَەُ"  # the fatha of م stays on م when ة becomes ە (was مەَُ)
+    assert o.line("سَعِيدُ") == "سَعِیدُ"  # the kasra of ع stays before ی
+    legacy = o.page("ئــهو کتێبه زۆر باشه بۆ ئێمه", Lexicon(words={"ئەو": 9}))[0]
+    assert legacy.startswith("ئــەو کتێبە")  # legacy ه to ە: the kashida stays after ئ (was ئەــو)
+    assert o.line("بکـات\u200cو") == "بکـات و"
+
+
+def test_suffix_after_a_kashida_takes_no_hamza():
+    o = Orthography()
+    assert o.line("(٨)ـەمین ـێ") == "(٨)ـەمین ـێ"  # was (٨)ئـەمین ئـێ
+    assert o.line("سـ ـێ\u200cو") == "سـ ـێ و"  # the ZWNJ after the suffix still reads as a space
+    assert o.line("کتێبـەکان") == "کتێبـەکان"
+
+
 def test_arabic_words_the_word_list_does_not_know_keep_their_alef():
     words = Lexicon(words={"ئەوە": 9, "ئەو": 9, "ئاسمان": 9, "کتێب": 9, "دەڵێت": 9})
     line = "ئەوە کتێبە دەڵێت ابن احمد أُمَّةِ اسمان ەوە ارێزێت"

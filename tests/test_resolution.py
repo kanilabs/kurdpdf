@@ -150,6 +150,19 @@ def test_resolver_sources(cls, value, fp, chars, source):
     assert stats.unresolved == (source is None)
 
 
+def test_untrusted_map_settles_an_outline_shared_by_punctuation():
+    # 002: a Word subset (U+FFFD map) whose period has the outline a reference font draws for . and '
+    atlas = Atlas()
+    atlas.glyphs["fp-dot"] = Entry({".": {"isol"}, "'": {"isol"}}, {0})
+    atlas.glyphs["fp-teeth"] = Entry({"ب": {"isol"}, "ت": {"isol"}}, {0})
+    resolver = Resolver(atlas, {}, {1: FontContext(1, FontClass.C2, None)})
+    dot = glyph("", 10, source=None, fp="fp-dot", unicode=".")
+    tooth = glyph("", 20, source=None, fp="fp-teeth", unicode="ت")
+    resolver.resolve_page([dot, tooth])
+    assert (dot.chars, dot.source, dot.alternatives) == (".", "atlas", ())  # was '
+    assert tooth.alternatives  # an untrusted map does not pick between letters
+
+
 # -- ordering ------------------------------------------------------------------------------
 
 

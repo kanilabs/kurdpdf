@@ -37,7 +37,8 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    (`text/ambiguity.py`, `text/lexicon.py`). For maps that number letters in glyph order, the
    failed joining groups (`MapCheck.variables`) get one letter each for the whole document: a probe
    pass over sample pages picks the letters that make the most known words
-   (`ambiguity.choose_letters`). Unresolved glyphs stay unresolved.
+   (`ambiguity.choose_letters`). An outline the atlas knows as several non-letters (. and ') takes
+   the one an untrusted map names. Unresolved glyphs stay unresolved.
 6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
    positions, not from the order in the content stream. Marks go to the letter under their ink (font
    extents), not under their advance box. Ruled tables (`layout/tables.py`, grids

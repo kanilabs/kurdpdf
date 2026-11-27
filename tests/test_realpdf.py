@@ -215,6 +215,15 @@ def test_kurdish_letters_the_atlas_misses_are_chosen_with_the_word_list(local_at
     assert all(w in page.resolved for w in ("دابنێیت", "دابنرێت", "کاتێک", "بەڵام"))  # spacing v marks
 
 
+def test_untrusted_map_settles_a_period_drawn_like_an_apostrophe(local_atlas):
+    # corpus/002: the subset's period has the outline a reference font draws for both . and '
+    path = next((REAL_PDFS / "corpus").glob("002_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/002 is not available")
+    page = KurdPDF(path, atlas=local_atlas, ocr="never").extract(pages=[22]).pages[0]
+    assert "بکە...." in page.resolved and "'" not in page.resolved
+
+
 def test_line_drawn_twice_in_two_fonts_is_read_once():
     # corpus/030: the title line is drawn twice in place, once in a subset without outlines
     path = next((REAL_PDFS / "corpus").glob("030_*.pdf"), None)

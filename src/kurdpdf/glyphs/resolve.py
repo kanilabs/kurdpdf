@@ -263,6 +263,10 @@ class Resolver:
         # FR-31 to FR-36 for fonts whose map is not trusted.
         hint = value if trusted else ""
         if entry is not None:
+            if entry.ambiguous and value in entry.chars and not any(is_arabic_letter(c) for c in value):
+                # one outline drawn for several non-letters (a font whose . and ' share a glyph): an
+                # untrusted map that names one of them settles it; its letters are not used this way
+                hint = value
             self._from_entry(g, entry, "atlas", 0.95, hint, stats)
             return
         if label is not None:

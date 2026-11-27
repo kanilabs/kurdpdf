@@ -116,6 +116,8 @@ First release.
   A suffix after a kashida that follows no letter ((٨)ـەمین, ـێ) takes none either.
 - Vowel marks and kashida stay on their letter when the text layer changes the next letter:
   رَحْمَةُ reads ڕَحْمَەُ (was ڕَحْمەَُ) and legacy ئــهو reads ئــەو (was ئەــو).
+- A punctuation glyph whose outline the atlas knows as several characters takes the one the
+  font's map names, even when the map is not trusted for letters (002's periods read as ').
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
   A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any

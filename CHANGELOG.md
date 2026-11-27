@@ -38,6 +38,8 @@ First release.
 - In those fonts, an unread v drawn as its own glyph over و ل ی or under ر is folded into the
   letter (ۆ ڵ ێ ڕ). A glyph that also sits on a letter taking no v on the same page is a vowel sign
   and stays unread.
+- A line drawn twice in place, once in a font subset without outlines, is read once: copies with
+  the same text, size and advance at the same position are dropped like fake-bold overdraws.
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

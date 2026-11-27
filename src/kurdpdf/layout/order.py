@@ -19,6 +19,7 @@ from .tables import Table, assign
 
 LINE_TOLERANCE = 0.5  # of the font size: baselines closer than this are one line
 DUPLICATE_SHIFT = 0.12  # of the font size: the same glyph drawn closer than this is an overdraw
+DUPLICATE_WIDTH = 0.1  # share of the advance two copies of the same text may differ by
 GUTTER_WIDTH = 1.5  # of the font size: the narrowest empty strip that can separate two columns
 GUTTER_ROWS = 0.05  # share of rows that may cross a gutter (a heading over both columns)
 GUTTER_EDGE = 0.2  # a gutter lies inside the middle of the text, not this share from either side
@@ -91,20 +92,37 @@ def _glyph_text(g: Glyph, mark_unresolved: bool) -> str:
 
 
 def _dedupe(glyphs: list[Glyph]) -> list[Glyph]:
-    """Drop overdrawn copies (fake bold: the same glyph drawn again a fraction of a point away)."""
+    """Drop overdrawn copies (fake bold: the same glyph drawn again a fraction of a point away).
+
+    A copy is the same outline in the same font, or the same resolved text at the same size and
+    advance in any font: 030 writes a line twice in place, once in a subset without outlines for its
+    glyphs. Different glyphs read as one letter (Traditional Arabic's narrow ا beside a wide ا
+    piece) differ in advance.
+    """
     kept: list[Glyph] = []
     seen: dict[tuple, list[Glyph]] = {}
     for g in glyphs:
-        if g.fingerprint is None:
+        keys = []
+        if g.fingerprint is not None:
+            keys.append(("outline", g.fingerprint, g.font_xref))
+        if g.source is not None and g.chars.strip():
+            keys.append(("text", g.chars, round(g.size * 2)))
+        if not keys:
             kept.append(g)
             continue
-        key = (g.fingerprint, g.font_xref)
         # a fraction of the size, and well under the glyph's own width so a row of tatweels survives
         near = min(DUPLICATE_SHIFT * max(g.size, 1.0), 0.25 * (g.bbox[2] - g.bbox[0]))
-        twins = seen.setdefault(key, [])
-        if any(abs(t.origin[0] - g.origin[0]) <= near and abs(t.origin[1] - g.origin[1]) <= near for t in twins):
+        width = g.bbox[2] - g.bbox[0]
+        if any(
+            abs(t.origin[0] - g.origin[0]) <= near
+            and abs(t.origin[1] - g.origin[1]) <= near
+            and (key[0] == "outline" or abs((t.bbox[2] - t.bbox[0]) - width) <= DUPLICATE_WIDTH * max(width, 1e-6))
+            for key in keys
+            for t in seen.get(key, ())
+        ):
             continue
-        twins.append(g)
+        for key in keys:
+            seen.setdefault(key, []).append(g)
         kept.append(g)
     return kept
 

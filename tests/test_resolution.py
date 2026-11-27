@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from dataclasses import replace
 
 import pymupdf
 import pytest
@@ -200,6 +201,20 @@ def test_overdrawn_glyphs_are_dropped():
     assert len(lines) == 1 and len(lines[0]) == 2
     tatweels = [glyph("ـ", 10 + 4 * i, w=4, fp="fp-t") for i in range(4)]
     assert len(group_lines(tatweels)[0]) == 4
+
+
+def test_text_drawn_twice_in_two_fonts_is_read_once():
+    # 030 draws a line twice in place: once in a subset whose glyphs have no outlines (resolved by
+    # its map), once in a font with outlines; the copies share text, size and advance
+    plain = [
+        replace(glyph(ch, x), fingerprint=None, font_xref=2, source="tounicode") for ch, x in (("م", 10), ("ا", 16))
+    ]
+    outlined = [glyph("م", 10.2), glyph("ا", 16.2)]
+    lines = group_lines(plain + outlined)
+    assert len(lines) == 1 and len(lines[0]) == 2
+    # a narrow ا and a wider ا piece drawn just after it (Traditional Arabic) are two glyphs
+    alefs = [glyph("ا", 10, w=2.3, fp="fp-a1"), glyph("ا", 10.8, w=5.3, fp="fp-a2")]
+    assert len(group_lines(alefs)[0]) == 2
 
 
 def test_lines_by_baseline():

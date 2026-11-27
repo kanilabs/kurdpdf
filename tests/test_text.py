@@ -171,6 +171,15 @@ def test_arabic_article_words_keep_their_bare_alef():
     assert text.endswith("ئاسپ")  # other bare alefs still get the hamza
 
 
+def test_suffixes_joined_to_brackets_quotes_and_hyphens_take_no_hamza():
+    o = Orthography()
+    assert o.line("لە (ڕوانگە)ەوە") == "لە (ڕوانگە)ەوە"  # was (ڕوانگە)ئەوە
+    assert o.line('«کورد»ەکان "تەمبەڵ"انەش') == '«کورد»ەکان "تەمبەڵ"انەش'
+    assert o.line("مۆرفیمی /-ەکە/ەوە و (ێ)") == "مۆرفیمی /-ەکە/ەوە و (ێ)"  # cited suffixes
+    assert o.line("(اسمان) ەوە کوردی-ئینگلیزی") == "(ئاسمان) ئەوە کوردی-ئینگلیزی"  # words still take it
+    assert Orthography(parse_rules("-attached-suffix")).line("(ڕوانگە)ەوە") == "(ڕوانگە)ئەوە"
+
+
 def test_arabic_words_the_word_list_does_not_know_keep_their_alef():
     words = Lexicon(words={"ئەوە": 9, "ئەو": 9, "ئاسمان": 9, "کتێب": 9, "دەڵێت": 9})
     line = "ئەوە کتێبە دەڵێت ابن احمد أُمَّةِ اسمان ەوە ارێزێت"

@@ -233,6 +233,12 @@ def test_arabic_names_in_kurdish_lines_keep_their_alef(word_list):
     assert "إبن" in text and "ابن" in text and "ئیبن" not in text and "ئابن" not in text
 
 
+def test_suffix_after_a_closing_bracket_takes_no_hamza():
+    # Adabiyat-pdf4kurd2: ەوە written after the bracket that closes the word it belongs to
+    text = KurdPDF(REAL_PDFS / "Adabiyat-pdf4kurd2.pdf", ocr="never").extract(pages=[5]).pages[0].text
+    assert "ڕوانگە(ەوە" in text and "ڕوانگە(ئەوە" not in text
+
+
 def test_font_with_only_quotation_marks_is_not_a_legacy_font():
     # a Unikugor subset that draws only spaces, « » ! ( ): « » are Latin-1 code points, not Ali-K
     doc = KurdPDF(REAL_PDFS / "برایانی کارامازۆف (2)...6_1.pdf", ocr="never").extract(pages=list(range(5, 25)))

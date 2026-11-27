@@ -111,6 +111,8 @@ First release.
   not know (ابن, احمد) keep it instead of reading as ئابن, ئاحمد (rule `arabic-initial`). On a page
   that writes ئ itself, words written with أ إ آ are Arabic (أبو, إبن). Words with a letter only
   Kurdish writes still get the hamza.
+- A suffix joined to its word by a closing bracket or quote ((ڕوانگە)ەوە, «کورد»ەکان), or cited
+  after a hyphen or slash (/-ەکە/), no longer gets a hamza (rule `attached-suffix`; was ئەوە, ئەکە).
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
   A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any

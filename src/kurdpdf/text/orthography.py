@@ -43,6 +43,10 @@ RULES: dict[str, tuple[bool, str]] = {
     ),
     "initial-r": (True, "word-initial ر to ڕ"),
     "initial-hamza": (True, "ئ before a word-initial vowel"),
+    "attached-suffix": (
+        True,
+        "no ئ before a suffix joined to a bracket, quote, hyphen or slash ((ڕوانگە)ەوە, «کورد»ەکان, /-ەکە/)",
+    ),
     "arabic-initial": (
         True,
         "words the word list does not know keep an initial ا أ إ آ (Arabic quoted in Kurdish lines)",
@@ -76,6 +80,15 @@ _SORANI_LETTER = re.compile("[ەێۆڕڵڤ]")  # letters neither Arabic nor Pers
 _SEAT = re.compile(r"^[^\u0621-\u06ff]*([اأإآ])")  # a word that begins with an alef Kurdish writes as ئا ئە ئی
 _SEAT_SPELLING = {"آ": "ئا", "أ": "ئە", "إ": "ئی"}  # zimankit's reading of the Arabic hamza seats
 MIN_HAMZA_WORDS = 3  # words a page writes with ئ before its أ إ آ are read as Arabic
+# a vowel-initial letter run joined by a hyphen or slash, or by a bracket or quote that closes the
+# word before it, is a suffix written apart from its word; a bracket or quote that opens the token
+# cites one ((ەکە)): only ە ێ ۆ there, since Kurdish words written without their ئ begin with ا
+_BRACKETS = "()[]{}«»\"'“”‹›"
+_SUFFIX = re.compile(
+    rf"(?:(?<=[-‐‑/])|(?<=[^\s{re.escape(_BRACKETS)}][{re.escape(_BRACKETS)}]))[اەێۆ]"
+    rf"[ء-يٱ-ۓەً-ْ]*"
+    rf"|(?<=^[{re.escape(_BRACKETS)}])[ەێۆ][ء-يٱ-ۓەً-ْ]*"
+)
 _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
@@ -266,6 +279,7 @@ class Orthography:
         options = options or self._options(False)
         keep_harakat = not self.rules["strip-harakat"]
         keep_tatweel = not self.rules["strip-tatweel"]
+        suffix = self.rules["attached-suffix"]
         out = []
         for part in _SPACE.split(line):
             if not part or part.isspace():
@@ -274,10 +288,10 @@ class Orthography:
             pieces = []
             pos = 0
             for m in _PROTECTED.finditer(part):  # URLs, e-mail addresses and emoji pass through
-                pieces.append(_word(part[pos : m.start()], options, keep_harakat, keep_tatweel, arabic))
+                pieces.append(_word(part[pos : m.start()], options, keep_harakat, keep_tatweel, arabic, suffix))
                 pieces.append(m.group())
                 pos = m.end()
-            pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel, arabic))
+            pieces.append(_word(part[pos:], options, keep_harakat, keep_tatweel, arabic, suffix))
             out.append("".join(pieces))
         return "".join(out)
 
@@ -384,12 +398,15 @@ def _word(
     keep_harakat: bool,
     keep_tatweel: bool,
     arabic: frozenset[str] = frozenset(),
+    suffix: bool = False,
 ) -> str:
     if not token:
         return ""
     letters = _STAND_IN_WORD.search(token)
     if arabic and letters and letters.group() in arabic and _SEAT.match(token):
         return _arabic_token(token, options, keep_harakat, keep_tatweel)
+    if suffix and options.add_initial_hamza and (found := list(_SUFFIX.finditer(token))):
+        return _suffixed_token(token, found, options, keep_harakat, keep_tatweel, arabic)
     return _normalize_token(
         token,
         options.kurdish_punctuation,
@@ -399,6 +416,37 @@ def _word(
         keep_harakat,
         keep_tatweel,
     )
+
+
+def _suffixed_token(
+    token: str,
+    found: list[re.Match],
+    options: CkbOrthographyOptions,
+    keep_harakat: bool,
+    keep_tatweel: bool,
+    arabic: frozenset[str],
+) -> str:
+    """A token holding suffixes written apart from their word ((ڕوانگە)ەوە): the suffixes are
+    normalized without the initial ئ, the rest of the token as usual."""
+    out, pos = [], 0
+    for m in found:
+        if m.start() > pos:
+            out.append(_word(token[pos : m.start()], options, keep_harakat, keep_tatweel, arabic))
+        out.append(
+            _normalize_token(
+                m.group(),
+                options.kurdish_punctuation,
+                options.legacy,
+                options.fix_initial_r,
+                False,
+                keep_harakat,
+                keep_tatweel,
+            )
+        )
+        pos = m.end()
+    if pos < len(token):
+        out.append(_word(token[pos:], options, keep_harakat, keep_tatweel, arabic))
+    return "".join(out)
 
 
 def _arabic_token(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_tatweel: bool) -> str:

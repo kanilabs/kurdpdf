@@ -21,7 +21,7 @@ import pymupdf
 from .errors import InputError
 from .glyphs.atlas import Atlas, default_atlas
 from .glyphs.charset import SORANI_LETTERS
-from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font
+from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font, unread_side
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache, outline_fingerprint
 from .glyphs.gsub import Variable, check_font
@@ -156,8 +156,9 @@ def _unknown_variables(
     """Word-list variables for the glyphs of C2 fonts whose map gives U+FFFD and that nothing else
     resolves: no atlas entry, document label, cmap or glyph name. A producer that added the Kurdish
     letters from another design (002's ۆ پ چ گ ک beside atlas-matched Arabic letters) leaves them
-    so. Each glyph is its own variable; glyphs without an advance (marks), dot fonts and fonts the
-    atlas reads fewer than ``UNKNOWN_FOUND`` glyphs of are left out.
+    so. Each glyph is its own variable; marks (no advance, or ``dots.unread_side``), dot fonts and fonts the
+    atlas reads fewer than ``UNKNOWN_FOUND`` glyphs of are left out. The fonts that pass also fold
+    their unread marks into letters (``FontContext.unread_marks``, ``dots.compose_unread_marks``).
     """
     out = []
     for x, ctx in resolver.fonts.items():
@@ -175,9 +176,12 @@ def _unknown_variables(
                 continue
             elif clean_unicode(from_glyph_name(ctx.glyph_name(gid))[0]) or face.font.get_glyph_h_advance(gid) <= 0:
                 continue
+            elif unread_side(face, gid) is not None:  # a mark: composed by its ink (dots.compose_unread_marks)
+                continue
             else:
                 unknown.append(gid)
         if found >= UNKNOWN_FOUND:  # an Arabic font the atlas reads, not a symbol font (Wingdings bullets)
+            ctx.unread_marks = True
             out += [(Variable({}, PUA_CANDIDATES, True), [(x, gid, "")]) for gid in unknown]
     return out
 

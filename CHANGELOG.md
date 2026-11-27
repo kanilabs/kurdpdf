@@ -35,6 +35,9 @@ First release.
 - Glyphs of a U+FFFD font that no reference font draws (Kurdish letters added from another design
   beside Arabic letters the atlas reads) are chosen with the word list, one glyph at a time. Fonts
   with fewer than 10 glyphs in the atlas (symbol fonts) are left out.
+- In those fonts, an unread v drawn as its own glyph over و ل ی or under ر is folded into the
+  letter (ۆ ڵ ێ ڕ). A glyph that also sits on a letter taking no v on the same page is a vowel sign
+  and stays unread.
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

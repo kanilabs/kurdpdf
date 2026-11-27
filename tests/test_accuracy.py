@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from kurdpdf import extract
 from kurdpdf.extract import PUA_CANDIDATES, UNKNOWN_FOUND, _pua_variables, _unknown_variables
 from kurdpdf.glyphs.atlas import Atlas
-from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots, place_marks
+from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots, compose_unread_marks, place_marks, unread_side
 from kurdpdf.glyphs.faces import load_face
 from kurdpdf.glyphs.gsub import Variable, check_map
 from kurdpdf.glyphs.legacy import MAP_AGREE, LegacyTable, map_agreement
@@ -349,7 +349,7 @@ def _unknown_setup(found: int, font_class=FontClass.C2):
         self_map=lambda: {11: ("ب", "isol")},
         glyph_name=lambda gid: f"glyph{gid}",
     )
-    font = SimpleNamespace(get_glyph_h_advance=lambda gid: 0 if gid == 12 else 500)
+    font = SimpleNamespace(get_glyph_h_advance=lambda gid: 0 if gid == 12 else 500, get_glyph_extents=lambda gid: None)
     fonts = {1: SimpleNamespace(face=SimpleNamespace(font=font, upem=1000))}
     resolver = SimpleNamespace(fonts={1: ctx}, atlas=atlas, labels={})
     labels = {gid: Counter({"\ufffd": 3}) for gid in [10, 11, 12, 14, *range(100, 100 + found)]}
@@ -367,6 +367,35 @@ def test_unread_glyphs_of_a_replacement_char_font_become_variables(monkeypatch):
     # a symbol font (Wingdings bullets) has no atlas letters, and other classes keep their own rules
     assert _unknown_variables(*_unknown_setup(UNKNOWN_FOUND - 1)) == []
     assert _unknown_variables(*_unknown_setup(UNKNOWN_FOUND, FontClass.C1)) == []
+
+
+def _unread_v(base_chars, x, gid=3):
+    """A letter (glyph ``gid``) and, drawn over it, a spacing v (glyph 2) that nothing read."""
+    v = _with_gid(glyph("", x, w=3.4, source=None), 2)
+    return [_with_gid(glyph(base_chars, x, w=7.0), gid), v]
+
+
+# 002: v of ێ (above, advance 583), ی body, ب body, v of ڕ (below)
+_UNREAD_INK = {2: (70, 341, 583, 1152, -336), 3: (0, 1200, 1200, 600, -900), 4: (0, 1200, 1200, 500, -500)}
+_UNREAD_INK[5] = (70, 325, 583, -430, -321)
+
+
+def test_unread_spacing_v_marks_fold_into_their_letter():
+    # corpus/002: a U+FFFD font draws the v of ێ ڵ ۆ ڕ as a spacing glyph pulled back over the letter
+    face = _mark_face(_UNREAD_INK)
+    assert unread_side(face, 2) == "above" and unread_side(face, 5) == "below" and unread_side(face, 3) is None
+    ctx = SimpleNamespace(face=face, unread_marks=True)
+    glyphs = _unread_v("ی", 100.0) + [glyph("ک", 90.0)]
+    below = [_with_gid(glyph("ر", 200.0, w=7.0), 3), _with_gid(glyph("", 200.0, w=3.4, source=None), 5)]
+    assert compose_unread_marks(glyphs + below, {1: ctx}, {}) == 2
+    assert glyphs[0].chars == "ێ" and glyphs[1].chars == "" and glyphs[1].source == "atlas"
+    assert below[0].chars == "ڕ"
+    # the same glyph on a letter that takes no v is a vowel sign: nothing on the page changes
+    glyphs = _unread_v("ی", 100.0) + _unread_v("ب", 150.0, gid=4)
+    assert compose_unread_marks(glyphs, {1: ctx}, {}) == 0 and glyphs[0].chars == "ی"
+    # only fonts whose U+FFFD map the atlas reads (FontContext.unread_marks)
+    glyphs = _unread_v("ی", 100.0)
+    assert compose_unread_marks(glyphs, {1: SimpleNamespace(face=face, unread_marks=False)}, {}) == 0
 
 
 def test_a_single_value_needs_its_own_words_not_an_ae_spelling():

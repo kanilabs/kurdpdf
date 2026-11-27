@@ -53,6 +53,9 @@ NEAR_Y = 0.45  # font sizes a dot's ink centre may lie above or below its base's
 MARK_GAP = 1.0  # overlap share a mark loses per font size of vertical gap to a letter's ink
 MARK_FULL = 0.9  # overlap share from which a letter covers the mark and the gap does not count
 SLACK = 0.1  # font sizes a dot's centre may lie outside its base's ink
+UNREAD_SIZE = 0.35  # ems an unread mark's ink may span either way (a v, not a letter)
+# letters that take one mark in Kurdish -> what an unread mark above or below makes of them
+UNREAD = {"above": {"و": "ۆ", "ل": "ڵ", "ی": "ێ", "ي": "ێ"}, "below": {"ر": "ڕ"}}
 
 # base letter -> {its dots and marks, sorted and joined by spaces: the letter they make}
 COMPOSE: dict[str, dict[str, str]] = {
@@ -301,5 +304,70 @@ def compose_dots(glyphs: list[Glyph], fonts: dict, cache: Metrics) -> int:
         for i, _ in marks:
             m = glyphs[i]
             m.chars, m.source, m.confidence, m.form, m.alternatives = "", b.source, b.confidence, "part", ()
+        composed += 1
+    return composed
+
+
+def unread_side(face: LoadedFace | None, gid: int) -> str | None:
+    """ "above" or "below" for a glyph small enough to be a mark whose ink lies wholly above the
+    baseline or wholly below it; None otherwise. Its advance does not matter: some producers draw
+    the v of ێ ۆ ڵ ڕ as a spacing glyph and pull the pen back over the letter."""
+    if face is None or gid <= 0:
+        return None
+    try:
+        e = face.font.get_glyph_extents(gid)
+    except OverflowError, ValueError:
+        return None
+    if e is None or e.width <= 0 or e.width > UNREAD_SIZE * face.upem or -e.height > UNREAD_SIZE * face.upem:
+        return None
+    if e.y_bearing + e.height > 0:  # the ink's bottom is above the baseline
+        return "above"
+    return "below" if e.y_bearing < 0 else None
+
+
+def compose_unread_marks(glyphs: list[Glyph], fonts: dict, cache: Metrics) -> int:
+    """Fold glyphs nothing could read that are drawn as a mark on a letter taking one Kurdish mark
+    on that side (و ل ی above, ر below) into it, in fonts with ``unread_marks`` (U+FFFD maps whose
+    letters the atlas reads): 002 adds a v of its own design. Returns the letters composed.
+
+    Two marks on one letter stay unread (ی with a hamza is ئ), and so does a glyph that lands on a
+    letter taking no such mark anywhere on the page (a vowel sign).
+    """
+    faces = {x: c.face for x, c in fonts.items() if c.face is not None and c.unread_marks}
+    if not faces:
+        return 0
+    sides: dict[int, str | None] = {}
+
+    def kind(g: Glyph) -> str | None:
+        if g.font_xref not in faces or g.source is not None or g.chars or not g.fingerprint:
+            return None
+        if id(g) not in sides:
+            sides[id(g)] = unread_side(faces[g.font_xref], g.gid)
+        return sides[id(g)]
+
+    def base(g: Glyph) -> bool:
+        return g.source is not None and _ink_base(g)
+
+    found = attach(glyphs, faces, kind, base, cache)
+    # a glyph that also sits on a letter taking no such mark is a vowel sign, not a v
+    other = {
+        (glyphs[i].font_xref, glyphs[i].gid)
+        for j, marks in found.items()
+        for i, side in marks
+        if not any(c in UNREAD[side] for c in glyphs[j].chars)
+    }
+    composed = 0
+    for j, marks in found.items():
+        b = glyphs[j]
+        m = glyphs[marks[0][0]]
+        if len(marks) != 1 or b.font_xref != m.font_xref or (m.font_xref, m.gid) in other:
+            continue
+        table = UNREAD[marks[0][1]]
+        hits = [i for i, c in enumerate(b.chars) if c in table]
+        if len(hits) != 1:
+            continue
+        i = hits[0]
+        b.chars = b.chars[:i] + table[b.chars[i]] + b.chars[i + 1 :]
+        m.chars, m.source, m.confidence, m.form, m.alternatives = "", b.source, b.confidence, "part", ()
         composed += 1
     return composed

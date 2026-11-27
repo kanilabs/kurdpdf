@@ -212,6 +212,7 @@ def test_kurdish_letters_the_atlas_misses_are_chosen_with_the_word_list(local_at
     page = KurdPDF(path, atlas=local_atlas, lexicon=word_list, ocr="never").extract(pages=[35]).pages[0]
     assert page.sources.get("wordlist", 0) > 100 and page.coverage >= 0.95
     assert all(w in page.resolved for w in ("بۆ", "چەند", "کۆد"))
+    assert all(w in page.resolved for w in ("دابنێیت", "دابنرێت", "کاتێک", "بەڵام"))  # spacing v marks
 
 
 def test_font_with_only_quotation_marks_is_not_a_legacy_font():

@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from ..model import FontClass, Glyph
 from .atlas import Atlas, Entry, self_shape_map
 from .charset import MIRROR, is_arabic_letter, is_presentation_form
-from .dots import Metrics, compose_dots, ink_box, place_marks
+from .dots import Metrics, compose_dots, compose_unread_marks, ink_box, place_marks
 from .faces import LoadedFace
 from .gsub import MapCheck
 from .legacy import LegacyTable, compose_marks
@@ -94,6 +94,7 @@ class FontContext:
     legacy: LegacyTable | None = None  # family table of a legacy font (FR-37)
     choices: dict[int, tuple[str, str]] | None = None  # glyph id -> (letter, form) the word list chose
     dots: dict[str, str] | None = None  # dot font: outline fingerprint of an unmapped body -> its dotless letter
+    unread_marks: bool = False  # U+FFFD font the atlas reads: unread marks fold into letters by ink
     _self_map: dict[int, tuple[str, str]] | None = None
 
     def self_map(self) -> dict[int, tuple[str, str]]:
@@ -174,6 +175,7 @@ class Resolver:
             compose_marks(self._marks, glyphs, lambda g: ink_box(g, faces, self._extents))
             self._marks = []
         compose_dots(glyphs, self.fonts, self._extents)
+        compose_unread_marks(glyphs, self.fonts, self._extents)
         place_marks(glyphs, faces, self._extents)
         for g in glyphs:
             if g.invisible or g.source == "blank":

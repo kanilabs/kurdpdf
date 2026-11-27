@@ -27,6 +27,9 @@ First release.
   before ی) keeps its ToUnicode letter when the document itself writes its words with trusted
   glyphs, even when the word list lacks them (مۆرفیمی beside مۆرفیمە). A word ending in ة no longer
   counts as a legacy ە spelling with ەە, which let ة win over ە for a letter group.
+- Legacy text drawn several times a fraction of a point apart (fake bold) keeps every mark on
+  the letter of its own copy, so ێ ڕ ڵ ۆ no longer fall back to ی ر ل و there. Ali-K and Ali-A read
+  their تر ligature (it was read as نز), and Ali-A its تم ligature.
 - Shape-back verification score per line and page; `--strict`.
 - Legacy fonts Ali-K, Ali-A and Zanest through shipped tables, identified by outline, with
   separate marks joined to their letters.

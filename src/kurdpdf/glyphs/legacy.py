@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable
@@ -73,6 +74,7 @@ ALI_SHARED = {
     0x01: ("الله", "liga"),
     0x10: ("لمح", "liga"),
     0x11: ("لمج", "liga"),
+    0x16: ("تر", "liga"),  # every design draws ت (two dots) joined to ر; the votes gave نز
     0x22: ('"', "isol"),
     0x26: ("×", "isol"),
     0x27: ("÷", "isol"),
@@ -111,7 +113,7 @@ EXTRA = {
         0xDE: ("ڵ", "isol"),
         0xDF: ("ڵ", "fina"),
     },
-    "ali-a": {**ALI_SHARED, **ALI_A_MARKS, 0x04: ("ثم", "liga")},
+    "ali-a": {**ALI_SHARED, **ALI_A_MARKS, 0x03: ("تم", "liga"), 0x04: ("ثم", "liga")},
 }
 PREFER_KURDISH = {"ali-k": True, "ali-a": False, "zanest": True}  # Ali-A is the Arabic layout
 COMPOSE = {
@@ -362,7 +364,9 @@ def compose_marks(
     Legacy fonts draw a mark at the pen position of its letter (the mark does not advance), and
     glyph boxes are advance boxes, not ink. So a mark belongs to the resolved legacy glyph of the
     same font on the same baseline whose origin is nearest to the mark's origin, within a fifth of
-    the font size. The mark glyph then becomes a "part" of that letter.
+    the font size. The mark glyph then becomes a "part" of that letter. The distance counts both
+    axes: text drawn several times a fraction of a point apart (fake bold) pairs each mark with the
+    letter of its own copy.
 
     On a ligature with more than one letter the mark could change (Ali-K's لي with the v of ێ),
     the letter under the mark's ink takes it when ``ink`` gives ink boxes: a ligature draws its
@@ -382,7 +386,7 @@ def compose_marks(
                 or abs(b.origin[1] - m.origin[1]) > 0.5 * size
             ):
                 continue
-            d = abs(b.origin[0] - m.origin[0])
+            d = math.hypot(b.origin[0] - m.origin[0], b.origin[1] - m.origin[1])
             if d <= best_d:
                 best, best_d = b, d
         table = COMPOSE[kind]

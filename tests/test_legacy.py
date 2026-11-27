@@ -181,6 +181,25 @@ def test_mark_on_a_ligature_goes_to_the_letter_under_its_ink():
     assert lig.chars == "ڵي"
 
 
+def test_marks_of_text_drawn_twice_go_to_their_own_copy():
+    # fake bold: the same ی + v drawn again 0.3 pt lower at the same x; each v belongs to the ی of
+    # its own copy, or one ی takes both marks and the other stays ی
+    yeh1, yeh2 = _legacy("ی", 10, "fina", y=100.0), _legacy("ی", 10, "fina", y=100.3)
+    v1, v2 = _legacy("", 10, "mark", y=100.0), _legacy("", 10, "mark", y=100.3)
+    assert compose_marks([(v1, "above"), (v2, "above")], [yeh1, v1, yeh2, v2]) == 0
+    assert yeh1.chars == yeh2.chars == "ێ"
+
+
+def test_shipped_ali_teh_reh_and_teh_meem_ligatures():
+    # read from renders of every Ali-K and Ali-A design: ت with two dots joined to ر (not نز), and
+    # Ali-A's تم
+    t = load_tables()
+    assert t["ali-k"].slots[0x16] == t["ali-a"].slots[0x16] == ("تر", "liga")
+    assert t["ali-a"].slots[0x03] == ("تم", "liga")
+    tr, v = _legacy("تر", 10, "liga"), _legacy("", 10, "mark")
+    assert compose_marks([(v, "below")], [tr, v]) == 0 and tr.chars == "تڕ"
+
+
 def test_mark_without_letter_stays_unresolved():
     alef = _legacy("ا", 10, "fina")
     far, wrong = _legacy("", 40, "mark"), _legacy("", 10, "mark")

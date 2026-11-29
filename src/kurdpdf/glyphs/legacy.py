@@ -66,6 +66,8 @@ HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from 
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.
 # 0xE4: the low v over ی teeth; 0xEA: a second v below, a little higher than 0xF8 in some designs
 MARKS = {"ali-k": {0xF8: "below", 0xEA: "below", 0xF2: "above", 0xE4: "above"}}
+DOUBLED_SHARE = 0.8  # of each ink: a leftover mark over a composed mark of its side is that mark typed twice
+CHAIN_GAP = 0.05  # font sizes between kashidas that still join (_taker_beside)
 TAKER_GAP = 0.3  # font sizes between a mark's ink and a letter beside it that takes it (_taker_beside)
 # Readings that override the votes. Brackets are the drawn shapes (the ordering step mirrors them);
 # Ali-K de/df are lam with a v above, which some reference fonts draw at another letter. ALI_SHARED
@@ -481,7 +483,9 @@ def compose_marks(
     axes: text drawn several times a fraction of a point apart (fake bold) pairs each mark with the
     letter of its own copy. Text drawn twice at the same place ties on distance; the letter nearest
     the mark in the content stream wins, and a letter another mark already composed (ێ from the
-    other copy's v) is skipped when nothing in it is left to change.
+    other copy's v) is skipped when nothing in it is left to change. A mark left over whose ink
+    covers a mark of the same side composed in this call (``DOUBLED_SHARE`` of each ink) is that
+    mark typed twice (028 draws the v of ڕ in two glyphs at one place) and becomes a part too.
 
     On a ligature with more than one letter the mark could change (Ali-K's لي with the v of ێ),
     the letter under the mark's ink takes it when ``ink`` gives ink boxes: a ligature draws its
@@ -490,6 +494,8 @@ def compose_marks(
     left = 0
     index = {id(g): i for i, g in enumerate(glyphs)}
     taken: set[int] = set()  # letters a mark composed in this call
+    composed: list[tuple[Glyph, str, Glyph]] = []  # (mark, side, letter)
+    spare: list[tuple[Glyph, str]] = []
     for m, kind in marks:
         size = max(m.size, 1.0)
         table = COMPOSE[kind]
@@ -514,12 +520,35 @@ def compose_marks(
             best, options = near, [i for i, ch in enumerate(near.chars) if ch in table]
         i = _letter_under(m, best, options, ink) if len(options) > 1 and ink else (options[0] if options else None)
         if best is None or i is None:
-            left += 1
+            spare.append((m, kind))
             continue
         best.chars = best.chars[:i] + table[best.chars[i]] + best.chars[i + 1 :]
         taken.add(id(best))
+        composed.append((m, kind, best))
         m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", best.confidence, "part", ()
+    for m, kind in spare:
+        letter = _doubled(m, kind, composed, ink) if ink is not None else None
+        if letter is None:
+            left += 1
+            continue
+        m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", letter.confidence, "part", ()
     return left
+
+
+def _doubled(mark: Glyph, kind: str, composed: list[tuple[Glyph, str, Glyph]], ink: Callable) -> Glyph | None:
+    """The letter of a composed mark of the same side and font that ``mark``'s ink lies on, or None."""
+    a = ink(mark)
+    if a is None:
+        return None
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    for other, side, letter in composed:
+        if side != kind or other.font_xref != mark.font_xref or (b := ink(other)) is None:
+            continue
+        w, h = min(a[2], b[2]) - max(a[0], b[0]), min(a[3], b[3]) - max(a[1], b[1])
+        area_b = (b[2] - b[0]) * (b[3] - b[1])
+        if w > 0 and h > 0 and w * h >= DOUBLED_SHARE * max(area_a, area_b):
+            return letter
+    return None
 
 
 def _taker_beside(mark: Glyph, table: dict, glyphs: list[Glyph], ink: Callable, taken: set[int]) -> Glyph | None:
@@ -527,7 +556,8 @@ def _taker_beside(mark: Glyph, table: dict, glyphs: list[Glyph], ink: Callable, 
 
     Some Ali-K designs draw the v at the pen of the next letter: the v of ڕ just past the end of
     ر's tail, under the ە after it (بنەڕەتی in 028), or the v of ێ at the far end of the kashidas
-    that stretch ی (یەکیـــک in 021). The nearest letter of the same font and baseline whose ink is
+    that stretch ی (یەکیـــک in 021; kashidas joined to the letter's left end count as the letter, so
+    a long run does not put it out of reach). The nearest letter of the same font and baseline whose ink is
     within ``TAKER_GAP`` font sizes of the mark's ink, with nothing but kashidas or blanks drawn
     wholly between them, takes it.
     """
@@ -545,10 +575,14 @@ def _taker_beside(mark: Glyph, table: dict, glyphs: list[Glyph], ink: Callable, 
         and abs(b.origin[1] - mark.origin[1]) <= 0.5 * size
         and (box := ink(b)) is not None
     ]
+    kashidas = sorted((x for o, x in same if o.chars and not o.chars.strip("ـ")), key=lambda x: -x[2])
     best, best_gap = None, TAKER_GAP * size
     for b, box in same:
         if not b.chars or not any(ch in table for ch in b.chars) or id(b) in taken:
             continue
+        for x in kashidas:  # kashidas joined to the letter's left end stretch it (کیـــک)
+            if x[0] < box[0] <= x[2] + CHAIN_GAP * size:
+                box = (x[0], box[1], box[2], box[3])
         lo, hi = (m[2], box[0]) if box[0] >= m[2] else (box[2], m[0])
         gap = max(0.0, hi - lo)
         if gap > best_gap:

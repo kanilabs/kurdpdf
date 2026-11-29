@@ -318,6 +318,41 @@ def test_mark_at_the_next_letters_pen_goes_to_the_letter_beside_it_that_takes_it
     assert run("below", [far, heh], 249.5, (249.8, 101.0, 252.1, 103.0)) == (1, ["ر", "ە"])
 
 
+def test_long_kashida_run_after_the_letter_keeps_its_mark_in_reach():
+    # 021's کــــە مێــــک: the v of ێ at the far end of four kashidas, 6.7 pt from ی at 18 pt
+    inks = {}
+
+    def at(chars, x, form, box):
+        g = _legacy(chars, x, form)
+        g.size, inks[id(g)] = 18.0, box
+        return g
+
+    yeh = at("ی", 184.6, "medi", (184.4, 142.9, 190.5, 151.3))
+    kashidas = [at("ـ", x, "isol", (x - 0.1, 146.3, x + 3.0, 148.2)) for x in (173.5, 176.3, 179.0, 181.8)]
+    kaf = at("ک", 163.2, "fina", (163.2, 138.9, 174.1, 148.2))
+    mark = at("", 173.5, "mark", (174.6, 138.6, 177.7, 142.3))
+    assert compose_marks([(mark, "above")], [yeh, *kashidas, kaf, mark], lambda g: inks.get(id(g))) == 0
+    assert yeh.chars == "ێ" and kaf.chars == "ک"
+    # a kashida run that does not join the letter does not stretch it
+    yeh.chars, mark.source, mark.form = "ی", None, "mark"
+    inks[id(yeh)] = (186.4, 142.9, 192.5, 151.3)
+    assert compose_marks([(mark, "above")], [yeh, *kashidas, kaf, mark], lambda g: inks.get(id(g))) == 1
+
+
+def test_mark_typed_twice_over_a_composed_mark_is_part_of_its_letter():
+    # 028 draws the v of ڕ twice at one place, in two glyphs; one composes, the other is no letter
+    reh = _legacy("ر", 274.4, "isol")
+    first, second = _legacy("", 274.4, "mark"), _legacy("", 274.4, "mark")
+    inks = {id(reh): (274.0, 254.5, 278.2, 259.5), id(first): (274.7, 260.4, 277.0, 262.6)}
+    inks[id(second)] = (274.8, 260.3, 277.1, 262.4)
+    left = compose_marks([(first, "below"), (second, "below")], [reh, first, second], lambda g: inks.get(id(g)))
+    assert left == 0 and reh.chars == "ڕ" and second.source == "legacy" and second.form == "part"
+    # a second mark elsewhere (a v below beside the composed one) stays unread
+    reh2, a, b = _legacy("ر", 274.4, "isol"), _legacy("", 274.4, "mark"), _legacy("", 274.4, "mark")
+    inks = {id(reh2): inks[id(reh)], id(a): inks[id(first)], id(b): (279.0, 260.3, 281.3, 262.4)}
+    assert compose_marks([(a, "below"), (b, "below")], [reh2, a, b], lambda g: inks.get(id(g))) == 1
+
+
 def test_marks_of_text_drawn_twice_go_to_their_own_copy():
     # fake bold: the same ی + v drawn again 0.3 pt lower at the same x; each v belongs to the ی of
     # its own copy, or one ی takes both marks and the other stays ی

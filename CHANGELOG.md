@@ -21,6 +21,8 @@ First release.
   A legacy mark drawn at the next letter's pen, past every letter it could change, goes to the
   letter beside it that takes it (Ali-K's v of ڕ under ە in بنەڕەتی, the v of ێ after a kashida
   run in یەکیـــک).
+  A legacy mark typed twice at one place is read once (028's doubled v of ڕ), and kashidas that
+  stretch a letter keep its mark in reach however long the run (021's مێــــک).
   Marks that a font draws by raising their origin (KFGQPC KSA) join their letter's line instead of
   making a line of their own, and a mark glyph that the PDF's map names as a letter (KFGQPC's
   fatha written as ا, shadda with fatha as ه) reads as the mark the font itself draws with it.

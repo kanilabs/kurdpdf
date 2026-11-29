@@ -315,6 +315,13 @@ def stand_in_spelling(word: str) -> str:
     return _STAND_IN_MARK.sub(lambda m: STAND_IN_MARKS[m.group()], word).translate(STAND_IN_LETTERS)
 
 
+@lru_cache(maxsize=1024)
+def same_reading(options: tuple[str, ...]) -> bool:
+    """zimankit spells every option alike (ك/ک, ي/ی, ۲/٢): choosing among them changes no reading."""
+    plain = CkbOrthographyOptions(legacy="no", fix_initial_r=False, add_initial_hamza=False)
+    return len({normalize(o, plain) for o in options}) == 1
+
+
 def heh_spellings(word: str) -> list[str]:
     """Spellings of a legacy-encoded word with some ه after its first letter read as ە, more ە
     first (the commoner reading in legacy text). Empty past ``MAX_HEH`` such letters. Spellings

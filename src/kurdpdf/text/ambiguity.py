@@ -4,7 +4,8 @@ Some glyphs draw more than one character (HEH and AE share outlines in many Kurd
 and Farsi YEH and KAF look alike). The resolver settles them with a ToUnicode value that names one
 of the class, and leaves the rest on a default with ``Glyph.alternatives`` set. Here every word
 that holds such glyphs is tried with each combination; the known word with the highest frequency
-wins. Words the list does not settle keep the default and are counted for a warning.
+wins. Words the list does not settle keep the default and are counted for a warning, unless every
+class in them only holds spellings zimankit writes alike (ك and ک, ۲ and ٢).
 
 ``choose_letters`` works on the whole document instead: a font whose ToUnicode map failed the
 joining-form check (``glyphs/gsub.py``) has groups of glyph ids that draw one unknown letter. Every
@@ -25,7 +26,7 @@ from typing import TYPE_CHECKING
 from ..glyphs.charset import ZWNJ, is_arabic_letter
 from ..layout.order import Item, Line, join_text
 from .lexicon import Lexicon
-from .orthography import HEH, heh_spellings
+from .orthography import HEH, heh_spellings, same_reading
 
 if TYPE_CHECKING:
     from ..glyphs.gsub import Variable
@@ -81,8 +82,9 @@ def settle(lines: list[Line], lexicon: Lexicon) -> Settled:
             count = 1
             for o in options:
                 count *= len(o)
+            same = all(same_reading(o) for o in options)
             if count > MAX_COMBINATIONS:
-                result.undecided += 1
+                result.undecided += not same
                 continue
             best, best_freq = None, 0
             for combo in islice(product(*options), MAX_COMBINATIONS):
@@ -93,7 +95,7 @@ def settle(lines: list[Line], lexicon: Lexicon) -> Settled:
                 if freq > best_freq:  # ties keep the earlier combination (the defaults come first)
                     best, best_freq = combo, freq
             if best is None:
-                result.undecided += 1
+                result.undecided += not same
                 continue
             for i, chars in zip(ambiguous, best, strict=True):
                 it = word[i]

@@ -12,7 +12,7 @@ from kurdpdf.glyphs.dots import FEH, TOOTH, body_letters, compose_dots, compose_
 from kurdpdf.glyphs.faces import load_face
 from kurdpdf.glyphs.gsub import Variable, check_map
 from kurdpdf.glyphs.legacy import MAP_AGREE, LegacyTable, map_agreement
-from kurdpdf.glyphs.resolve import FontContext, Resolver, draws_nothing
+from kurdpdf.glyphs.resolve import FontContext, Resolver, document_labels, draws_nothing
 from kurdpdf.layout.order import order_page
 from kurdpdf.model import FontClass
 from kurdpdf.pdf.census import text_stats
@@ -112,6 +112,32 @@ def test_font_cmap_wins_over_the_word_list_choice():
     g = glyph("", 10, source=None, fp="fp-x", unicode="إ")
     Resolver(Atlas(), {}, {1: ctx}).resolve_page([g])
     assert (g.chars, g.source) == ("ە", "wordlist")
+
+
+def test_word_list_choice_wins_over_a_label_from_few_of_the_outlines_occurrences():
+    # 004: an ە outline drawn about 2000 times under a private code point, 12 times mapped to ه
+    counts = {(1, "fp-e"): Counter({"\ue000": 2000}), (2, "fp-e"): Counter({"ه": 12})}
+    classes = {1: FontClass.C3, 2: FontClass.C1}
+    labels = document_labels(counts, classes)
+    assert labels["fp-e"].count == 12 and labels["fp-e"].drawn == 2012
+    ctx = FontContext(1, FontClass.C3, None, choices={1: ("ە", "")})
+    g = glyph("", 10, source=None, fp="fp-e", unicode="\ue000")
+    Resolver(Atlas(), labels, {1: ctx}).resolve_page([g])
+    assert (g.chars, g.source) == ("ە", "wordlist")
+    # a label behind a fair share of the occurrences keeps its place before the word list
+    counts[(2, "fp-e")] = Counter({"ه": 400})
+    g = glyph("", 10, source=None, fp="fp-e", unicode="\ue000")
+    Resolver(Atlas(), document_labels(counts, classes), {1: ctx}).resolve_page([g])
+    assert (g.chars, g.source) == ("ه", "labels")
+    # and so does one that agrees with the choice, or any label of a glyph the word list left open
+    counts[(2, "fp-e")] = Counter({"ە": 12})
+    g = glyph("", 10, source=None, fp="fp-e", unicode="\ue000")
+    Resolver(Atlas(), document_labels(counts, classes), {1: ctx}).resolve_page([g])
+    assert (g.chars, g.source) == ("ە", "labels")
+    counts[(2, "fp-e")] = Counter({"ه": 12})
+    g = glyph("", 10, source=None, fp="fp-e", unicode="\ue000")
+    Resolver(Atlas(), document_labels(counts, classes), {1: FontContext(1, FontClass.C3, None)}).resolve_page([g])
+    assert (g.chars, g.source) == ("ه", "labels")
 
 
 def test_map_agreement_by_skeleton():

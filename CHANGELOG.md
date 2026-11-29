@@ -161,6 +161,11 @@ First release.
   reference font that holds most of its drawn outlines and every letter of its text, and contextual
   alternates the atlas reads as the drawn letter count as matches. Lines in legacy fonts, and lines
   with glyphs that have no outline, are not scored.
+- The `ambiguous` warning counts only words where the choice changes the reading: glyphs shared by
+  ک and ك, ی and ي, or the two sets of Arabic digits keep the Sorani default silently.
+- A letter the word list chose for a glyph is no longer overruled by a document label that only a
+  few of that outline's occurrences carry: a book drawing ە under a private code point about 2000
+  times, and the same outline mapped to ه 12 times, read ئهگهر and ههموو on longer runs.
 - Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
   recorded with its outline, font, file, page, line context, a page render and suggestions; a local
   dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an

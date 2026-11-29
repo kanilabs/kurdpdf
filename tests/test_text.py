@@ -15,7 +15,7 @@ from kurdpdf.layout.order import order_page
 from kurdpdf.metrics import cer
 from kurdpdf.text.ambiguity import settle
 from kurdpdf.text.lexicon import Lexicon, import_lexicon, load_lexicon
-from kurdpdf.text.orthography import RULES, Orthography, heh_spellings, parse_rules, sorani_rank
+from kurdpdf.text.orthography import RULES, Orthography, heh_spellings, parse_rules, same_reading, sorani_rank
 
 from .conftest import SORANI_SAMPLE
 from .test_resolution import _shaped, ref_atlas, visual  # noqa: F401  (ref_atlas is a fixture)
@@ -274,6 +274,16 @@ def test_word_list_prefers_frequent_word_and_keeps_default_when_unknown():
     lines = order_page(glyphs)
     result = settle(lines, Lexicon({"کورد": 1}))
     assert result.undecided == 1 and lines[0].text == "ماڵەوه" and glyphs[0].source == "atlas"
+
+
+def test_classes_of_one_spelling_keep_the_default_without_a_warning():
+    # unknown words whose only class is ک/ك or ٢/۲ read the same either way: nothing is undecided
+    for drawn, i, chars, alts in (("دروك", 3, "ک", ("ک", "ك")), ("٢٠٢٤", 0, "٢", ("٢", "۲"))):
+        glyphs = _word_glyphs(drawn, i, chars, alts)
+        lines = order_page(glyphs)
+        result = settle(lines, Lexicon({"ماڵ": 1}))
+        assert result.undecided == 0 and glyphs[i].chars == chars and glyphs[i].alternatives == alts
+    assert not same_reading(("ه", "ە"))
 
 
 # -- extraction: the C3 fixture and the three layers (FR-03) -------------------------------------

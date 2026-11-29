@@ -27,6 +27,7 @@ NO_SELF_MAP = {FontClass.C4, FontClass.C5}  # their cmap maps Latin codes to Kur
 LABEL_MAJORITY = 0.75
 LABEL_MIN_COUNT = 2
 REPLACE_MIN_COUNT = 5  # occurrences a label needs before it may overrule a C3 ToUnicode value
+LABEL_SHARE = 0.1  # share of an outline's occurrences a label needs to overrule a word-list choice
 
 # Sources whose characters describe what the glyph looks like. In right-to-left runs a mirrored
 # glyph (a ")" drawn for a logical "(") must be mirrored back; ToUnicode values are logical already.
@@ -118,12 +119,15 @@ class FontContext:
 class Label:
     entry: Entry
     count: int  # occurrences behind the label
+    drawn: int = 0  # occurrences of the outline with any ToUnicode value, in every font
 
 
 def document_labels(counts: dict[tuple[int, str], Counter], classes: dict[int, FontClass]) -> dict[str, Label]:
     """Fingerprint -> characters seen with trusted ToUnicode values in this document (FR-32)."""
     merged: dict[str, Counter] = {}
+    drawn: Counter = Counter()
     for (xref, fp), counter in counts.items():
+        drawn[fp] += sum(counter.values())
         if classes.get(xref) not in TRUSTED_MAP:
             continue
         for value, n in counter.items():
@@ -143,8 +147,17 @@ def document_labels(counts: dict[tuple[int, str], Counter], classes: dict[int, F
             for chars, n in counter.items():
                 if n / total >= 1 - LABEL_MAJORITY:
                     entry.chars[chars] = {"label"}
-        labels[fp] = Label(entry, total)
+        labels[fp] = Label(entry, total, drawn[fp])
     return labels
+
+
+def _outvoted(label: Label, ctx: FontContext | None, gid: int) -> bool:
+    """A word-list choice for the glyph that the label contradicts with under ``LABEL_SHARE`` of
+    the outline's occurrences behind it: a few trusted values (004's ە drawn about 2000 times under
+    private code points, 12 times mapped to ه) do not overrule what the document's words chose."""
+    if ctx is None or not ctx.choices or gid not in ctx.choices:
+        return False
+    return ctx.choices[gid][0] not in label.entry.chars and label.count < LABEL_SHARE * label.drawn
 
 
 @dataclass(slots=True)
@@ -281,7 +294,7 @@ class Resolver:
                 hint = value
             self._from_entry(g, entry, "atlas", 0.95, hint, stats)
             return
-        if label is not None:
+        if label is not None and not _outvoted(label, ctx, g.gid):
             self._from_entry(g, label.entry, "labels", 0.85, hint, stats)
             return
         if ctx is not None:

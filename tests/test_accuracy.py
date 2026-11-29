@@ -535,3 +535,64 @@ def test_a_single_value_is_not_confirmed_by_its_own_words_or_a_short_beginning()
         glyphs += _line(["مۆرفیXی", "و", "مۆرفیمە", "باش"], 100 + 20 * i, {"X": 90})
     variables = [Variable({90: ""}, ("ن",), False)]
     assert choose_letters([order_page(_guessed(glyphs, 90))], {(1, 90): 0}, variables, lex) == {}
+
+
+def test_pages_for_spreads_over_the_pages_using_the_fonts():
+    from types import SimpleNamespace
+
+    from kurdpdf.extract import PROBE_PAGES, KurdPDF
+
+    class Page:
+        def __init__(self, n):
+            self.n = n
+
+        def get_fonts(self):
+            return [(7 if self.n % 2 else 8,)]
+
+    doc = type("Doc", (), {"page_count": 200, "__getitem__": lambda self, i: Page(i + 1)})()
+    scans = [SimpleNamespace(number=n, fonts={9}) for n in range(1, 11)]  # scanned: their fonts are known
+    pages = KurdPDF._pages_for(doc, scans, {7}, {11, 13})
+    assert len(pages) == PROBE_PAGES and all(n % 2 and n > 13 for n in pages)
+    assert pages[-1] > 150  # spread over the document, not its first pages
+    assert KurdPDF._pages_for(doc, scans, set(), set()) == []
+
+
+def test_groups_the_sample_barely_drew_get_a_second_sample(monkeypatch):
+    # 004 draws its ڵ under U+E007 in one subset per page: the first 40 pages show it too rarely
+    from types import SimpleNamespace
+
+    import kurdpdf.extract as ex
+
+    rare, common = Variable({5: ""}, PUA_CANDIDATES, True), Variable({6: ""}, PUA_CANDIDATES, True)
+    drawn = {1: [6] * 20, 2: [5], 50: [5, 5, 5], 60: [5, 5]}  # page -> gids of font 1 drawn there
+    monkeypatch.setattr(
+        ex,
+        "page_glyphs",
+        lambda page, *a, **k: ([SimpleNamespace(font_xref=1, gid=g) for g in drawn.get(page, [])], None),
+    )
+    monkeypatch.setattr(ex, "order_page", lambda glyphs: glyphs)
+    calls = []
+
+    def choose(ordered, var_of, variables, lexicon):
+        calls.append(len(ordered))
+        n = sum(1 for page in ordered for g in page if g.gid == 5)
+        return {1: "ە"} | ({0: "ڵ"} if n >= 5 else {})
+
+    monkeypatch.setattr(ex, "choose_letters", choose)
+    monkeypatch.setattr(
+        ex.KurdPDF, "_pages_for", staticmethod(lambda doc, scans, xrefs, skip: [50, 60] if 1 in xrefs else [])
+    )
+    ctx = SimpleNamespace(map_check=None, choices=None)
+    resolver = SimpleNamespace(fonts={1: ctx}, resolve_page=lambda glyphs: None)
+    kp = ex.KurdPDF.__new__(ex.KurdPDF)
+    kp._lexicon = SimpleNamespace(source="user")
+    doc = type("Doc", (), {"page_count": 60, "__getitem__": lambda self, i: i + 1})()
+    scans = [SimpleNamespace(number=n, fonts={1}) for n in (1, 2)]
+    pua = [(rare, [(1, 5, "")]), (common, [(1, 6, "")])]
+    kp._choose_letters(doc, scans, {}, None, resolver, [], [], pua)
+    assert calls == [2, 4] and ctx.choices == {5: ("ڵ", ""), 6: ("ە", "")}
+    # a group the first sample drew often enough keeps no letter without a second look
+    drawn[2] = [5] * 8
+    calls.clear()
+    kp._choose_letters(doc, scans, {}, None, resolver, [], [], pua)
+    assert calls == [2]

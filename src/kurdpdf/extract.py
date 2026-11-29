@@ -61,7 +61,7 @@ from .ocr.run import read_lines, read_page
 from .pdf.census import classify_font, has_symbol_cmap, reads_as_latin
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
-from .text.ambiguity import choose_letters, settle
+from .text.ambiguity import MIN_HITS, choose_letters, settle
 from .text.lexicon import Lexicon, load_lexicon
 from .text.orthography import Orthography, sorani_rank, zimankit_version
 
@@ -76,6 +76,7 @@ REGION_UNRESOLVED = 0.1  # a line with more unresolved glyphs than this share is
 REGION_MIN_GLYPHS = 2  # ... when it has at least this many (a dropped glyph breaks its word)
 PAGE_OCR_SHARE = 0.5  # when more lines than this share need OCR, the whole page is read instead
 LOW_OCR_CONFIDENCE = 0.6  # mean OCR confidence below which a page is reported
+THIN_SAMPLE = 2 * MIN_HITS  # glyphs of a group in the probe sample below which it gets a second sample
 PROBE_PAGES = 40  # pages read to choose the letters of a broken ToUnicode map (spread over the document)
 # Kurdish letters without Arabic presentation forms, which fonts draw from the Private Use Area (ڵ ێ ڕ
 # in their joining forms, ە after a joining letter, the ڵا ligature): tried first for such glyphs
@@ -866,6 +867,10 @@ class KurdPDF:
 
         A sample of pages is resolved and ordered with every group drawn as its likeliest letter;
         ``choose_letters`` then keeps the letters the document's words support, and pass 2 uses them.
+        Groups left without a letter that the sample drew fewer than ``THIN_SAMPLE`` times get a
+        second sample (``_pages_for``): up to ``PROBE_PAGES`` more pages that use their fonts, since a
+        rare glyph in one subset per page (004's ڵ under U+E007, 26 subsets) may barely show in the
+        first. Only those groups take its choices.
         """
         variables: list[Variable] = []
         var_of: dict[tuple[int, int], int] = {}
@@ -905,12 +910,23 @@ class KurdPDF:
                 ctx.choices = ctx.choices or {}
                 ctx.choices[gid] = (var.candidates[0], form)
         ordered = []
+        seen: Counter = Counter()  # variable -> glyphs drawn in the sample
         try:
             for n in sample:
                 glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
                 resolver.resolve_page(glyphs)
+                seen.update(v for g in glyphs if (v := var_of.get((g.font_xref, g.gid))) is not None)
                 ordered.append(order_page(glyphs))
             chosen = choose_letters(ordered, var_of, variables, self.lexicon)
+            missing = [v for v in range(len(variables)) if v not in chosen and seen[v] < THIN_SAMPLE]
+            more = self._pages_for(doc, scans, {x for v in missing for x, _, _ in members[v]}, set(sample))
+            if more:
+                for n in more:
+                    glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
+                    resolver.resolve_page(glyphs)
+                    ordered.append(order_page(glyphs))
+                again = choose_letters(ordered, var_of, variables, self.lexicon)
+                chosen.update({v: again[v] for v in missing if v in again})
         except Exception as exc:  # the groups then stay unresolved, as without a word list
             warnings.append(ExtractionWarning("wordlist-failed", f"choosing letters with the word list failed: {exc}"))
             chosen = {}
@@ -919,6 +935,29 @@ class KurdPDF:
         for v, letter in chosen.items():
             for x, gid, form in members[v]:
                 resolver.fonts[x].choices[gid] = (letter, form)
+
+    @staticmethod
+    def _pages_for(doc, scans, xrefs: set[int], skip: set[int]) -> list[int]:
+        """Up to ``PROBE_PAGES`` pages (not in ``skip``) that use one of the fonts, spread over them:
+        pages already scanned by their fonts, the rest of the document by its font lists."""
+        if not xrefs:
+            return []
+        known = {s.number: s.fonts for s in scans}
+        pages = []
+        for n in range(1, doc.page_count + 1):
+            if n in skip:
+                continue
+            if n in known:
+                if known[n] & xrefs:
+                    pages.append(n)
+                continue
+            try:
+                if any(entry[0] in xrefs for entry in doc[n - 1].get_fonts()):
+                    pages.append(n)
+            except Exception:  # evidence only; a broken page is reported when it is converted
+                continue
+        step = max(1, len(pages) / PROBE_PAGES)
+        return sorted({pages[int(i * step)] for i in range(min(len(pages), PROBE_PAGES))})
 
     @staticmethod
     def _pages_using(doc, xrefs: set[int], skip: set[int]) -> list[int]:

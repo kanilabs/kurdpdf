@@ -96,6 +96,7 @@ class FontContext:
     choices: dict[int, tuple[str, str]] | None = None  # glyph id -> (letter, form) the word list chose
     dots: dict[str, str] | None = None  # dot font: outline fingerprint of an unmapped body -> its dotless letter
     unread_marks: bool = False  # U+FFFD font the atlas reads: unread marks fold into letters by ink
+    mark_pairs: dict[int, str] | None = None  # glyph id -> shadda + vowel read from its contours
     _self_map: dict[int, tuple[str, str]] | None = None
 
     def self_map(self) -> dict[int, tuple[str, str]]:
@@ -157,10 +158,17 @@ class PageStats:
 
 
 class Resolver:
-    def __init__(self, atlas: Atlas, labels: dict[str, Label], fonts: dict[int, FontContext]) -> None:
+    def __init__(
+        self,
+        atlas: Atlas,
+        labels: dict[str, Label],
+        fonts: dict[int, FontContext],
+        reviewed: dict[str, str] | None = None,
+    ) -> None:
         self.atlas = atlas
         self.labels = labels
         self.fonts = fonts
+        self.reviewed = reviewed or {}  # fingerprint -> characters a person gave (kurdpdf review)
         self._marks: list[tuple[Glyph, str]] = []  # legacy mark glyphs of the page, composed after
         self._extents: Metrics = {}
 
@@ -288,6 +296,12 @@ class Resolver:
             if chars and clean_unicode(chars):
                 self._set(g, chars, "name", 0.7, form)
                 return
+        if ctx is not None and ctx.mark_pairs and g.gid in ctx.mark_pairs:  # the font's own shadda and vowel
+            self._set(g, ctx.mark_pairs[g.gid], "self", 0.8, "mark")
+            return
+        if chars := self.reviewed.get(g.fingerprint):  # a person's reading, before the word list's guess
+            self._set(g, chars, "review", 0.9, "mark" if all(unicodedata.combining(c) for c in chars) else "")
+            return
         if ctx is not None and ctx.choices and g.gid in ctx.choices:  # after the font's own cmap and names
             chars, form = ctx.choices[g.gid]
             self._set(g, chars, "wordlist", 0.75, form)

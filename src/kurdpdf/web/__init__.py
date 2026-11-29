@@ -294,8 +294,10 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, app: App, host: str = "127.0.0.1", port: int = 0, token: str | None = None) -> None:
-        super().__init__((host, port), Handler)
+    def __init__(
+        self, app, host: str = "127.0.0.1", port: int = 0, token: str | None = None, handler: type = Handler
+    ) -> None:
+        super().__init__((host, port), handler)
         self.app = app
         self.token = token or secrets.token_urlsafe(24)
         self.port = self.server_address[1]

@@ -430,6 +430,18 @@ def test_vowel_marks_of_ali_a_and_shadda_ligatures_are_read():
     assert "کَفَرُوا" in doc.pages[0].text
 
 
+def test_shadda_pairs_are_read_from_the_fonts_own_marks():
+    # corpus/004: UniSIRWAN subsets draw shadda+vowel as one zero-advance glyph mapped to U+FFFD
+    path = next((REAL_PDFS / "corpus").glob("004_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/004 is not available")
+    doc = KurdPDF(path, ocr="never").extract(keep_glyphs=True, pages=[36, 197])
+    pairs = [g for g in doc.pages[1].glyphs or [] if g.gid in (1157, 1158, 1159, 1160, 1161, 1162)]
+    assert len(pairs) > 20 and all(g.source == "self" and g.chars.startswith("\u0651") for g in pairs)
+    assert "\u0631\u0651\u064e" in doc.pages[1].resolved  # صَرَّحَ
+    assert not any(g.gid == 1159 and g.chars != "\u0651\u064e" for g in pairs)
+
+
 def test_arabic_keyboard_stand_ins_are_read_in_the_text_layer(word_list):
     # corpus/052: Kurdish typed on an Arabic keyboard (ة ض ذ for ە چ ژ, يَ for ێ) with Arabic references
     path = next((REAL_PDFS / "corpus").glob("052_*.pdf"), None)

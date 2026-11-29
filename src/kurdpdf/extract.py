@@ -35,6 +35,7 @@ from .glyphs.legacy import (
     load_tables,
     map_agreement,
 )
+from .glyphs.markpairs import composed_marks
 from .glyphs.names import from_glyph_name
 from .glyphs.near import near_entries, outline, reference_loader
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels, draws_nothing
@@ -61,6 +62,7 @@ NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontCl
 MIN_COVERAGE = 0.6  # below this the resolved layer is not used and the page stays raw (FR-25)
 MIN_VERIFICATION = 0.8  # shape-back score below which a line or page is reported (FR-51)
 MIN_LINE_GLYPHS = 5  # shorter lines are too noisy to report on their own
+MARK_PAIR_CLASSES = {FontClass.C1, FontClass.C2, FontClass.C3}  # fonts whose own marks are read (not legacy)
 OCR_MODES = ("auto", "always", "never")  # FR-60
 REGION_UNRESOLVED = 0.1  # a line with more unresolved glyphs than this share is read by OCR ...
 REGION_MIN_GLYPHS = 2  # ... when it has at least this many (a dropped glyph breaks its word)
@@ -189,6 +191,18 @@ def _unknown_variables(
             ctx.unread_marks = True
             out += [(Variable({}, PUA_CANDIDATES, True), [(x, gid, "")]) for gid in unknown]
     return out
+
+
+def _mark_pairs(
+    fonts: dict[int, PdfFont], classes: dict[int, FontClass], gid_labels: dict[int, dict[int, Counter]]
+) -> dict[int, dict[int, str]]:
+    """Shadda pairs drawn as one glyph that no map value names (``markpairs``)."""
+    faces = {x: f.face for x, f in fonts.items() if f.face is not None and classes.get(x) in MARK_PAIR_CLASSES}
+    unread = {
+        x: [gid for gid, values in gid_labels.get(x, {}).items() if not any(clean_unicode(v) for v in values)]
+        for x in faces
+    }
+    return composed_marks(faces, {x: gids for x, gids in unread.items() if gids})
 
 
 def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]):
@@ -330,6 +344,7 @@ class KurdPDF:
         ocr_preprocess: str | list[str] | None = None,
         ocr_provider: Provider | None = None,
         tables: bool = True,
+        review_labels: dict[str, str] | str | Path | None = None,
     ) -> None:
         if ocr not in OCR_MODES:
             raise ValueError(f"ocr must be one of {', '.join(OCR_MODES)}, not {ocr!r}")
@@ -340,6 +355,12 @@ class KurdPDF:
         self._atlas: Atlas | None = None
         self.mark_unresolved = mark_unresolved
         self.tables = tables  # ruled tables become table blocks with cells
+        # outlines a person read in ``kurdpdf review``: fingerprint -> characters, or a labels.json
+        if review_labels is not None and not isinstance(review_labels, dict):
+            from .review.store import load_labels
+
+            review_labels = load_labels(review_labels)
+        self.review_labels = review_labels
         # True: the default rules; False or None: no text layer, the resolved layer is the best one
         self.orthography = Orthography() if orthography is True else (orthography or None)
         self._lexicon_arg = lexicon
@@ -524,7 +545,9 @@ class KurdPDF:
             )
             for x, f in fonts.items()
         }
-        resolver = Resolver(atlas, document_labels(label_counts, classes), contexts)
+        for x, pairs in _mark_pairs(fonts, classes, gid_labels).items():
+            contexts[x].mark_pairs = pairs
+        resolver = Resolver(atlas, document_labels(label_counts, classes), contexts, self.review_labels)
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
         warnings: list[ExtractionWarning] = []

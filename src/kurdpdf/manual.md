@@ -25,6 +25,7 @@ Build an atlas once before converting. Without one, only the PDF's own text laye
     kurdpdf atlas build|list [options]   build or show the glyph atlas
     kurdpdf lexicon import|list [...]    import or show the Sorani word list
     kurdpdf web [options]                convert in your browser (local page)
+    kurdpdf review scan|serve|check      review glyphs KurdPDF could not read
     kurdpdf manual                       this text
 
 Global options (before the command): `--raw`, `--verbose`, `--view table|console|pprint`,
@@ -51,6 +52,7 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
 | `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
 | `--lexicon FILE` | use this word list instead of the imported one (also for `inspect`) |
+| `--review-labels FILE` | read glyphs as decided in `kurdpdf review` (`labels.json` or its folder) |
 | `--no-orthography` | no `text` layer; the resolved layer is the best one |
 | `--rules=-name,+name` | turn orthography rules off or on (see "Orthography") |
 | `--min-verification X` | shape-back score (0 to 1, default 0.8) below which lines and pages are reported |
@@ -113,6 +115,36 @@ same browser cannot use it. One file is converted at a time; the results of the 
 in memory until you stop the server with Ctrl-C. Uploads are written to a private temporary folder
 and removed when their conversion ends. `--host 0.0.0.0` shares the page with your network:
 anyone who has the address and token can then convert files and read the results.
+
+### review
+
+    kurdpdf review scan INPUT... [--dir temp/review] [--recursive] [--pages 1-20] [--rescan] [--no-uncertain]
+    kurdpdf review serve [--dir temp/review] [--port 8766] [--no-browser]
+    kurdpdf review check [--dir temp/review]
+
+`scan` records every glyph KurdPDF could not read (unresolved) and every glyph only the word list
+guessed (uncertain), without OCR: the outline, font and class, glyph ID, ToUnicode value, file,
+page, position, the line around it, a render of the place on the page and suggestions (the map's
+value, the glyph name, the word list's choice, letters that make the glyph's words known, marks for
+glyphs without an advance). Glyphs are grouped by outline fingerprint across all scanned files, so
+one decision covers every occurrence. A file scanned with the same version and pages is skipped
+unless `--rescan`.
+
+`serve` opens the review dashboard (same protections as `kurdpdf web`): a queue filtered by status,
+kind, file and font, previous/next, the outline with its baseline, advance and ink box, the
+occurrences with their renders and line context, the suggestions, and fields for the characters or
+their code points (`U+0647 U+0651`, `0647,0651`, `\u0647`, `#1607` for decimal). Decisions are
+resolved, unsure or ignore (not text), and can be reset. Keys: j/k next and previous, 1-9 take a
+suggestion, Enter saves, u unsure, i ignore, s skip.
+
+The folder (default `temp/review/`) holds `scans/` (one JSON per PDF, named by its SHA-256),
+`crops/`, `reviews.jsonl` (every decision, append-only, with the previous one), `labels.json`
+(current decisions with the fonts, files and examples they were made from) and `checks.json`.
+
+`--review-labels temp/review/labels.json` reads resolved outlines with source `review` where the
+atlas, the font's own cmap and glyph names find nothing, before the word list's guess. `check`
+extracts the reviewed glyphs again without labels and records whether the engine alone agrees,
+differs or cannot read them.
 
 ## How glyphs are resolved
 

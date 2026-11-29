@@ -41,7 +41,9 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    pass over sample pages picks the letters that make the most known words
    (`ambiguity.choose_letters`). An outline the atlas knows as several non-letters (. and ') takes
    the one an untrusted map names. Symbol-font bullets and boxes are read from a hand-labelled
-   outline table (`glyphs/symbols.py`, `data/symbols.json`). Unresolved glyphs stay unresolved.
+   outline table (`glyphs/symbols.py`, `data/symbols.json`). A shadda+vowel glyph a subset can no
+   longer shape is read from the shadda and vowel contours other fonts of the document map
+   (`glyphs/markpairs.py`). Unresolved glyphs stay unresolved.
 6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
    positions, not from the order in the content stream. Marks go to the letter under their ink (font
    extents), not under their advance box. Ruled tables (`layout/tables.py`, grids
@@ -72,6 +74,12 @@ server on 127.0.0.1 that runs the same class in one worker thread and reuses the
 downloads. Every request needs the per-run token, the Host header must be the local address, and
 the page is one self-contained HTML file under a strict Content Security Policy that renders PDF
 text only as text.
+`review/` is the glyph review (`kurdpdf review`): `scan.py` records unresolved and word-list
+glyphs per PDF (outline as SVG, font, page, position, line context, a crop, suggestions) in a
+store (`store.py`, default `temp/review/`: `scans/`, `crops/`, append-only `reviews.jsonl`,
+`labels.json`, `checks.json`), and `server.py` serves the dashboard on the `web/` handler.
+Resolved decisions, keyed by outline fingerprint, go back into `Resolver` (`reviewed`, source
+`review`) after the atlas, labels, the font's own cmap and glyph names, before word-list choices.
 
 ## Rules the code keeps
 

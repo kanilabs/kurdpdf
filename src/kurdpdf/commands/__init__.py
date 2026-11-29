@@ -38,7 +38,11 @@ def extractor_options(args, cfg) -> dict:
     lexicon = args.lexicon or cfg.lexicon.path
     if lexicon and not Path(lexicon).is_file():
         raise InputError(f"word list not found: {lexicon}", "Import one with: kurdpdf lexicon import <file>")
+    review = getattr(args, "review_labels", None)
+    if review and not Path(review).exists():
+        raise InputError(f"review labels not found: {review}", "Make them with: kurdpdf review serve")
     return {
+        "review_labels": review or None,
         "max_pages": args.max_pages or cfg.limits.max_pages,
         "max_file_mb": args.max_file_mb or cfg.limits.max_file_mb,
         "atlas": load_atlas(args.atlas),

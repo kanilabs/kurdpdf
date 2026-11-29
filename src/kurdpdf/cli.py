@@ -21,7 +21,7 @@ from .errors import KurdPDFError, PasswordError
 from .output import Output
 from .text.orthography import RULES
 
-COMMANDS = ("convert", "inspect", "atlas", "lexicon", "web", "manual")
+COMMANDS = ("convert", "inspect", "atlas", "lexicon", "web", "review", "manual")
 
 EXIT_CODES = """exit codes:
   0  success
@@ -78,6 +78,12 @@ def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
         "--lexicon",
         metavar="FILE",
         help="word list to use instead of the imported one. Example: --lexicon words.tsv.gz",
+    )
+    p.add_argument(
+        "--review-labels",
+        metavar="FILE",
+        help="glyph readings decided in kurdpdf review (labels.json or its folder). "
+        "Example: --review-labels temp/review/labels.json",
     )
     p.add_argument(
         "--no-orthography",
@@ -292,6 +298,44 @@ def build_parser() -> argparse.ArgumentParser:
         help="font for Kurdish text in DOCX (default: Noto Naskh Arabic). Example: --docx-font Vazirmatn",
     )
     _common(web, per_file=False)
+    rv = sub.add_parser(
+        "review",
+        help="review glyphs KurdPDF could not read (local dashboard)",
+        description="Record every glyph KurdPDF could not read, and every glyph only the word list guessed, "
+        "with its outline, font, file, page, line context, a render and suggestions; then give each outline "
+        "its character in a local dashboard. Decisions go to labels.json and an append-only reviews.jsonl; "
+        "use them with --review-labels.",
+        epilog="examples:\n  kurdpdf review scan books/ --recursive\n  kurdpdf review serve\n"
+        "  kurdpdf review check\n  kurdpdf book.pdf --review-labels temp/review/labels.json",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    rv_sub = rv.add_subparsers(dest="review_command", metavar="ACTION", required=True)
+    rs = rv_sub.add_parser(
+        "scan", help="record glyphs to review from PDFs", description="Record glyphs to review from PDFs."
+    )
+    rs.add_argument("inputs", nargs="+", help="PDF files, folders or quoted globs. Example: books/")
+    rs.add_argument("--recursive", action="store_true", help="include subfolders. Example: --recursive")
+    rs.add_argument("--pages", type=_pages, help="only these pages, 1-based. Example: --pages 1-20")
+    rs.add_argument("--rescan", action="store_true", help="scan files already scanned. Example: --rescan")
+    rs.add_argument(
+        "--no-uncertain", action="store_true", help="skip glyphs the word list guessed. Example: --no-uncertain"
+    )
+    _common(rs, per_file=False)
+    sv = rv_sub.add_parser("serve", help="open the review dashboard", description="Open the review dashboard.")
+    sv.add_argument("--host", default="127.0.0.1", help="address to listen on. Example: --host 127.0.0.1")
+    sv.add_argument("--port", type=int, help="port (default 8766; 0 picks a free one). Example: --port 9000")
+    sv.add_argument("--no-browser", action="store_true", help="do not open a browser. Example: --no-browser")
+    rc = rv_sub.add_parser(
+        "check",
+        help="compare decisions with what the engine reads alone",
+        description="Extract the reviewed glyphs again without review labels and record, per decision, "
+        "whether the engine reads the same (checks.json).",
+    )
+    _common(rc, per_file=False)
+    for p in (rs, sv, rc):
+        p.add_argument(
+            "--dir", default="temp/review", metavar="DIR", help="review folder (default temp/review). Example: --dir r/"
+        )
     sub.add_parser("manual", help="print the full manual", description="Print the full manual.")
     return parser
 
@@ -328,6 +372,10 @@ def _run_command(args, cfg, out: Output) -> int:
         from .commands import lexicon
 
         return lexicon.run(args, cfg, out)
+    if args.command == "review":
+        from .commands import review
+
+        return review.run(args, cfg, out)
     if args.command == "web":
         from .commands import web
 

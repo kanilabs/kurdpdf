@@ -1,0 +1,226 @@
+"""Glyph review: code point parsing, the store, labels fed back into resolution, the dashboard API, scans."""
+
+from __future__ import annotations
+
+import http.client
+import json
+import threading
+
+import pytest
+
+from kurdpdf import FontClass
+from kurdpdf.cli import main
+from kurdpdf.glyphs.atlas import Atlas
+from kurdpdf.glyphs.resolve import FontContext, Resolver
+from kurdpdf.model import Glyph
+from kurdpdf.review.scan import scan_file
+from kurdpdf.review.server import ReviewApp, ReviewHandler
+from kurdpdf.review.store import ReviewStore, check_chars, load_labels, parse_codepoints
+from kurdpdf.web import Server
+
+FP = "a" * 20
+
+
+def test_codepoints_parse_in_every_usual_spelling():
+    assert parse_codepoints("U+0647 U+0651") == "هّ"
+    assert parse_codepoints("0647,0651") == "هّ"
+    assert parse_codepoints("\\u06d5; 0x6c6 + u06ce") == "ەۆێ"
+    assert parse_codepoints("#1749") == "ە"
+    for bad in ("U+D800", "zz", "110000"):
+        with pytest.raises(ValueError):
+            parse_codepoints(bad)
+
+
+def test_labels_refuse_controls_but_keep_zwnj():
+    assert check_chars("‌") == "‌"
+    with pytest.raises(ValueError):
+        check_chars("\x07")
+    with pytest.raises(ValueError):
+        check_chars("ا" * 40)
+
+
+def item(key=FP, kind="unresolved"):
+    return {
+        "key": key,
+        "fingerprint": key if not key.startswith("nofp") else None,
+        "kind": kind,
+        "fonts": [{"file": "f" * 16, "xref": 5, "name": "Sub", "class": "C2"}],
+        "gids": [12],
+        "unicodes": ["�"],
+        "files": [{"id": "f" * 16, "path": "book.pdf", "count": 3}],
+        "count": 3,
+        "examples": [{"file": "book.pdf", "page": 2, "before": "کور", "after": "ستان"}],
+    }
+
+
+def test_decisions_are_logged_and_labels_keep_where_the_glyph_was_seen(tmp_path):
+    store = ReviewStore(tmp_path / "r")
+    store.init()
+    label = store.decide(FP, "resolved", "ڕ", "the v is below", item())
+    assert label["codepoints"] == ["U+0695"] and label["files"] == ["book.pdf"] and label["fonts"] == ["Sub"]
+    store.decide(FP, "resolved", "ڵ", "", item())
+    store.decide("b" * 20, "ignore", "", "a frame", item("b" * 20))
+    assert load_labels(tmp_path / "r") == {FP: "ڵ"}  # ignored glyphs are no labels
+    log = store.log()
+    assert [e["action"] for e in log] == ["ignore", "resolved", "resolved"]
+    assert log[1]["previous"] == {"status": "resolved", "chars": "ڕ"}
+    assert store.decide(FP, "reset", "", "", item()) is None
+    assert load_labels(tmp_path / "r" / "labels.json") == {}
+    with pytest.raises(ValueError):
+        store.decide(FP, "resolved", "", "", item())
+    with pytest.raises(ValueError):
+        store.decide(FP, "maybe", "ا", "", item())
+
+
+def test_store_refuses_crop_paths_outside_the_store(tmp_path):
+    store = ReviewStore(tmp_path)
+    assert store.crop_file("../../etc", "passwd") is None
+    assert store.crop_file("f" * 16, "../x.png") is None
+
+
+def glyph(fp, unicode="�"):
+    return Glyph(12, unicode, 1, (100, 100), (90, 90, 100, 105), 12, None, False, fingerprint=fp)
+
+
+def test_reviewed_outline_is_read_before_word_list_guesses_but_after_the_atlas():
+    ctx = FontContext(1, FontClass.C2, None)
+    ctx.choices = {12: ("ە", "")}
+    resolver = Resolver(Atlas(), {}, {1: ctx}, {FP: "ێ", "c" * 20: "َ"})
+    g, mark, other = glyph(FP), glyph("c" * 20), glyph("d" * 20)
+    resolver.resolve_page([g, mark, other])
+    assert (g.chars, g.source, g.confidence) == ("ێ", "review", 0.9)
+    assert (mark.source, mark.form) == ("review", "mark")
+    assert other.source == "wordlist"  # no decision: the word list's choice stands
+
+
+def scan_record(fid="f" * 16):
+    occ = {
+        "key": FP,
+        "kind": "unresolved",
+        "page": 1,
+        "xref": 5,
+        "gid": 12,
+        "unicode": "�",
+        "origin": [100, 100],
+        "bbox": [90, 90, 100, 105],
+        "size": 12,
+        "engine": "",
+        "alternatives": [],
+        "before": "کور",
+        "after": "ستان",
+        "crop": {"name": "1.png", "box": [0.4, 0.4, 0.5, 0.6]},
+    }
+    return {
+        "kurdpdf": "test",
+        "scanned_at": "now",
+        "pages_asked": None,
+        "file": {"id": fid, "path": "book.pdf", "name": "book.pdf", "sha256": fid * 4, "pages": 1},
+        "counts": {"scanned_pages": 1, "glyphs": 10, "unresolved": 1, "uncertain": 0, "keys": 1},
+        "fonts": [{"xref": 5, "name": "Sub", "class": "C2"}],
+        "pages": [],
+        "glyphs": {
+            FP: {
+                "fingerprint": FP,
+                "svg": "M0 0L1 1Z",
+                "advance": 500,
+                "extents": [0, 0, 500, 700],
+                "names": [],
+                "suggestions": [{"chars": "د", "score": 0.5, "reason": "makes 2 of 3 words known"}],
+            }
+        },
+        "occurrences": [occ],
+    }
+
+
+@pytest.fixture
+def review_server(tmp_path):
+    store = ReviewStore(tmp_path / "r")
+    store.init()
+    store.write_scan(scan_record())
+    store.crop_dir("f" * 16).mkdir(parents=True)
+    (store.crop_dir("f" * 16) / "1.png").write_bytes(b"\x89PNG fake")
+    srv = Server(ReviewApp(store), "127.0.0.1", 0, token="tok", handler=ReviewHandler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield srv
+    srv.shutdown()
+    srv.server_close()
+
+
+def call(srv, method, path, body=None, token="tok"):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=30)
+    headers = {"Host": f"127.0.0.1:{srv.port}"}
+    if token:
+        headers["X-KurdPDF-Token"] = token
+    if body is not None:
+        body = json.dumps(body).encode()
+        headers["Content-Type"] = "application/json"
+    conn.request(method, path, body=body, headers=headers)
+    res = conn.getresponse()
+    data = res.read()
+    conn.close()
+    return res, data
+
+
+def test_dashboard_needs_the_token_and_sets_a_nonce_csp(review_server):
+    res, _ = call(review_server, "GET", "/api/summary", token=None)
+    assert res.status == 403
+    res, body = call(review_server, "GET", "/?token=tok", token=None)
+    assert res.status == 200 and b"__NONCE__" not in body and b"__TOKEN__" not in body
+    assert "nonce-" in res.getheader("Content-Security-Policy")
+    res, _ = call(review_server, "GET", "/api/crops/..%2f..%2fetc/passwd")
+    assert res.status == 404
+
+
+def test_dashboard_lists_items_and_records_decisions(review_server):
+    res, data = call(review_server, "GET", "/api/summary")
+    summary = json.loads(data)
+    assert summary["keys"] == 1 and summary["status"]["remaining"] == 1
+    _, data = call(review_server, "GET", f"/api/items/{FP}")
+    detail = json.loads(data)
+    assert detail["suggestions"][0]["describe"][0]["cp"] == "U+062F"
+    assert detail["occurrences"][0]["before"] == "کور"
+    res, data = call(review_server, "GET", "/api/crops/" + "f" * 16 + "/1.png")
+    assert res.status == 200 and data.startswith(b"\x89PNG")
+    res, data = call(review_server, "POST", "/api/reviews", {"key": FP, "status": "resolved", "codepoints": "U+062F"})
+    assert res.status == 200 and json.loads(data)["label"]["chars"] == "د"
+    res, data = call(
+        review_server, "POST", "/api/reviews", {"key": FP, "status": "resolved", "chars": "ر", "codepoints": "U+062F"}
+    )
+    assert res.status == 400 and b"disagree" in data
+    res, _ = call(review_server, "POST", "/api/reviews", {"key": "e" * 20, "status": "ignore"})
+    assert res.status == 404
+    _, data = call(review_server, "GET", "/api/summary")
+    assert json.loads(data)["status"]["resolved"] == 1
+    _, data = call(review_server, "GET", "/api/log")
+    assert json.loads(data)["log"][0]["chars"] == "د"
+
+
+def test_scan_records_unread_glyphs_with_context_and_crops(tmp_path, shaped_pdf, monkeypatch):
+    # nothing in the generated PDF is unread, so the extractor forgets one letter
+    import kurdpdf.review.scan as scan
+
+    class Forgetful(scan.KurdPDF):
+        def extract(self, **kw):
+            doc = super().extract(**kw)
+            for g in doc.pages[0].glyphs:
+                if g.chars == "ژ":
+                    g.chars, g.source = "", None
+            return doc
+
+    monkeypatch.setattr(scan, "KurdPDF", Forgetful)
+    store = ReviewStore(tmp_path / "r")
+    store.init()
+    record = scan_file(shaped_pdf, store, {})
+    assert record["counts"]["unresolved"] >= 1
+    occ = record["occurrences"][0]
+    assert occ["page"] == 1 and occ["crop"] and store.crop_file(record["file"]["id"], occ["crop"]["name"])
+    assert (occ["before"], occ["after"]) == ("کوردستان وڵاتێکی جوانە و ", "مارەی ڕۆ□ەکان زۆرە")
+    assert record["glyphs"][occ["key"]]["svg"]
+    assert scan_file(shaped_pdf, store, {}) is None  # scanned already with this version
+    items, files = store.items()
+    assert files[0]["unresolved"] == record["counts"]["unresolved"] and occ["key"] in items
+
+
+def test_review_labels_option_must_name_an_existing_file(tmp_path, latin_pdf, capsys):
+    assert main([str(latin_pdf), "--review-labels", str(tmp_path / "none.json"), "--out", str(tmp_path)]) != 0
+    assert "review labels not found" in capsys.readouterr().err

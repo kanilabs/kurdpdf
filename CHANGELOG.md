@@ -100,7 +100,10 @@ First release.
   either word as one glyph, and an embedded font that keeps them under discretionary ligatures
   (Rabar) names its own glyph.
 - Shadda with a vowel drawn as one glyph (ّ with َ ُ ِ or tanween) is read: the atlas records these
-  mark ligatures from reference fonts, and an embedded font with a cmap names its own.
+  mark ligatures from reference fonts, and an embedded font with a cmap names its own. A subset
+  that lost its cmap entry and GSUB for such a glyph is read from its contours: the shadda and
+  vowel outlines other subsets of the document still map, a vowel told apart from one with the
+  same outline by being above or below the shadda.
 - Ali-A and Ali-K vowel marks are in the tables: Ali-A's fatha, damma, kasra, sukun, tanween,
   shadda and shadda pairs at 0xE4–0xF3 (spacing glyphs typed after the letter), and the ones
   Ali-K shares at the same codes.
@@ -147,3 +150,8 @@ First release.
   the batch.
 - Local web page (`kurdpdf web`): upload a PDF, see page methods, coverage, fonts and warnings,
   preview the text and download every format. Listens on 127.0.0.1 with a per-run access token.
+- Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
+  recorded with its outline, font, file, page, line context, a page render and suggestions; a local
+  dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an
+  append-only log and `labels.json` under `temp/review/`. `--review-labels` reads those outlines
+  with source `review`; `review check` tells whether the engine alone agrees with each decision.

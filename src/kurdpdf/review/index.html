@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KurdPDF Glyph Review</title>
+<style nonce="__NONCE__">
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --ink: #1d232b; --muted: #5d6875; --line: #dde2e8;
+  --accent: #2459c9; --accent-ink: #ffffff; --ok: #1f8a4c; --warn: #b26a00; --bad: #c0392b;
+  --glyph: #1d232b; --guide: #c7d0db; --mark: #ffe08a; --chip: #eef1f5;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14181d; --panel: #1c2128; --ink: #e6e9ed; --muted: #9aa5b1; --line: #2e3640;
+    --accent: #6b9bff; --accent-ink: #0b1220; --ok: #4cc27f; --warn: #e3a33b; --bad: #ff7a6b;
+    --glyph: #e6e9ed; --guide: #3a4552; --mark: #6b5a1c; --chip: #262d36;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14181d; --panel: #1c2128; --ink: #e6e9ed; --muted: #9aa5b1; --line: #2e3640;
+  --accent: #6b9bff; --accent-ink: #0b1220; --ok: #4cc27f; --warn: #e3a33b; --bad: #ff7a6b;
+  --glyph: #e6e9ed; --guide: #3a4552; --mark: #6b5a1c; --chip: #262d36;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
+.ar { font-family: "Noto Naskh Arabic", "Vazirmatn", "Noto Sans Arabic", "Segoe UI", serif; }
+header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px;
+  background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 16px; margin: 0 8px 0 0; }
+nav button { background: none; border: 0; color: var(--muted); padding: 6px 10px; cursor: pointer; font: inherit; border-radius: 6px; }
+nav button.on { color: var(--ink); background: var(--chip); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.chip { background: var(--chip); border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--muted); }
+.chip b { color: var(--ink); }
+.bar { height: 4px; background: var(--chip); }
+.bar > div { height: 4px; background: var(--ok); width: 0; }
+main { padding: 16px; }
+.tab { display: none; } .tab.on { display: block; }
+.review { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+@media (max-width: 860px) { .review { grid-template-columns: 1fr; } }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.filters { display: grid; gap: 6px; margin-bottom: 8px; }
+select, input, textarea { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line);
+  border-radius: 6px; padding: 6px 8px; width: 100%; }
+textarea { min-height: 54px; resize: vertical; }
+.list { max-height: calc(100vh - 290px); overflow: auto; display: grid; gap: 4px; }
+.row { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center; padding: 4px 6px;
+  border-radius: 6px; cursor: pointer; border: 1px solid transparent; }
+.row:hover { background: var(--chip); } .row.on { border-color: var(--accent); background: var(--chip); }
+.row .meta { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; background: var(--muted); }
+.st-remaining { background: var(--muted); } .st-resolved { background: var(--ok); }
+.st-ignore { background: var(--warn); } .st-unsure { background: var(--bad); }
+.thumb { width: 44px; height: 44px; }
+.thumb path, .big path.g { fill: var(--glyph); }
+.big line { stroke: var(--guide); stroke-width: 6; } .big rect.ink { fill: none; stroke: var(--accent); stroke-width: 4; stroke-dasharray: 16 10; }
+.top { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.top .key { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); word-break: break-all; }
+button.btn { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px;
+  padding: 6px 12px; cursor: pointer; }
+button.btn:hover { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.grid2 { display: grid; grid-template-columns: minmax(220px, 320px) 1fr; gap: 16px; }
+@media (max-width: 1100px) { .grid2 { grid-template-columns: 1fr; } }
+.big { width: 100%; max-width: 320px; aspect-ratio: 1; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; }
+td, th { text-align: left; padding: 4px 6px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 13px; }
+th { color: var(--muted); font-weight: 600; }
+table.kv th { width: 120px; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+h2 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sugs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sug { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; background: var(--bg);
+  text-align: left; color: var(--ink); font: inherit; max-width: 320px; }
+.sug:hover { border-color: var(--accent); }
+.sug .c { font-size: 26px; line-height: 1.2; }
+.sug .n { font-size: 11px; color: var(--muted); }
+.form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 700px) { .form { grid-template-columns: 1fr; } }
+.form .full { grid-column: 1 / -1; }
+#chars { font-size: 26px; }
+.desc { font-size: 12px; color: var(--muted); min-height: 18px; }
+.desc.err { color: var(--bad); }
+.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ctx { font-size: 20px; direction: rtl; unicode-bidi: plaintext; }
+.ctx .t { background: var(--mark); border-radius: 3px; padding: 0 2px; }
+.occ { display: grid; gap: 8px; }
+.occ .card { border: 1px solid var(--line); border-radius: 8px; padding: 8px; display: grid; gap: 6px; }
+.crop { position: relative; display: inline-block; max-width: 100%; }
+.crop img { max-width: 100%; display: block; border-radius: 4px; background: #fff; }
+.crop .hl { position: absolute; border: 2px solid var(--bad); border-radius: 2px; }
+.small { font-size: 12px; color: var(--muted); }
+.msg { position: fixed; bottom: 16px; right: 16px; background: var(--ink); color: var(--bg); padding: 8px 14px;
+  border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.msg.on { opacity: .95; }
+a.link { color: var(--accent); cursor: pointer; text-decoration: underline; }
+kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; }
+.empty { color: var(--muted); padding: 24px; text-align: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>KurdPDF glyph review</h1>
+  <nav id="nav">
+    <button data-tab="review" class="on">Review</button>
+    <button data-tab="files">Files</button>
+    <button data-tab="fonts">Fonts</button>
+    <button data-tab="log">Log</button>
+    <button data-tab="help">Help</button>
+  </nav>
+  <div class="chips" id="chips"></div>
+</header>
+<div class="bar"><div id="progress"></div></div>
+<main>
+  <section class="tab on" id="tab-review">
+    <div class="review">
+      <aside class="panel">
+        <div class="filters">
+          <select id="f-status">
+            <option value="remaining">Remaining (not reviewed)</option>
+            <option value="reviewed">Reviewed (any decision)</option>
+            <option value="resolved">Resolved</option>
+            <option value="unsure">Unsure</option>
+            <option value="ignore">Ignored (not text)</option>
+            <option value="all">All</option>
+          </select>
+          <select id="f-kind">
+            <option value="all">Unresolved and uncertain</option>
+            <option value="unresolved">Unresolved only</option>
+            <option value="uncertain">Uncertain (word-list guesses) only</option>
+          </select>
+          <select id="f-file"><option value="">All files</option></select>
+          <select id="f-font"><option value="">All fonts</option></select>
+          <input id="f-q" placeholder="Search: key, gid, font, class, label">
+          <div class="small" id="f-count"></div>
+        </div>
+        <div class="list" id="list"></div>
+      </aside>
+      <section class="panel" id="detail"><div class="empty">Loading…</div></section>
+    </div>
+  </section>
+  <section class="tab panel" id="tab-files"></section>
+  <section class="tab panel" id="tab-fonts"></section>
+  <section class="tab panel" id="tab-log"></section>
+  <section class="tab panel" id="tab-help">
+    <h2>What this is</h2>
+    <p>Every glyph KurdPDF could not read (unresolved), and every glyph only the word list guessed (uncertain), grouped by outline.
+      One decision covers every occurrence of that outline, in every scanned PDF.</p>
+    <h2>Keys</h2>
+    <p><kbd>j</kbd>/<kbd>→</kbd> next, <kbd>k</kbd>/<kbd>←</kbd> previous, <kbd>1</kbd>–<kbd>9</kbd> take a suggestion,
+      <kbd>Enter</kbd> in a field saves as resolved, <kbd>i</kbd> ignore (not text), <kbd>u</kbd> unsure, <kbd>s</kbd> skip, <kbd>/</kbd> search.</p>
+    <h2>Giving the character</h2>
+    <p>Type the characters, or the code points (<span class="mono">U+0647 U+0651</span>, <span class="mono">0647,0651</span>,
+      <span class="mono">ه</span>, or decimal with <span class="mono">#1607</span>). Both fields stay in step.</p>
+    <h2>Using the results</h2>
+    <p class="mono">kurdpdf convert book.pdf --review-labels <span id="h-store"></span>/labels.json</p>
+    <p>Resolved outlines are read with source <span class="mono">review</span> where the engine finds nothing better
+      (before the word list's guess). <span class="mono">kurdpdf review check</span> tells whether the engine alone agrees with each decision.</p>
+    <h2>Where it is kept</h2>
+    <p><span class="mono" id="h-store2"></span>: <span class="mono">scans/</span> (one file per PDF), <span class="mono">crops/</span>,
+      <span class="mono">reviews.jsonl</span> (every decision, append-only), <span class="mono">labels.json</span> (current decisions),
+      <span class="mono">checks.json</span>.</p>
+    <p class="small">KurdPDF __VERSION__</p>
+  </section>
+</main>
+<div class="msg" id="msg"></div>
+<script nonce="__NONCE__">
+"use strict";
+const TOKEN = "__TOKEN__";
+const SVGNS = "http://www.w3.org/2000/svg";
+const S = { summary: null, items: [], view: [], index: -1, detail: null, crops: new Map(), saving: false };
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "X-KurdPDF-Token": TOKEN, ...(opts.headers || {}) } });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === "text") e.textContent = v;
+    else if (k === "cls") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid !== null && kid !== undefined) e.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+function sv(tag, attrs = {}) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  return e;
+}
+function toast(text) { const m = $("msg"); m.textContent = text; m.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => m.classList.remove("on"), 2200); }
+
+function glyphSvg(it, cls, guides) {
+  const svg = sv("svg", { class: cls, role: "img", "aria-label": "glyph outline" });
+  const e = it.extents || [0, 0, it.advance || 500, 700];
+  const adv = it.advance || 0;
+  let x0 = Math.min(0, e[0]), x1 = Math.max(adv, e[2]);
+  let y0 = Math.min(-250, e[1]), y1 = Math.max(800, e[3]);
+  const w = x1 - x0, h = y1 - y0, side = Math.max(w, h) * 1.15;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  svg.setAttribute("viewBox", `${cx - side / 2} ${-cy - side / 2} ${side} ${side}`);
+  const g = sv("g", { transform: "scale(1,-1)" });
+  if (guides) {
+    g.append(sv("line", { x1: cx - side, x2: cx + side, y1: 0, y2: 0 }));
+    g.append(sv("line", { x1: 0, x2: 0, y1: cy - side, y2: cy + side }));
+    if (adv) g.append(sv("line", { x1: adv, x2: adv, y1: cy - side, y2: cy + side }));
+    if (it.extents) g.append(sv("rect", { class: "ink", x: e[0], y: e[1], width: Math.max(1, e[2] - e[0]), height: Math.max(1, e[3] - e[1]) }));
+  }
+  if (it.svg) g.append(sv("path", { d: it.svg, class: "g" }));
+  svg.append(g);
+  return svg;
+}
+
+const cpsOf = (s) => Array.from(s).map((c) => "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")).join(" ");
+function parseCps(text) {
+  const out = [];
+  for (let t of text.trim().split(/(?:[\s,;]|(?<![uU])\+)+/)) {
+    if (!t) continue;
+    let base = 16; t = t.toLowerCase();
+    if (t.startsWith("#")) { base = 10; t = t.slice(1); }
+    else for (const p of ["u+", "\\u", "\\x", "0x", "u"]) if (t.startsWith(p)) { t = t.slice(p.length); break; }
+    const n = parseInt(t, base);
+    if (!/^[0-9a-f]+$/.test(t) || isNaN(n) || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) throw new Error(`${t} is not a code point`);
+    out.push(String.fromCodePoint(n));
+  }
+  return out.join("");
+}
+
+// -- summary ------------------------------------------------------------------------------------
+function renderChips() {
+  const s = S.summary, st = s.status;
+  const reviewed = st.resolved + st.ignore + st.unsure;
+  const chip = (label, n) => el("span", { cls: "chip" }, label + " ", el("b", { text: n }));
+  $("chips").replaceChildren(
+    chip("outlines", s.keys), chip("occurrences", s.occurrences), chip("remaining", st.remaining),
+    chip("resolved", st.resolved), chip("unsure", st.unsure), chip("ignored", st.ignore), chip("files", s.files.length));
+  $("progress").style.width = s.keys ? `${(100 * reviewed) / s.keys}%` : "0";
+  $("h-store").textContent = s.store; $("h-store2").textContent = s.store;
+}
+function fillFilters() {
+  const s = S.summary;
+  const file = $("f-file"), font = $("f-font");
+  const keepFile = file.value, keepFont = font.value;
+  file.replaceChildren(el("option", { value: "", text: "All files" }), ...s.files.map((f) => el("option", { value: f.id, text: `${f.path} (${f.keys})` })));
+  font.replaceChildren(el("option", { value: "", text: "All fonts" }), ...s.fonts.map((f) => el("option", { value: f.name, text: `${f.name} · ${f.class} (${f.keys})` })));
+  file.value = keepFile; font.value = keepFont;
+}
+
+// -- list ---------------------------------------------------------------------------------------
+function applyFilter(keepKey) {
+  const st = $("f-status").value, kind = $("f-kind").value, file = $("f-file").value, font = $("f-font").value;
+  const q = $("f-q").value.trim().toLowerCase();
+  S.view = S.items.filter((it) => {
+    if (st === "reviewed" ? it.status === "remaining" : st !== "all" && it.status !== st) return false;
+    if (kind !== "all" && it.kind !== kind) return false;
+    if (file && !it.files.includes(file)) return false;
+    if (font && !it.fonts.includes(font)) return false;
+    if (q) {
+      const hay = [it.key, it.chars, ...it.fonts, ...it.classes, ...it.gids.map(String)].join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  $("f-count").textContent = `${S.view.length} of ${S.items.length} outlines`;
+  renderList();
+  let i = keepKey ? S.view.findIndex((it) => it.key === keepKey) : -1;
+  if (i < 0) i = S.view.length ? 0 : -1;
+  select(i);
+}
+function renderList() {
+  $("list").replaceChildren(...S.view.map((it, i) => {
+    const meta = `${it.count}× · ${it.fonts.join(", ")} · gid ${it.gids.join(",")}`;
+    return el("div", { cls: "row", "data-i": i, onclick: () => select(i) },
+      glyphSvg(it, "thumb", false),
+      el("div", {}, el("div", {}, el("span", { cls: `dot st-${it.status}` }), el("span", { text: it.kind === "uncertain" ? "uncertain" : "unresolved", cls: "small" })),
+        el("div", { cls: "meta", text: meta })),
+      el("div", { cls: "ar", text: it.chars || "" }));
+  }));
+}
+async function select(i) {
+  S.index = i;
+  document.querySelectorAll(".row.on").forEach((r) => r.classList.remove("on"));
+  if (i < 0) { $("detail").replaceChildren(el("div", { cls: "empty", text: "Nothing in this filter. Change the filter, or scan more PDFs." })); return; }
+  const row = document.querySelector(`.row[data-i="${i}"]`);
+  if (row) { row.classList.add("on"); row.scrollIntoView({ block: "nearest" }); }
+  const key = S.view[i].key;
+  try {
+    const d = await api(`/api/items/${encodeURIComponent(key)}`);
+    if (S.view[S.index] && S.view[S.index].key === key) { S.detail = d; renderDetail(); }
+  } catch (e) { toast(e.message); }
+}
+const move = (n) => { if (S.view.length) select((S.index + n + S.view.length) % S.view.length); };
+
+// -- detail -------------------------------------------------------------------------------------
+async function cropUrl(fid, name) {
+  const k = fid + "/" + name;
+  if (!S.crops.has(k)) {
+    const res = await fetch(`/api/crops/${fid}/${encodeURIComponent(name)}`, { headers: { "X-KurdPDF-Token": TOKEN } });
+    if (!res.ok) return null;
+    S.crops.set(k, URL.createObjectURL(await res.blob()));
+  }
+  return S.crops.get(k);
+}
+function ctxNode(before, after, insert) {
+  return el("div", { cls: "ctx ar", dir: "rtl" }, el("span", { text: before }), el("span", { cls: "t", text: insert || "?" }), el("span", { text: after }));
+}
+function renderDetail() {
+  const d = S.detail, label = d.label;
+  const kv = (k, v) => el("tr", {}, el("th", { text: k }), el("td", {}, v));
+  const fontsList = el("div", {}, ...d.fonts.map((f) => el("div", { text: `${f.name} · ${f.class} · xref ${f.xref}` })));
+  const engine = Object.entries(d.engine || {}).map(([c, n]) => `${c} ×${n}`).join("  ");
+  const info = el("table", { cls: "kv" },
+    kv("status", el("span", {}, el("span", { cls: `dot st-${label ? label.status : "remaining"}` }), label ? `${label.status} ${label.chars ? "· " + label.chars + " · " + label.codepoints.join(" ") : ""}` : "remaining")),
+    kv("kind", d.kind === "uncertain" ? "uncertain (the word list guessed it)" : "unresolved"),
+    kv("occurrences", `${d.count} on ${d.pages} page(s) in ${d.files.length} file(s)`),
+    kv("fonts", fontsList),
+    kv("glyph ids", d.gids.join(", ")),
+    kv("ToUnicode", d.unicodes.length ? d.unicodes.map((u) => `${JSON.stringify(u)} (${cpsOf(u)})`).join(", ") : "none"),
+    kv("glyph names", d.glyph_names.join(", ") || "none"),
+    kv("advance", d.advance === null ? "unknown" : `${d.advance} / 1000 em${d.advance === 0 ? " (draws on the letter before: a mark?)" : ""}`),
+    kv("ink box", d.extents ? d.extents.join(", ") : "none"),
+    engine ? kv("engine guess", el("span", { cls: "ar", text: engine })) : null,
+    d.check ? kv("engine check", `${d.check.verdict}: ${d.check.agree} agree, ${d.check.differ} differ, ${d.check.unresolved} unresolved${d.check.engine ? " · engine says " + Object.keys(d.check.engine).join(" ") : ""}`) : null,
+    kv("fingerprint", el("span", { cls: "mono", text: d.fingerprint || "none: no outline, recorded but never applied automatically" })),
+  );
+  const pos = S.index + 1;
+  const top = el("div", { cls: "top" },
+    el("button", { cls: "btn", onclick: () => move(-1), text: "← Previous" }),
+    el("button", { cls: "btn", onclick: () => move(1), text: "Next →" }),
+    el("span", { cls: "small", text: `${pos} of ${S.view.length}` }),
+    el("span", { cls: "key", text: d.key }));
+
+  const sugs = el("div", { cls: "sugs" }, ...d.suggestions.slice(0, 9).map((s, i) =>
+    el("button", { cls: "sug", title: s.reasons.join("\n"), onclick: () => setChars(s.chars) },
+      el("div", { cls: "c ar", text: `${s.chars}` }),
+      el("div", { cls: "n", text: `${i + 1} · ${s.describe.map((x) => x.cp).join(" ")} · score ${s.score.toFixed(2)}` }),
+      el("div", { cls: "n", text: s.describe.map((x) => x.name).join(" + ") }),
+      el("div", { cls: "n", text: s.reasons[0] || "" }))));
+
+  const chars = el("input", { id: "chars", cls: "ar", dir: "auto", placeholder: "Characters", autocomplete: "off", value: label ? label.chars : "" });
+  const cps = el("input", { id: "cps", cls: "mono", placeholder: "Code points: U+0647 U+0651", autocomplete: "off", value: label ? label.codepoints.join(" ") : "" });
+  const desc = el("div", { cls: "desc", id: "desc" });
+  const note = el("textarea", { id: "note", placeholder: "Note (optional): why, doubts, what the glyph looks like" });
+  note.value = label ? label.note : "";
+  const preview = el("div", { id: "preview" });
+  chars.addEventListener("input", () => { cps.value = cpsOf(chars.value); describeNow(); });
+  cps.addEventListener("input", () => { try { chars.value = parseCps(cps.value); desc.classList.remove("err"); describeNow(); } catch (e) { desc.textContent = e.message; desc.classList.add("err"); } });
+  for (const f of [chars, cps]) f.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save("resolved"); } });
+
+  const actions = el("div", { cls: "actions" },
+    el("button", { cls: "btn primary", onclick: () => save("resolved"), text: "Save as resolved (Enter)" }),
+    el("button", { cls: "btn", onclick: () => save("unsure"), text: "Unsure (u)" }),
+    el("button", { cls: "btn", onclick: () => save("ignore"), text: "Not text / ignore (i)" }),
+    el("button", { cls: "btn", onclick: () => move(1), text: "Skip (s)" }),
+    label ? el("button", { cls: "btn", onclick: () => save("reset"), text: "Reset decision" }) : null);
+
+  const form = el("div", { cls: "form" }, chars, cps, el("div", { cls: "full" }, desc), el("div", { cls: "full" }, note), el("div", { cls: "full" }, preview));
+
+  const occ = el("div", { cls: "occ" });
+  for (const o of d.occurrences.slice(0, 60)) {
+    const card = el("div", { cls: "card" },
+      el("div", { cls: "small", text: `${o.path} · page ${o.page} · gid ${o.gid} · xref ${o.xref} · size ${o.size}${o.unicode ? " · ToUnicode " + cpsOf(o.unicode) : ""}${o.engine ? " · engine " + o.engine : ""}` }),
+      ctxNode(o.before, o.after, ""));
+    if (o.crop) {
+      const box = el("div", { cls: "crop" });
+      card.append(box);
+      cropUrl(o.file, o.crop.name).then((url) => {
+        if (!url) return;
+        const img = el("img", { src: url, alt: `page ${o.page} around the glyph` });
+        const [a, b, c, e] = o.crop.box;
+        const hl = el("div", { cls: "hl" });
+        hl.style.left = `${a * 100}%`; hl.style.top = `${b * 100}%`; hl.style.width = `${(c - a) * 100}%`; hl.style.height = `${(e - b) * 100}%`;
+        box.append(img, hl);
+      });
+    }
+    occ.append(card);
+  }
+  if (d.occurrence_total > 60) occ.append(el("div", { cls: "small", text: `${d.occurrence_total - 60} more occurrences not shown` }));
+
+  const hist = d.history.length
+    ? el("table", {}, el("tr", {}, el("th", { text: "time" }), el("th", { text: "action" }), el("th", { text: "chars" }), el("th", { text: "note" })),
+      ...d.history.map((h) => el("tr", {}, el("td", { cls: "mono", text: h.time }), el("td", { text: h.action }), el("td", { cls: "ar", text: `${h.chars} ${h.codepoints.join(" ")}` }), el("td", { text: h.note }))))
+    : el("div", { cls: "small", text: "No decisions yet." });
+
+  $("detail").replaceChildren(top,
+    el("div", { cls: "grid2" }, el("div", {}, glyphSvg(d, "big", true), el("div", { cls: "small", text: "Baseline, origin, advance and ink box are drawn as guides." })), info),
+    el("h2", { text: "Suggestions" }), d.suggestions.length ? sugs : el("div", { cls: "small", text: "No suggestions." }),
+    el("h2", { text: "Your reading" }), form, actions,
+    el("h2", { text: `Occurrences (${d.occurrence_total})` }), occ,
+    el("h2", { text: "History of this outline" }), hist);
+  describeNow();
+}
+function setChars(c) { $("chars").value = c; $("cps").value = cpsOf(c); describeNow(); $("chars").focus(); }
+let describeTimer = null;
+function describeNow() {
+  const chars = $("chars").value, desc = $("desc");
+  const ex = (S.detail.occurrences || []).filter((o) => o.before || o.after).slice(0, 3);
+  $("preview").replaceChildren(...(chars ? ex.map((o) => ctxNode(o.before, o.after, chars)) : []));
+  clearTimeout(describeTimer);
+  if (!chars) { desc.textContent = ""; return; }
+  describeTimer = setTimeout(async () => {
+    const r = await api(`/api/describe?chars=${encodeURIComponent(chars)}`);
+    desc.classList.toggle("err", !!r.error);
+    desc.textContent = r.error || r.describe.map((x) => `${x.cp} ${x.name}`).join("  +  ");
+  }, 150);
+}
+async function save(status) {
+  if (S.saving || !S.detail) return;
+  S.saving = true;
+  const key = S.detail.key;
+  try {
+    const body = { key, status, chars: $("chars").value, codepoints: $("cps").value, note: $("note").value };
+    if (status !== "resolved") { body.chars = ""; body.codepoints = ""; }
+    const r = await api("/api/reviews", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    toast(status === "reset" ? "Decision removed" : `Saved: ${status}${r.label && r.label.chars ? " " + r.label.chars : ""}`);
+    const it = S.items.find((x) => x.key === key);
+    if (it) { it.status = r.label ? r.label.status : "remaining"; it.chars = r.label ? r.label.chars : ""; }
+    S.summary = await api("/api/summary"); renderChips();
+    const idx = S.index;
+    applyFilterAfterSave(key, idx);
+  } catch (e) { toast(e.message); } finally { S.saving = false; }
+}
+function applyFilterAfterSave(key, idx) {
+  const stillIn = () => { applyFilter(null); };
+  stillIn();
+  // stay near where we were: the next item in the filter
+  const i = S.view.findIndex((it) => it.key === key);
+  if (i >= 0) select((i + 1) % S.view.length);
+  else if (S.view.length) select(Math.min(idx, S.view.length - 1));
+}
+
+// -- other tabs ---------------------------------------------------------------------------------
+function table(head, rows) {
+  return el("table", {}, el("tr", {}, ...head.map((h) => el("th", { text: h }))), ...rows);
+}
+function renderFiles() {
+  const s = S.summary;
+  $("tab-files").replaceChildren(el("h2", { text: "Scanned files" }), table(
+    ["file", "pages", "scanned", "unresolved", "uncertain", "outlines", "producer", "scanned at", "kurdpdf"],
+    s.files.map((f) => el("tr", {},
+      el("td", {}, el("a", { cls: "link", text: f.path, onclick: () => { $("f-file").value = f.id; $("f-status").value = "all"; showTab("review"); applyFilter(); } })),
+      el("td", { text: f.pages }), el("td", { text: f.scanned_pages }), el("td", { text: f.unresolved }), el("td", { text: f.uncertain }),
+      el("td", { text: f.keys }), el("td", { text: f.producer || "" }), el("td", { cls: "mono", text: f.scanned_at }), el("td", { text: f.kurdpdf })))),
+    el("h2", { text: "Decisions whose outline no scan holds now" }),
+    s.labels_not_in_queue.length
+      ? table(["key", "status", "chars", "fonts"], s.labels_not_in_queue.map((g) => el("tr", {}, el("td", { cls: "mono", text: g.key }), el("td", { text: g.status }), el("td", { cls: "ar", text: g.chars }), el("td", { text: g.fonts.join(", ") }))))
+      : el("div", { cls: "small", text: "None. (An outline leaves the queue when the engine reads it by itself, or its PDF is no longer scanned.)" }),
+    s.checks ? el("p", { cls: "small", text: `Last check: ${JSON.stringify(s.checks)}` }) : null);
+}
+function renderFonts() {
+  $("tab-fonts").replaceChildren(el("h2", { text: "Fonts with glyphs to review" }), table(
+    ["font", "class", "outlines", "reviewed", "occurrences", "files"],
+    S.summary.fonts.map((f) => el("tr", {},
+      el("td", {}, el("a", { cls: "link", text: f.name, onclick: () => { $("f-font").value = f.name; $("f-status").value = "all"; showTab("review"); applyFilter(); } })),
+      el("td", { text: f.class }), el("td", { text: f.keys }), el("td", { text: f.reviewed }), el("td", { text: f.occurrences }), el("td", { text: f.files })))));
+}
+async function renderLog() {
+  const { log } = await api("/api/log?limit=500");
+  $("tab-log").replaceChildren(el("h2", { text: `Review log (newest first, ${log.length} shown)` }), log.length ? table(
+    ["time", "action", "chars", "code points", "previous", "fonts", "files", "seen", "note"],
+    log.map((h) => el("tr", {},
+      el("td", { cls: "mono", text: h.time }), el("td", { text: h.action }), el("td", { cls: "ar", text: h.chars }),
+      el("td", { cls: "mono", text: h.codepoints.join(" ") }),
+      el("td", { text: h.previous ? `${h.previous.status} ${h.previous.chars}` : "" }),
+      el("td", { text: (h.fonts || []).join(", ") }), el("td", { text: (h.files || []).join(", ") }),
+      el("td", { text: h.occurrences }), el("td", { text: h.note })))) : el("div", { cls: "small", text: "No decisions yet." }));
+}
+function showTab(name) {
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.tab === name));
+  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("on", t.id === "tab-" + name));
+  if (name === "files") renderFiles();
+  if (name === "fonts") renderFonts();
+  if (name === "log") renderLog().catch((e) => toast(e.message));
+}
+
+// -- start --------------------------------------------------------------------------------------
+document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+for (const id of ["f-status", "f-kind", "f-file", "f-font"]) $(id).addEventListener("change", () => applyFilter());
+$("f-q").addEventListener("input", () => applyFilter());
+document.addEventListener("keydown", (ev) => {
+  const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
+  if (typing) { if (ev.key === "Escape") document.activeElement.blur(); return; }
+  if (!$("tab-review").classList.contains("on")) return;
+  if (ev.key === "j" || ev.key === "ArrowRight") move(1);
+  else if (ev.key === "k" || ev.key === "ArrowLeft") move(-1);
+  else if (ev.key === "s") move(1);
+  else if (ev.key === "i") save("ignore");
+  else if (ev.key === "u") save("unsure");
+  else if (ev.key === "/") { ev.preventDefault(); $("f-q").focus(); }
+  else if (/^[1-9]$/.test(ev.key) && S.detail) { const s = S.detail.suggestions[+ev.key - 1]; if (s) setChars(s.chars); }
+  else return;
+  ev.preventDefault();
+});
+(async () => {
+  try {
+    S.summary = await api("/api/summary");
+    S.items = (await api("/api/items")).items;
+    renderChips(); fillFilters(); applyFilter();
+    if (!S.items.length) $("detail").replaceChildren(el("div", { cls: "empty", text: "No scans yet. Run: kurdpdf review scan <PDF or folder>" }));
+  } catch (e) { $("detail").replaceChildren(el("div", { cls: "empty", text: e.message })); }
+})();
+</script>
+</body>
+</html>

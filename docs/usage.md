@@ -46,6 +46,17 @@ Drop a PDF on the page, press Convert, and look at the Pages, Fonts and Warnings
 downloading. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
 config section.
 
+## Reviewing glyphs KurdPDF cannot read
+
+```sh
+kurdpdf review scan books/ --recursive     # record unread and guessed glyphs in temp/review/
+kurdpdf review serve                       # give each outline its character in the browser
+kurdpdf book.pdf --review-labels temp/review/labels.json
+kurdpdf review check                       # does the engine alone agree with each decision?
+```
+
+One decision covers every occurrence of an outline in every scanned file. See `kurdpdf manual`.
+
 ## Scanned books
 
 ```sh

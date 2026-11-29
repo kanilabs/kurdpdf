@@ -121,6 +121,22 @@ def test_shadda_with_a_vowel_is_one_mark_in_the_atlas_and_the_self_shape_map(ref
     assert self_shape_map(face)[drawn[0]] == ("\u0651\u064e", "mark")
 
 
+def test_shadda_pair_glyph_is_read_from_the_shadda_and_vowel_contours():
+    from kurdpdf.glyphs.markpairs import Mark, _group, read_pair
+
+    sa, sb, v = (("L", (5, 0)),), (("L", (0, 5)),), (("L", (9, 9)),)
+    shadda = _group([((0, 100), sa), ((50, 100), sb)])
+    fatha = Mark("\u064e", _group([((0, 150), v)]), True)
+    kasra = Mark("\u0650", _group([((0, -150), v)]), False)  # same outline as fatha
+    pool = [fatha, kasra]
+    base = [((10, 500), sa), ((60, 500), sb)]
+    assert read_pair([*base, ((10, 600), v)], [shadda], pool) == "\u0651\u064e"
+    assert read_pair([*base, ((10, 400), v)], [shadda], pool) == "\u0651\u0650"
+    assert read_pair(base, [shadda], pool) == ""  # no vowel
+    assert read_pair([*base, ((10, 600), v), ((90, 90), sa)], [shadda], pool) == ""  # a contour left over
+    assert read_pair([((10, 500), sa), ((70, 500), sb), ((10, 600), v)], [shadda], pool) == ""  # shadda torn apart
+
+
 # -- resolver ------------------------------------------------------------------------------
 
 

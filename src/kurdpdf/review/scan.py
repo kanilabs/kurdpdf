@@ -26,6 +26,7 @@ from ..glyphs.faces import LoadedFace, load_face
 from ..glyphs.fingerprint import EM
 from ..glyphs.names import from_glyph_name
 from ..glyphs.resolve import clean_unicode
+from ..layout.order import drop_overdrawn
 from ..model import Glyph
 from .store import ReviewStore, now
 
@@ -308,7 +309,9 @@ def scan_file(
             return faces[xref]
 
         for page in doc.pages:
-            visible = [g for g in page.glyphs or [] if not g.invisible]
+            # copies of text drawn twice in place are dropped as in the page text (their spare marks
+            # find no letter left to compose with, and are no glyph to review)
+            visible = drop_overdrawn([g for g in page.glyphs or [] if not g.invisible])
             picked = [
                 (g, "unresolved" if g.source is None else "uncertain")
                 for g in visible

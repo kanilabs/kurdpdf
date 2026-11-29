@@ -66,6 +66,7 @@ HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from 
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.
 # 0xE4: the low v over ی teeth; 0xEA: a second v below, a little higher than 0xF8 in some designs
 MARKS = {"ali-k": {0xF8: "below", 0xEA: "below", 0xF2: "above", 0xE4: "above"}}
+TAKER_GAP = 0.3  # font sizes between a mark's ink and a letter beside it that takes it (_taker_beside)
 # Readings that override the votes. Brackets are the drawn shapes (the ordering step mirrors them);
 # Ali-K de/df are lam with a v above, which some reference fonts draw at another letter. ALI_SHARED
 # are glyphs no reference font draws, read from renders of the Ali-K and Ali-A designs: ligatures,
@@ -509,6 +510,8 @@ def compose_marks(
             if key <= best_key:
                 best, best_key = b, key
         options = [i for i, ch in enumerate(best.chars) if ch in table] if best else []
+        if not options and ink is not None and (near := _taker_beside(m, table, glyphs, ink, taken)) is not None:
+            best, options = near, [i for i, ch in enumerate(near.chars) if ch in table]
         i = _letter_under(m, best, options, ink) if len(options) > 1 and ink else (options[0] if options else None)
         if best is None or i is None:
             left += 1
@@ -517,6 +520,43 @@ def compose_marks(
         taken.add(id(best))
         m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", best.confidence, "part", ()
     return left
+
+
+def _taker_beside(mark: Glyph, table: dict, glyphs: list[Glyph], ink: Callable, taken: set[int]) -> Glyph | None:
+    """The letter beside a mark that takes it, when the letter at the mark's pen does not.
+
+    Some Ali-K designs draw the v at the pen of the next letter: the v of ڕ just past the end of
+    ر's tail, under the ە after it (بنەڕەتی in 028), or the v of ێ at the far end of the kashidas
+    that stretch ی (یەکیـــک in 021). The nearest letter of the same font and baseline whose ink is
+    within ``TAKER_GAP`` font sizes of the mark's ink, with nothing but kashidas or blanks drawn
+    wholly between them, takes it.
+    """
+    m = ink(mark)
+    if m is None:
+        return None
+    size = max(mark.size, 1.0)
+    same = [
+        (b, box)
+        for b in glyphs
+        if b is not mark
+        and b.source == "legacy"
+        and b.form not in ("part", "mark")
+        and b.font_xref == mark.font_xref
+        and abs(b.origin[1] - mark.origin[1]) <= 0.5 * size
+        and (box := ink(b)) is not None
+    ]
+    best, best_gap = None, TAKER_GAP * size
+    for b, box in same:
+        if not b.chars or not any(ch in table for ch in b.chars) or id(b) in taken:
+            continue
+        lo, hi = (m[2], box[0]) if box[0] >= m[2] else (box[2], m[0])
+        gap = max(0.0, hi - lo)
+        if gap > best_gap:
+            continue
+        if any(o is not b and lo <= x[0] and x[2] <= hi and o.chars.strip("ـ ") for o, x in same):
+            continue  # a letter drawn between them
+        best, best_gap = b, gap
+    return best
 
 
 def _letter_under(mark: Glyph, base: Glyph, options: list[int], ink: Callable) -> int:

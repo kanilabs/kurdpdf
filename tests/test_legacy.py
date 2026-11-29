@@ -281,6 +281,43 @@ def test_mark_on_a_ligature_goes_to_the_letter_under_its_ink():
     assert lig.chars == "ڵي"
 
 
+def test_mark_at_the_next_letters_pen_goes_to_the_letter_beside_it_that_takes_it():
+    # Ali-K designs that draw the v at the pen of the next letter (028, 021): the v of ڕ just past
+    # the end of ر's tail under ە (بنەڕەتی), the v of ێ at the far end of the kashidas after ی
+    # (یەکێـــک); a letter drawn between the mark and the taker, or too wide a gap, keeps it unread
+    def run(kind, letters, mark_x, mark_ink, size=14.0):
+        inks = {}
+        glyphs = []
+        for chars, x, form, box in letters:
+            g = _legacy(chars, x, form)
+            g.size = size
+            inks[id(g)] = box
+            glyphs.append(g)
+        mark = _legacy("", mark_x, "mark")
+        mark.size = size
+        inks[id(mark)] = mark_ink
+        left = compose_marks([(mark, kind)], [*glyphs, mark], lambda g: inks.get(id(g)))
+        return left, [g.chars for g in glyphs]
+
+    reh = ("ر", 253.1, "isol", (252.8, 95.0, 257.0, 100.0))
+    heh = ("ە", 249.5, "isol", (250.4, 94.0, 252.5, 100.0))
+    assert run("below", [reh, heh], 249.5, (249.8, 101.0, 252.1, 103.0)) == (0, ["ڕ", "ە"])
+    yeh = ("ی", 166.6, "medi", (166.4, 92.0, 172.5, 100.0))
+    kashidas = [("ـ", x, "isol", (x - 0.2, 98.0, x + 3.0, 100.0)) for x in (158.3, 161.0, 163.8)]
+    kaf = ("ک", 148.0, "fina", (148.0, 91.0, 158.9, 100.0))
+    left, chars = run("above", [yeh, *kashidas, kaf], 158.3, (159.3, 88.0, 162.5, 92.0), size=18.0)
+    assert left == 0 and chars[0] == "ێ" and chars[-1] == "ک"
+    noon = ("ن", 252.6, "medi", (252.6, 95.0, 253.0, 100.0))
+    far = ("ر", 260.0, "isol", (259.7, 95.0, 264.0, 100.0))
+    assert (
+        run(
+            "below", [("ر", 253.6, "isol", (253.3, 95.0, 257.0, 100.0)), noon, heh], 249.5, (249.8, 101.0, 252.1, 103.0)
+        )[0]
+        == 1
+    )
+    assert run("below", [far, heh], 249.5, (249.8, 101.0, 252.1, 103.0)) == (1, ["ر", "ە"])
+
+
 def test_marks_of_text_drawn_twice_go_to_their_own_copy():
     # fake bold: the same ی + v drawn again 0.3 pt lower at the same x; each v belongs to the ی of
     # its own copy, or one ی takes both marks and the other stays ی

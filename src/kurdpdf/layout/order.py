@@ -98,7 +98,7 @@ def _glyph_text(g: Glyph, mark_unresolved: bool) -> str:
     return g.chars
 
 
-def _dedupe(glyphs: list[Glyph]) -> list[Glyph]:
+def drop_overdrawn(glyphs: list[Glyph]) -> list[Glyph]:
     """Drop overdrawn copies (fake bold: the same glyph drawn again a fraction of a point away).
 
     A copy is the same outline in the same font, or the same resolved text at the same size and
@@ -136,7 +136,7 @@ def _dedupe(glyphs: list[Glyph]) -> list[Glyph]:
 
 def group_lines(glyphs: list[Glyph]) -> list[list[Glyph]]:
     """Visible glyphs grouped by baseline, top to bottom."""
-    ordered = sorted(_dedupe([g for g in glyphs if not g.invisible]), key=lambda g: (g.origin[1], g.origin[0]))
+    ordered = sorted(drop_overdrawn([g for g in glyphs if not g.invisible]), key=lambda g: (g.origin[1], g.origin[0]))
     lines: list[list[Glyph]] = []
     base_y = 0.0
     for g in ordered:

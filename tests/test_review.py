@@ -222,6 +222,33 @@ def test_scan_records_unread_glyphs_with_context_and_crops(tmp_path, shaped_pdf,
     assert files[0]["unresolved"] == record["counts"]["unresolved"] and occ["key"] in items
 
 
+def test_scan_skips_copies_of_text_drawn_twice(tmp_path, shaped_pdf, monkeypatch):
+    # fake bold draws each glyph again a fraction of a point away; the page text keeps one copy, and
+    # so does the scan (028 queued the spare v of every doubled ڕ)
+    import dataclasses
+
+    import kurdpdf.review.scan as scan
+
+    class Doubled(scan.KurdPDF):
+        def extract(self, **kw):
+            doc = super().extract(**kw)
+            page = doc.pages[0]
+            copies = []
+            for g in page.glyphs:
+                if g.chars == "ژ":
+                    g.chars, g.source = "", None
+                    copies.append(dataclasses.replace(g, origin=(g.origin[0] + 0.1, g.origin[1] + 0.1)))
+            page.glyphs.extend(copies)
+            return doc
+
+    monkeypatch.setattr(scan, "KurdPDF", Doubled)
+    store = ReviewStore(tmp_path / "r")
+    store.init()
+    record = scan_file(shaped_pdf, store, {})
+    assert record["counts"]["unresolved"] == 2  # the two ژ of the text, each once
+    assert all(o["before"].count("□") + o["after"].count("□") == 1 for o in record["occurrences"])
+
+
 def test_review_labels_option_must_name_an_existing_file(tmp_path, latin_pdf, capsys):
     assert main([str(latin_pdf), "--review-labels", str(tmp_path / "none.json"), "--out", str(tmp_path)]) != 0
     assert "review labels not found" in capsys.readouterr().err

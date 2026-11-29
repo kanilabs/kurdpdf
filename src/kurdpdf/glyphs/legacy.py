@@ -369,6 +369,50 @@ def driver_gids(face) -> dict[int, int] | None:
     return out if len(out) >= ORDER_MIN else None
 
 
+# A Latin TrueType font keeps the standard Macintosh glyph order at its start: glyph 3 is the space
+# and glyphs 3-97 draw U+0020-007E in order. Slots of this table are those glyph IDs.
+MAC_LATIN = LegacyTable("mac-latin", 1, {gid: (chr(gid + 29), "") for gid in range(3, 98)})
+
+
+def driver_cover(
+    table: LegacyTable,
+    order: dict[int, int],
+    driver: dict[int, int],
+    gid_labels: dict[int, Counter],
+    fingerprint: Callable[[int], str | None],
+) -> bool:
+    """True when ``order`` (original glyph ID -> slot) reads ``ORDER_COVER`` of the glyphs a
+    driver font (``driver_gids``) draws with an outline."""
+    drawn = read = 0
+    for gid, values in gid_labels.items():
+        if fingerprint(gid) is None:
+            continue  # blanks
+        n = sum(values.values())
+        drawn += n
+        slot = order.get(driver.get(gid, -1))
+        read += n if slot is not None and (slot in table.slots or slot in table.marks) else 0
+    return bool(drawn) and read >= ORDER_COVER * drawn
+
+
+def driver_text(
+    table: LegacyTable,
+    order: dict[int, int],
+    driver: dict[int, int],
+    fingerprint: Callable[[int], str | None],
+    sample: list[int],
+) -> str:
+    """The sample of a driver font's glyph IDs read through ``order``: blanks as spaces, marks and
+    glyphs the table does not know left out."""
+    letters = []
+    for gid in sample:
+        slot = order.get(driver.get(gid, -1))
+        if fingerprint(gid) is None:
+            letters.append(" ")
+        elif slot in table.slots:
+            letters.append(table.slots[slot][0])
+    return "".join(letters)
+
+
 def by_driver_order(
     tables: dict[str, LegacyTable],
     driver: dict[int, int],
@@ -381,39 +425,42 @@ def by_driver_order(
 
     Such a font has no map and outlines converted to another format, so neither its values nor its
     fingerprints name a slot; its original glyph IDs still follow the family's glyph order. An
-    order is a candidate when it reads ``ORDER_COVER`` of the glyphs drawn with an outline, which
-    any order covering low glyph IDs does (a Latin font downloaded the same way too), so each
-    candidate decodes the sample of the font's text (glyph IDs in drawing order, often visual
-    order, so reversed as well) and ``score`` judges the reading: None rejects it, the highest
-    wins. Returns (table, order keyed by the PDF font's glyph IDs).
+    order is a candidate when it reads ``ORDER_COVER`` of the glyphs drawn with an outline
+    (``driver_cover``), which any order covering low glyph IDs does (a Latin font downloaded the
+    same way too), so each candidate decodes the sample of the font's text (glyph IDs in drawing
+    order, often visual order, so reversed as well) and ``score`` judges the reading: None rejects
+    it, the highest wins. Returns (table, the family order: original glyph ID -> slot); ``on_driver``
+    keys it by the PDF font's glyph IDs.
     """
     best: tuple = (None, None)
     best_score: tuple | None = None
     for table in tables.values():
         for order in table.orders:
-            drawn = read = 0
-            for gid, values in gid_labels.items():
-                if fingerprint(gid) is None:
-                    continue  # blanks
-                n = sum(values.values())
-                drawn += n
-                slot = order.get(driver.get(gid, -1))
-                read += n if slot is not None and (slot in table.slots or slot in table.marks) else 0
-            if not drawn or read < ORDER_COVER * drawn:
+            if not driver_cover(table, order, driver, gid_labels, fingerprint):
                 continue
-            letters = []
-            for gid in sample:
-                slot = order.get(driver.get(gid, -1))
-                if fingerprint(gid) is None:
-                    letters.append(" ")
-                elif slot in table.slots:
-                    letters.append(table.slots[slot][0])
-            text = "".join(letters)
+            text = driver_text(table, order, driver, fingerprint, sample)
             scores = [s for s in (score(text), score(text[::-1])) if s is not None]
             if scores and (best_score is None or max(scores) > best_score):
-                mapped = {gid: order[orig] for gid, orig in driver.items() if orig in order}
-                best, best_score = (table, mapped), max(scores)
+                best, best_score = (table, order), max(scores)
     return best
+
+
+def on_driver(order: dict[int, int], driver: dict[int, int]) -> dict[int, int]:
+    """A family order (original glyph ID -> slot) keyed by a driver font's own glyph IDs."""
+    return {gid: order[orig] for gid, orig in driver.items() if orig in order}
+
+
+def mac_latin(driver: dict[int, int], gid_labels: dict[int, Counter], fingerprint: Callable[[int], str | None]) -> bool:
+    """True when ``ORDER_COVER`` of the glyphs a driver font draws with an outline have an original
+    glyph ID in the ASCII part of the Macintosh order (``MAC_LATIN``): a Latin font, not a legacy
+    Kurdish one (their letters sit at higher glyph IDs)."""
+    drawn = read = 0
+    for gid, values in gid_labels.items():
+        if fingerprint(gid) is not None:
+            n = sum(values.values())
+            drawn += n
+            read += n if driver.get(gid, -1) in MAC_LATIN.slots else 0
+    return bool(drawn) and read >= ORDER_COVER * drawn
 
 
 # -- marks --------------------------------------------------------------------------------------

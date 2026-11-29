@@ -154,6 +154,9 @@ First release.
   map, outlines converted) are read through the Ali-K, Ali-A or Zanest table when their glyph names
   give the original glyph IDs and the text decoded by the family's glyph order holds known Sorani
   words; before, the whole book went to OCR. Ali-K's second v below (0xEA) composes ڕ.
+  Driver fonts with too few words of their own (running heads, names) take the glyph order another
+  driver font of the document confirmed, and Latin driver fonts (page numbers, years, web
+  addresses) are read by the standard Macintosh glyph order.
 - Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
   recorded with its outline, font, file, page, line context, a page render and suggestions; a local
   dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an

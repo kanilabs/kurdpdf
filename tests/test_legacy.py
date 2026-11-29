@@ -11,6 +11,7 @@ import pytest
 
 from kurdpdf import FontClass, KurdPDF
 from kurdpdf.glyphs.legacy import (
+    MAC_LATIN,
     ORDER_MIN,
     LegacyTable,
     by_driver_order,
@@ -21,6 +22,8 @@ from kurdpdf.glyphs.legacy import (
     gid_order,
     identify,
     load_tables,
+    mac_latin,
+    on_driver,
     slot_of,
 )
 from kurdpdf.metrics import cer
@@ -158,8 +161,53 @@ def test_by_driver_order_picks_the_family_whose_reading_the_score_accepts():
     tables = {"other": shifted, "toy": _ORDER_TABLE}
     score = lambda text: (text.count(word),) if word in text else None  # noqa: E731
     table, order = by_driver_order(tables, driver, labels, fp, sample, score)
-    assert table is _ORDER_TABLE and order == {gid: orig - 3 for gid, orig in driver.items()}
+    assert table is _ORDER_TABLE and order is _ORDER_TABLE.orders[0]
+    assert on_driver(order, driver) == {gid: orig - 3 for gid, orig in driver.items()}
     assert by_driver_order(tables, driver, labels, fp, sample, lambda text: None) == (None, None)
+
+
+def _driver_font(xref, sample):
+    fi = SimpleNamespace(xref=xref, font_class=FontClass.C5, evidence="opaque font")
+    return fi, SimpleNamespace(sample=sample)
+
+
+def test_latin_driver_font_reads_in_the_macintosh_order():
+    from kurdpdf.extract import _driver_fallback
+
+    text = "Ecole Normale 1938"
+    driver = {i + 1: ord(ch) - 29 for i, ch in enumerate(dict.fromkeys(text.replace(" ", "")))}
+    pdf_gid = {chr(orig + 29): gid for gid, orig in driver.items()}
+    blank = len(driver) + 1
+    sample = [pdf_gid[ch] if ch != " " else blank for ch in text]
+    drawn = {gid: Counter({"": 1}) for gid in driver} | {blank: Counter({"": 1})}
+    fp = lambda gid: None if gid == blank else f"fp{gid}"  # noqa: E731
+    assert mac_latin(driver, drawn, fp)
+    fi, font = _driver_font(11, sample)
+    found = {}
+    _driver_fallback(fi, font, driver, drawn, fp, {}, found)
+    assert fi.font_class == FontClass.LATIN and found[11].family == MAC_LATIN.family
+    assert "".join(found[11].slots[found[11].order[g]][0] for g in sample if g != blank) == text.replace(" ", "")
+    # Kurdish letters sit at glyph IDs past the ASCII part: no Latin font
+    assert not mac_latin({**driver, blank + 1: 300}, {**drawn, blank + 1: Counter({"": 50})}, fp)
+
+
+def test_driver_font_without_listed_words_takes_the_order_another_driver_font_confirmed():
+    from kurdpdf.extract import _driver_fallback
+
+    # a family whose letters sit past the ASCII part of the Macintosh order, as Ali-K's do
+    order = {gid + 200: slot for gid, slot in _ORDER_TABLE.orders[0].items()}
+    driver = {i + 1: orig for i, orig in enumerate(list(order)[:12])}  # a heading: few glyphs, no words
+    drawn = {gid: Counter({"": 2}) for gid in driver}
+    fp = lambda gid: f"fp{gid}"  # noqa: E731
+    fi, font = _driver_font(6, list(driver))
+    found = {}
+    _driver_fallback(fi, font, driver, drawn, fp, {("toy", 1): (_ORDER_TABLE, order)}, found)
+    assert fi.font_class == FontClass.C4 and "another driver font" in fi.evidence
+    assert found[6].order == {gid: order[orig] for gid, orig in driver.items()}
+    unread = {gid: orig + 500 for gid, orig in driver.items()}  # glyph IDs the order does not hold
+    fi, font = _driver_font(7, list(unread))
+    _driver_fallback(fi, font, unread, drawn, fp, {("toy", 1): (_ORDER_TABLE, order)}, found)
+    assert fi.font_class == FontClass.C5 and 7 not in found
 
 
 def test_known_words_score_rejects_junk_and_prefers_sorani():

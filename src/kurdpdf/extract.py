@@ -27,16 +27,21 @@ from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache, outline_fingerprint
 from .glyphs.gsub import Variable, check_font
 from .glyphs.legacy import (
+    MAC_LATIN,
     MAP_AGREE,
     MAP_MIN,
     LegacyTable,
     by_driver_order,
     by_glyph_order,
+    driver_cover,
     driver_gids,
+    driver_text,
     gid_order,
     identify,
     load_tables,
+    mac_latin,
     map_agreement,
+    on_driver,
 )
 from .glyphs.markpairs import composed_marks
 from .glyphs.names import from_glyph_name
@@ -53,7 +58,7 @@ from .ocr import provider as ocr_provider
 from .ocr.preprocess import parse_chain
 from .ocr.run import info as ocr_info
 from .ocr.run import read_lines, read_page
-from .pdf.census import classify_font, has_symbol_cmap
+from .pdf.census import classify_font, has_symbol_cmap, reads_as_latin
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
 from .text.ambiguity import choose_letters, settle
@@ -296,6 +301,8 @@ def _legacy_tables(
     by_font: dict[int, dict[str, Counter]] = {}
     for (x, fp), counter in (labels or {}).items():
         by_font.setdefault(x, {})[fp] = counter
+    waiting: list[tuple] = []  # driver fonts no reading of their own confirmed
+    confirmed: dict[tuple, tuple[LegacyTable, dict[int, int]]] = {}  # family orders read in other driver fonts
     for fi in infos:
         font = fonts[fi.xref]
         if fi.font_class not in (FontClass.C1, FontClass.C2, FontClass.C4, FontClass.C5):
@@ -315,14 +322,17 @@ def _legacy_tables(
             table, order = by_driver_order(
                 tables, driver, drawn, fingerprint, font.sample, _known_words(lexicon() if lexicon else None)
             )
-            if table is not None:
-                fi.font_class = FontClass.C4
-                fi.evidence += (
-                    f"; glyph names give the original glyph IDs; legacy table {table.family} v{table.version} "
-                    "(by glyph order)"
-                )
-                found[fi.xref] = replace(table, order=order)
+            if table is None:
+                waiting.append((fi, driver, drawn, fingerprint))
                 continue
+            fi.font_class = FontClass.C4
+            fi.evidence += (
+                f"; glyph names give the original glyph IDs; legacy table {table.family} v{table.version} "
+                "(by glyph order)"
+            )
+            found[fi.xref] = replace(table, order=on_driver(order, driver))
+            confirmed.setdefault((table.family, id(order)), (table, order))
+            continue
         if table is None and fi.font_class == FontClass.C4 and fingerprint and drawn:
             table, order, agree, total = by_glyph_order(tables, drawn, fingerprint, font.chars, sorani_rank)
             if table is not None:
@@ -341,7 +351,34 @@ def _legacy_tables(
                 table = replace(table, order=order)
                 fi.evidence += f"; glyph IDs in the family order ({agree}/{total})"
         found[fi.xref] = table
+    for fi, driver, drawn, fingerprint in waiting:
+        _driver_fallback(fi, fonts[fi.xref], driver, drawn, fingerprint, confirmed, found)
     return found
+
+
+def _driver_fallback(fi, font, driver, drawn, fingerprint, confirmed, found) -> None:
+    """A driver font whose own text confirmed no family (``by_driver_order``). A Latin font in the
+    Macintosh glyph order (``mac_latin``) whose reading looks Latin is read through ``MAC_LATIN``.
+    Any other takes a family order another driver font of the document confirmed, when that order
+    reads it (``driver_cover``): running heads, names and signatures hold too few listed words of
+    their own. The order confirmed first wins."""
+    if mac_latin(driver, drawn, fingerprint):
+        order = {orig: orig for orig in driver.values()}
+        text = driver_text(MAC_LATIN, order, driver, fingerprint, font.sample)
+        if reads_as_latin(text):
+            fi.font_class = FontClass.LATIN
+            fi.evidence += "; glyph names give the original glyph IDs; Latin in the Macintosh glyph order"
+            found[fi.xref] = replace(MAC_LATIN, order=on_driver(order, driver))
+        return
+    for table, order in confirmed.values():
+        if driver_cover(table, order, driver, drawn, fingerprint):
+            fi.font_class = FontClass.C4
+            fi.evidence += (
+                f"; glyph names give the original glyph IDs; legacy table {table.family} v{table.version} "
+                "(the glyph order another driver font of the document confirmed)"
+            )
+            found[fi.xref] = replace(table, order=on_driver(order, driver))
+            return
 
 
 @dataclass(slots=True)

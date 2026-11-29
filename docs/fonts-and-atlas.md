@@ -99,7 +99,17 @@ draws are read with each candidate, both as drawn and reversed, since drivers of
 order. The reading needs at least 3 words of three letters or more in the word list, and with an
 imported list a quarter of its words. Of the readings that pass, the one zimankit identifies as
 Sorani wins, then the one with more known words (evidence `glyph names give the original glyph
-IDs; legacy table … (by glyph order)`). A driver font that no reading passes stays C5 and goes to OCR.
+IDs; legacy table … (by glyph order)`).
+
+Running heads, names and signatures often hold too few listed words of their own. A driver font
+whose reading fails takes the table and order that another driver font of the same document
+confirmed, when that order reads 95% of its glyphs. A driver font whose glyphs (95% of those drawn)
+all sit at glyph IDs 3–97 is Latin: Latin TrueType fonts keep the standard Macintosh glyph order
+there, glyph 3 the space and then U+0020–007E in order. When that reading looks like Latin text,
+figures or a web address, the font is read that way and classed `latin` (page numbers, years,
+`www…` in footers). A driver font that none of this reads stays C5 and goes to OCR. A Persian
+font in an Ali-A design takes Ali-K's letters when Ali-K is the order the document confirmed
+(ث read as پ): the word list cannot tell the two families apart.
 
 The Halabja family (HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular,
 NesrinRegular, NaliRegular) is one byte encoding drawn by six designs. Its outlines match no

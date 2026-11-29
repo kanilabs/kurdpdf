@@ -192,3 +192,11 @@ First release.
   `scripts/kurdpdf-review install --https` makes a local CA and certificate, `ca` explains how to
   trust it on Android and iPhone, `cert` renews the certificate. A wrong token now gets a page
   that says so.
+- Review dashboard decision area: the save, unsure, not-text and skip buttons sit right under the
+  reading fields and nothing above them changes height while typing, so they no longer move; save
+  is disabled until there is a reading; on phones the buttons stay fixed at the bottom of the
+  screen. Suggestions are a grid of cards with their number key.
+- Review dashboard settings: theme (system, light, dark) and the font of the Kurdish text, Sahel by
+  default, Estedad or Vazirmatn, served from the laptop's installed copies so phones show them too;
+  fonts added by a path on the laptop, or by dropping or choosing a file on the page, are copied into
+  `temp/review/fonts/` (font files only, at most 20 MB). Choices are kept per device.

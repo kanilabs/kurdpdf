@@ -13,8 +13,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Glyph review">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<script nonce="__NONCE__">
+// Theme before the first paint (no flash): "light" or "dark" chosen in Settings, else the system's.
+try { const t = localStorage.getItem("kp-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 <style nonce="__NONCE__">
 :root {
+  --ku-font: "kp-sahel", "Sahel", "Vazirmatn", "Noto Naskh Arabic", "Noto Sans Arabic", serif;
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1d232b; --muted: #5d6875; --line: #dde2e8;
   --accent: #2459c9; --accent-ink: #ffffff; --ok: #1f8a4c; --warn: #b26a00; --bad: #c0392b;
   --glyph: #1d232b; --guide: #c7d0db; --mark: #ffe08a; --chip: #eef1f5;
@@ -33,7 +38,30 @@
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, sans-serif; }
-.ar { font-family: "Noto Naskh Arabic", "Vazirmatn", "Noto Sans Arabic", "Segoe UI", serif; }
+.ar, .ctx, .sug .c, #chars, .sample { font-family: var(--ku-font); }
+/* Settings */
+.settings { display: grid; gap: 18px; max-width: 760px; }
+.settings h2 { margin: 0 0 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { background: var(--panel); color: var(--ink); border: 0; border-left: 1px solid var(--line); padding: 8px 16px;
+  font: inherit; cursor: pointer; min-height: 40px; }
+.seg button:first-child { border-left: 0; }
+.seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.fontlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.fontopt { display: grid; gap: 2px; text-align: left; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  background: var(--bg); color: var(--ink); font: inherit; cursor: pointer; position: relative; min-width: 0; }
+.fontopt.on { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: -2px; }
+.fontopt:disabled { opacity: .5; cursor: not-allowed; }
+.fontopt .nm { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 20px; }
+.fontopt .sample { font-size: 22px; line-height: 1.6; direction: rtl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fontopt .rm { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: var(--muted); cursor: pointer;
+  font: inherit; font-size: 16px; line-height: 1; padding: 2px 6px; border-radius: 4px; }
+.fontopt .rm:hover { color: var(--bad); background: var(--chip); }
+.addfont { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.drop { display: block; margin-top: 10px; border: 2px dashed var(--line); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); cursor: pointer; }
+.drop.over { border-color: var(--accent); background: var(--chip); color: var(--ink); }
+.preview-big { margin-top: 10px; font-family: var(--ku-font); font-size: 24px; line-height: 1.8; direction: rtl; border: 1px solid var(--line);
+  border-radius: 8px; padding: 8px 12px; background: var(--bg); }
 header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px;
   background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 header h1 { font-size: 16px; margin: 0 8px 0 0; }
@@ -79,19 +107,44 @@ th { color: var(--muted); font-weight: 600; }
 table.kv th { width: 120px; }
 .mono { font-family: ui-monospace, monospace; font-size: 12px; }
 h2 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
-.sugs { display: flex; flex-wrap: wrap; gap: 6px; }
-.sug { border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; cursor: pointer; background: var(--bg);
-  text-align: left; color: var(--ink); font: inherit; max-width: 320px; }
-.sug:hover { border-color: var(--accent); }
-.sug .c { font-size: 26px; line-height: 1.2; }
-.sug .n { font-size: 11px; color: var(--muted); }
-.form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-@media (max-width: 700px) { .form { grid-template-columns: 1fr; } }
-.form .full { grid-column: 1 / -1; }
-#chars { font-size: 26px; }
-.desc { font-size: 12px; color: var(--muted); min-height: 18px; }
+.sugs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+.sug { position: relative; display: grid; grid-template-columns: 44px 1fr; align-items: center; gap: 2px 10px;
+  border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px 6px 8px; cursor: pointer; background: var(--bg);
+  text-align: left; color: var(--ink); font: inherit; min-width: 0; }
+.sug:hover, .sug:focus-visible { border-color: var(--accent); }
+.sug .k { position: absolute; top: 4px; right: 6px; font-size: 11px; color: var(--muted); }
+.sug .c { font-size: 28px; line-height: 1.1; text-align: center; }
+.sug .n { font-size: 11px; color: var(--muted); display: grid; min-width: 0; }
+.sug .n b { color: var(--ink); font-weight: 600; font-family: ui-monospace, monospace; }
+.sug .nm, .sug .why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The decision: nothing above the buttons changes height while typing, so they never move. */
+.decide { border: 1px solid var(--line); border-radius: 10px; padding: 12px; background: var(--bg); display: grid; gap: 10px; }
+.form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.field { display: grid; gap: 4px; min-width: 0; }
+.fl { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.field input { font: inherit; height: 48px; box-sizing: border-box; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); width: 100%; min-width: 0; }
+.field input:focus, #note:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: var(--accent); }
+#chars { font-size: 28px; }
+.desc { font-size: 12px; color: var(--muted); height: 18px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .desc.err { color: var(--bad); }
-.actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.actions { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: 8px; }
+.btn.act { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 44px; padding: 0 12px;
+  font-weight: 600; white-space: nowrap; border-radius: 8px; }
+.btn.act .lb { overflow: hidden; text-overflow: ellipsis; }
+.btn.act .ic { font-size: 16px; line-height: 1; }
+.btn.act kbd { font-weight: 400; background: transparent; border-color: currentColor; opacity: .7; }
+.btn.act.primary { background: var(--ok); border-color: var(--ok); color: #fff; font-size: 15px; }
+.btn.act.primary:hover { filter: brightness(1.08); border-color: var(--ok); }
+.btn.act.primary:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+.btn.act.unsure .ic { color: var(--bad); } .btn.act.unsure:hover { border-color: var(--bad); }
+.btn.act.ignore .ic { color: var(--warn); } .btn.act.ignore:hover { border-color: var(--warn); }
+.btn.act.skip, .btn.act.reset { color: var(--muted); }
+.pv { display: grid; gap: 4px; }
+#preview { height: 96px; overflow: hidden; display: grid; align-content: start; gap: 2px; }
+#preview .ctx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 30px; }
+#note { font: inherit; font-size: 13px; resize: vertical; min-height: 44px; box-sizing: border-box; width: 100%; padding: 8px 12px;
+  border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .ctx { font-size: 20px; direction: rtl; unicode-bidi: plaintext; }
 .ctx .t { background: var(--mark); border-radius: 3px; padding: 0 2px; }
 .occ { display: grid; gap: 8px; }
@@ -139,14 +192,22 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px
   .big { max-width: 240px; margin: 0 auto; display: block; }
   table.kv th { width: 92px; }
   td { overflow-wrap: anywhere; }
-  .sug { flex: 1 1 calc(50% - 6px); max-width: none; }
-  .actions { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; background: var(--panel);
-    margin: 8px -10px 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  .actions { grid-template-columns: repeat(3, 1fr); font-size: 13px; }
-  .actions .btn { padding: 6px 4px; }
-  .actions .primary { grid-column: 1 / -1; font-size: 15px; }
+  .sugs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sug .why { display: none; }
+  .decide { padding: 10px; gap: 8px; }
+  .review #detail { min-width: 0; padding-bottom: calc(132px + env(safe-area-inset-bottom)); }
+  .form { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 8px; }
+  /* fixed to the bottom of the screen: always in reach while the occurrences scroll by */
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px;
+    background: var(--panel); padding: 8px max(10px, env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    border-top: 1px solid var(--line); box-shadow: 0 -4px 12px rgb(0 0 0 / .12); }
+  .actions .btn.act { flex: 1 1 0; min-width: 0; }
+  .actions .btn.act.primary { flex-basis: 100%; height: 48px; }
+  .btn.act { gap: 6px; padding: 0 6px; font-size: 13px; }
+  #preview { height: 72px; }
+  #preview .ctx { line-height: 24px; font-size: 18px; }
   .msg { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 32px);
-    bottom: calc(120px + env(safe-area-inset-bottom)); }
+    bottom: calc(140px + env(safe-area-inset-bottom)); }
   .hint { display: none; }
 }
 /* Touch screens: bigger targets, and 16px fields so phones do not zoom in. */
@@ -165,6 +226,7 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px
     <button data-tab="files">Files</button>
     <button data-tab="fonts">Fonts</button>
     <button data-tab="log">Log</button>
+    <button data-tab="settings">Settings</button>
     <button data-tab="help">Help</button>
   </nav>
   <button class="btn" id="install" hidden>Install app</button>
@@ -203,6 +265,33 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px
   <section class="tab panel" id="tab-files"></section>
   <section class="tab panel" id="tab-fonts"></section>
   <section class="tab panel" id="tab-log"></section>
+  <section class="tab panel" id="tab-settings">
+    <div class="settings">
+      <div>
+        <h2>Theme</h2>
+        <div class="seg" id="theme" role="group" aria-label="Theme">
+          <button data-theme-choice="system">System</button><button data-theme-choice="light">Light</button><button data-theme-choice="dark">Dark</button>
+        </div>
+      </div>
+      <div>
+        <h2>Kurdish text font</h2>
+        <p class="small">Used for PDF text, suggestions and the reading you type. Kept on this device; fonts come from the laptop, so a phone shows them too.</p>
+        <div class="fontlist" id="fontlist"></div>
+        <div class="preview-big" id="font-preview" dir="rtl">ئەم دەقە بە کوردی نووسراوە: ڕ ڵ ۆ ێ ڤ پ چ ژ گ ە — ١٢٣٤٥</div>
+      </div>
+      <div>
+        <h2>Add a font</h2>
+        <div class="addfont">
+          <input id="font-path" placeholder="Path on the laptop, e.g. ~/.fonts/MyFont.ttf" autocomplete="off" spellcheck="false">
+          <button class="btn" id="font-add-path">Add</button>
+        </div>
+        <label class="drop" id="font-drop" tabindex="0">Drop a .ttf, .otf, .woff or .woff2 file here, or click to choose one
+          <input type="file" id="font-file" accept=".ttf,.otf,.woff,.woff2" hidden>
+        </label>
+        <p class="small">Added fonts are copied into the review folder on the laptop (at most 20 MB each).</p>
+      </div>
+    </div>
+  </section>
   <section class="tab panel" id="tab-help">
     <h2>What this is</h2>
     <p>Every glyph KurdPDF could not read (unresolved), and every glyph only the word list guessed (uncertain), grouped by outline.
@@ -423,29 +512,39 @@ function renderDetail() {
 
   const sugs = el("div", { cls: "sugs" }, ...d.suggestions.slice(0, 9).map((s, i) =>
     el("button", { cls: "sug", title: s.reasons.join("\n"), onclick: () => setChars(s.chars) },
-      el("div", { cls: "c ar", text: `${s.chars}` }),
-      el("div", { cls: "n", text: `${i + 1} · ${s.describe.map((x) => x.cp).join(" ")} · score ${s.score.toFixed(2)}` }),
-      el("div", { cls: "n", text: s.describe.map((x) => x.name).join(" + ") }),
-      el("div", { cls: "n", text: s.reasons[0] || "" }))));
+      el("span", { cls: "k", text: `${i + 1}` }),
+      el("span", { cls: "c ar", text: `${s.chars}` }),
+      el("span", { cls: "n" },
+        el("b", { text: s.describe.map((x) => x.cp).join(" ") }), ` · ${s.score.toFixed(2)}`,
+        el("span", { cls: "nm", text: s.describe.map((x) => x.name).join(" + ") }),
+        el("span", { cls: "why", text: s.reasons[0] || "" })))));
 
-  const chars = el("input", { id: "chars", cls: "ar", dir: "auto", placeholder: "Characters", autocomplete: "off", value: label ? label.chars : "" });
-  const cps = el("input", { id: "cps", cls: "mono", placeholder: "Code points: U+0647 U+0651", autocomplete: "off", value: label ? label.codepoints.join(" ") : "" });
-  const desc = el("div", { cls: "desc", id: "desc" });
-  const note = el("textarea", { id: "note", placeholder: "Note (optional): why, doubts, what the glyph looks like" });
+  const chars = el("input", { id: "chars", cls: "ar", dir: "auto", placeholder: "ڕ", autocomplete: "off", spellcheck: "false", value: label ? label.chars : "" });
+  const cps = el("input", { id: "cps", cls: "mono", placeholder: "U+0695", autocomplete: "off", spellcheck: "false", value: label ? label.codepoints.join(" ") : "" });
+  const desc = el("div", { cls: "desc", id: "desc", "aria-live": "polite" });
+  const note = el("textarea", { id: "note", rows: "2", placeholder: "Note (optional): why, doubts, what the glyph looks like" });
   note.value = label ? label.note : "";
   const preview = el("div", { id: "preview" });
   chars.addEventListener("input", () => { cps.value = cpsOf(chars.value); describeNow(); });
   cps.addEventListener("input", () => { try { chars.value = parseCps(cps.value); desc.classList.remove("err"); describeNow(); } catch (e) { desc.textContent = e.message; desc.classList.add("err"); } });
   for (const f of [chars, cps]) f.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save("resolved"); } });
 
+  const act = (status, cls, icon, text, key, onclick) =>
+    el("button", { cls: `btn act ${cls}`, id: `act-${status}`, type: "button", onclick: onclick || (() => save(status)) },
+      el("span", { cls: "ic", "aria-hidden": "true", text: icon }), el("span", { cls: "lb", text }), key ? el("kbd", { cls: "hint", text: key }) : null);
   const actions = el("div", { cls: "actions" },
-    el("button", { cls: "btn primary", onclick: () => save("resolved") }, "Save as resolved", el("span", { cls: "hint", text: " (Enter)" })),
-    el("button", { cls: "btn", onclick: () => save("unsure") }, "Unsure", el("span", { cls: "hint", text: " (u)" })),
-    el("button", { cls: "btn", onclick: () => save("ignore") }, "Not text / ignore", el("span", { cls: "hint", text: " (i)" })),
-    el("button", { cls: "btn", onclick: () => move(1) }, "Skip", el("span", { cls: "hint", text: " (s)" })),
-    label ? el("button", { cls: "btn", onclick: () => save("reset"), text: "Reset decision" }) : null);
+    act("resolved", "primary", "✓", "Save as resolved", "Enter"),
+    act("unsure", "unsure", "?", "Unsure", "u"),
+    act("ignore", "ignore", "⊘", "Not text", "i"),
+    act("skip", "skip", "→", "Skip", "s", () => move(1)),
+    label ? act("reset", "reset", "↺", "Reset", null) : null);
 
-  const form = el("div", { cls: "form" }, chars, cps, el("div", { cls: "full" }, desc), el("div", { cls: "full" }, note), el("div", { cls: "full" }, preview));
+  const field = (text, input) => el("label", { cls: "field" }, el("span", { cls: "fl", text }), input);
+  const form = el("div", { cls: "decide" },
+    el("div", { cls: "form" }, field("Characters", chars), field("Code points", cps)),
+    desc, actions,
+    el("div", { cls: "pv" }, el("span", { cls: "fl", text: "In its words" }), preview),
+    note);
 
   const occ = el("div", { cls: "occ" });
   for (const o of d.occurrences.slice(0, 60)) {
@@ -476,7 +575,7 @@ function renderDetail() {
   $("detail").replaceChildren(top,
     el("div", { cls: "grid2" }, el("div", {}, glyphSvg(d, "big", true), el("div", { cls: "small", text: "Baseline, origin, advance and ink box are drawn as guides." })), info),
     el("h2", { text: "Suggestions" }), d.suggestions.length ? sugs : el("div", { cls: "small", text: "No suggestions." }),
-    el("h2", { text: "Your reading" }), form, actions,
+    el("h2", { text: "Your reading" }), form,
     el("h2", { text: `Occurrences (${d.occurrence_total})` }), occ,
     el("h2", { text: "History of this outline" }), hist);
   if (shown()) window.scrollTo(0, 0);
@@ -487,9 +586,11 @@ let describeTimer = null;
 function describeNow() {
   const chars = $("chars").value, desc = $("desc");
   const ex = (S.detail.occurrences || []).filter((o) => o.before || o.after).slice(0, 3);
-  $("preview").replaceChildren(...(chars ? ex.map((o) => ctxNode(o.before, o.after, chars)) : []));
+  $("preview").replaceChildren(...(chars ? ex.map((o) => ctxNode(o.before, o.after, chars))
+    : [el("div", { cls: "small", text: ex.length ? "Type or pick a reading to see it in the words around the glyph." : "No line context recorded." })]));
+  $("act-resolved").disabled = !chars;
   clearTimeout(describeTimer);
-  if (!chars) { desc.textContent = ""; return; }
+  if (!chars) { desc.classList.remove("err"); desc.textContent = "Type the characters, their code points, or press 1–9 for a suggestion."; return; }
   describeTimer = setTimeout(async () => {
     const r = await api(`/api/describe?chars=${encodeURIComponent(chars)}`);
     desc.classList.toggle("err", !!r.error);
@@ -563,9 +664,124 @@ function showTab(name) {
   if (name === "files") renderFiles();
   if (name === "fonts") renderFonts();
   if (name === "log") renderLog().catch((e) => toast(e.message));
+  if (name === "settings") renderSettings().catch((e) => toast(e.message));
+}
+
+// -- settings: theme and Kurdish font -----------------------------------------------------------
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} },
+};
+const FALLBACK = `"Sahel", "Vazirmatn", "Noto Naskh Arabic", "Noto Sans Arabic", serif`;
+const THEME_COLOR = { light: "#ffffff", dark: "#1c2128" };
+function applyTheme(choice) {
+  const root = document.documentElement;
+  if (choice === "light" || choice === "dark") root.dataset.theme = choice; else delete root.dataset.theme;
+  document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
+    const media = m.getAttribute("media") || "";
+    m.content = THEME_COLOR[choice] || (media.includes("dark") ? THEME_COLOR.dark : THEME_COLOR.light);
+  });
+  document.querySelectorAll("#theme button").forEach((b) => b.classList.toggle("on", b.dataset.themeChoice === (choice || "system")));
+}
+const loaded = new Map(); // font id -> Promise of the CSS family name
+function loadFont(id) {
+  if (id === "system") return Promise.resolve(null);
+  if (!loaded.has(id)) {
+    loaded.set(id, (async () => {
+      const res = await fetch(`/api/fonts/${encodeURIComponent(id)}`, { headers: { "X-KurdPDF-Token": TOKEN } });
+      if (!res.ok) throw new Error("the font could not be loaded");
+      const face = new FontFace(`kp-${id}`, await res.arrayBuffer());
+      await face.load();
+      document.fonts.add(face);
+      return `kp-${id}`;
+    })().catch((e) => { loaded.delete(id); throw e; }));
+  }
+  return loaded.get(id);
+}
+async function applyFont(id, quiet = false) {
+  try {
+    const family = await loadFont(id);
+    document.documentElement.style.setProperty("--ku-font", family ? `"${family}", ${FALLBACK}` : `"Noto Naskh Arabic", "Noto Sans Arabic", serif`);
+    return true;
+  } catch (e) {
+    if (!quiet) toast(`${e.message}; keeping the current font`);
+    return false;
+  }
+}
+async function chooseFont(id) {
+  if (await applyFont(id)) { store.set("kp-font", id); renderSettings().catch(() => {}); }
+}
+const SAMPLE = "ڕێگای کوردستان";
+async function renderSettings() {
+  applyTheme(store.get("kp-theme"));
+  const data = await api("/api/fonts");
+  const current = store.get("kp-font") || data.default;
+  const opt = (id, name, note, ok, removable) => {
+    const b = el("button", { cls: "fontopt" + (id === current ? " on" : ""), disabled: !ok, title: ok ? null : "Not installed on the laptop",
+      "aria-pressed": id === current ? "true" : "false", onclick: () => chooseFont(id) },
+      el("span", { cls: "nm", text: note ? `${name} · ${note}` : name }), el("span", { cls: "sample", text: SAMPLE }));
+    if (ok && id !== "system") loadFont(id).then((f) => { b.querySelector(".sample").style.fontFamily = `"${f}", ${FALLBACK}`; }).catch(() => {});
+    if (removable) b.append(el("span", { cls: "rm", role: "button", "aria-label": `Remove ${name}`, title: "Remove", text: "×",
+      onclick: (ev) => { ev.stopPropagation(); removeFont(id, name); } }));
+    return b;
+  };
+  $("fontlist").replaceChildren(
+    ...data.presets.map((p) => opt(p.id, p.name, (p.id === data.default ? "default" : "") + (p.available ? "" : " not installed"), p.available, false)),
+    ...data.user.map((f) => opt(f.id, f.name, "added", true, true)),
+    opt("system", "System font", "", true, false));
+}
+async function removeFont(id, name) {
+  if (!confirm(`Remove ${name} from the review folder?`)) return;
+  try {
+    await api("/api/fonts/remove", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) });
+    loaded.delete(id);
+    if (store.get("kp-font") === id) { store.set("kp-font", null); await applyFont("sahel", true); }
+    toast(`Removed ${name}`); renderSettings();
+  } catch (e) { toast(e.message); }
+}
+async function added(font) { toast(`Added ${font.name}`); await chooseFont(font.id); }
+async function addPath() {
+  const path = $("font-path").value.trim();
+  if (!path) return;
+  try {
+    const r = await api("/api/fonts/path", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }) });
+    $("font-path").value = ""; await added(r.font);
+  } catch (e) { toast(e.message); }
+}
+async function uploadFont(file) {
+  if (!file) return;
+  if (!/\.(ttf|otf|woff2?)$/i.test(file.name)) { toast("Choose a .ttf, .otf, .woff or .woff2 file"); return; }
+  if (file.size > 20 * 1024 * 1024) { toast("The font is larger than 20 MB"); return; }
+  try {
+    const name = file.name.replace(/\.[^.]+$/, "");
+    const r = await api(`/api/fonts/upload?name=${encodeURIComponent(name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: file });
+    await added(r.font);
+  } catch (e) { toast(e.message); }
 }
 
 // -- start --------------------------------------------------------------------------------------
+applyTheme(store.get("kp-theme"));
+applyFont(store.get("kp-font") || "sahel", true);
+document.querySelectorAll("#theme button").forEach((b) => b.addEventListener("click", () => {
+  const t = b.dataset.themeChoice;
+  store.set("kp-theme", t === "system" ? null : t); applyTheme(t);
+}));
+$("font-add-path").addEventListener("click", addPath);
+$("font-path").addEventListener("keydown", (ev) => { if (ev.key === "Enter") addPath(); });
+$("font-file").addEventListener("change", (ev) => { uploadFont(ev.target.files[0]); ev.target.value = ""; });
+const drop = $("font-drop");
+drop.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); $("font-file").click(); } });
+for (const t of ["dragenter", "dragover"]) drop.addEventListener(t, (ev) => { ev.preventDefault(); drop.classList.add("over"); });
+for (const t of ["dragleave", "drop"]) drop.addEventListener(t, () => drop.classList.remove("over"));
+drop.addEventListener("drop", (ev) => { ev.preventDefault(); uploadFont(ev.dataTransfer.files[0]); });
+// A font dropped anywhere else opens Settings and adds it, instead of the browser opening the file.
+window.addEventListener("dragover", (ev) => ev.preventDefault());
+window.addEventListener("drop", (ev) => {
+  if (ev.defaultPrevented || drop.contains(ev.target)) return;
+  ev.preventDefault();
+  const f = ev.dataTransfer && ev.dataTransfer.files[0];
+  if (f && /\.(ttf|otf|woff2?)$/i.test(f.name)) { showTab("settings"); uploadFont(f); }
+});
 document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 for (const id of ["f-status", "f-kind", "f-file", "f-font"]) $(id).addEventListener("change", () => applyFilter());
 $("f-q").addEventListener("input", () => applyFilter());

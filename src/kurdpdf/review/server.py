@@ -15,6 +15,7 @@ from importlib import resources
 from .. import __version__
 from ..web import Handler, RequestError
 from . import pwa
+from .fonts import MAX_FONT, FontStore
 from .store import STATUSES, ReviewStore, check_chars, describe, parse_codepoints
 
 MAX_BODY = 64 * 1024
@@ -30,6 +31,7 @@ WRONG_TOKEN = b"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 class ReviewApp:
     def __init__(self, store: ReviewStore) -> None:
         self.store = store
+        self.fonts = FontStore(store.root / "fonts")
         self._lock = threading.Lock()
         self._cache: tuple[tuple, dict, list] | None = None
 
@@ -218,7 +220,8 @@ class ReviewHandler(Handler):
             nonce = secrets.token_urlsafe(16)
             csp = (
                 f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                "connect-src 'self'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; "
+                "connect-src 'self'; img-src 'self' blob: data:; font-src 'self' blob: data:; "
+                "manifest-src 'self'; worker-src 'self'; "
                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             )
             body = page_html(self.server.token, nonce)
@@ -242,6 +245,13 @@ class ReviewHandler(Handler):
             chars = (query.get("chars") or [""])[0]
             cps = (query.get("codepoints") or [""])[0]
             self._json(HTTPStatus.OK, app.describe(chars, cps))
+        elif parts == ["api", "fonts"]:
+            self._json(HTTPStatus.OK, app.fonts.listing())
+        elif len(parts) == 3 and parts[:2] == ["api", "fonts"]:
+            found = app.fonts.file(parts[2])
+            if found is None:
+                raise RequestError(HTTPStatus.NOT_FOUND, "no such font")
+            self._send(HTTPStatus.OK, found[0], found[1])
         elif len(parts) == 4 and parts[:2] == ["api", "crops"]:
             path = app.store.crop_file(parts[2], parts[3])
             if path is None:
@@ -251,13 +261,28 @@ class ReviewHandler(Handler):
             raise RequestError(HTTPStatus.NOT_FOUND, "not found")
 
     def _post(self, url) -> None:
+        import urllib.parse
+
         self._check_token(self.headers.get("X-KurdPDF-Token"))
-        if url.path != "/api/reviews":
+        app: ReviewApp = self.server.app
+        routes = ("/api/reviews", "/api/fonts/path", "/api/fonts/remove", "/api/fonts/upload")
+        if url.path not in routes:
             raise RequestError(HTTPStatus.NOT_FOUND, "not found")
         try:
             length = int(self.headers.get("Content-Length") or "")
         except ValueError:
             raise RequestError(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required") from None
+        if url.path == "/api/fonts/upload":
+            if length > MAX_FONT:
+                self.close_connection = True
+                raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "the font is larger than 20 MB")
+            name = (urllib.parse.parse_qs(url.query).get("name") or [""])[0]
+            try:
+                font = app.fonts.add(self.rfile.read(length), name, "upload")
+            except ValueError as exc:
+                raise RequestError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+            self._json(HTTPStatus.OK, {"font": font})
+            return
         if length > MAX_BODY:
             self.close_connection = True
             raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "the request is too large")
@@ -267,4 +292,20 @@ class ReviewHandler(Handler):
             raise RequestError(HTTPStatus.BAD_REQUEST, "the body is not JSON") from None
         if not isinstance(body, dict):
             raise RequestError(HTTPStatus.BAD_REQUEST, "the body is not a JSON object")
-        self._json(HTTPStatus.OK, self.server.app.decide(body))
+        if url.path == "/api/reviews":
+            self._json(HTTPStatus.OK, app.decide(body))
+            return
+        value = body.get("path" if url.path == "/api/fonts/path" else "id")
+        if not isinstance(value, str) or not value.strip():
+            raise RequestError(HTTPStatus.BAD_REQUEST, "path or id is required")
+        if url.path == "/api/fonts/remove":
+            if not app.fonts.remove(value):
+                raise RequestError(HTTPStatus.NOT_FOUND, "no such font")
+            self._json(HTTPStatus.OK, {"removed": value})
+            return
+        name = body.get("name") if isinstance(body.get("name"), str) else ""
+        try:
+            font = app.fonts.add_path(value.strip(), name)
+        except ValueError as exc:
+            raise RequestError(HTTPStatus.BAD_REQUEST, str(exc)) from None
+        self._json(HTTPStatus.OK, {"font": font})

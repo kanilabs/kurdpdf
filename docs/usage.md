@@ -58,6 +58,11 @@ kurdpdf review check                       # does the engine alone agree with ea
 One decision covers every occurrence of an outline in every scanned file. The dashboard works on a
 phone too: tap a glyph, swipe for the next one, and go back with **☰ List**. See `kurdpdf manual`.
 
+**Settings** picks the theme (system, light or dark) and the font of the Kurdish text: Sahel by
+default, Estedad or Vazirmatn when they are installed on the laptop, or a font you add by its path on
+the laptop or by dropping the file on the page. Added fonts are copied into `temp/review/fonts/`;
+the choices are kept in each browser.
+
 ### Start and stop it as a service (Linux, systemd)
 
 `scripts/kurdpdf-review` runs the dashboard as a systemd user service that is on only while you use

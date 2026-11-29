@@ -141,6 +141,11 @@ suggestion, Enter saves, u unsure, i ignore, s skip. On a phone the list and one
 the screen: tap a glyph, swipe for the next or previous one, and go back with the List button or the
 phone's back button.
 
+Settings: theme (system, light, dark) and the font of the Kurdish text. Sahel is the default; Estedad
+and Vazirmatn are offered when fontconfig finds them on the laptop. Add another font by its path on
+the laptop or by dropping a .ttf, .otf, .woff or .woff2 file on the page (at most 20 MB); it is copied
+into `DIR/fonts/` and served to every device. The choices are kept in each browser.
+
 `--keep-token` keeps the token in `DIR/token` (readable by you only), so the address stays the same
 and can be bookmarked; delete the file for a new one. `--host` listens on another address (your VPN
 address, to review from another device), `--allow-host` adds a name the browser may use for it (a

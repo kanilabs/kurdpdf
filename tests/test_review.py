@@ -285,6 +285,11 @@ def test_dashboard_page_has_a_phone_layout():
 
     html = resources.files("kurdpdf.review").joinpath("index.html").read_text(encoding="utf-8")
     assert "viewport-fit=cover" in html and "@media (max-width: 860px)" in html and "show-detail" in html
+    # the decision buttons come right after the inputs, and what follows them has a fixed height,
+    # so typing never moves them
+    js = html[html.index("function renderDetail") :]
+    assert js.index('field("Characters"') < js.index("desc, actions,") < js.index('"In its words"')
+    assert "#preview { height:" in html and ".desc {" in html and "height: 18px" in html
 
 
 def test_installable_app_manifest_worker_and_icons(review_server):
@@ -365,3 +370,116 @@ def test_server_speaks_https_and_survives_a_plain_http_client(tmp_path):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+TTF = b"\x00\x01\x00\x00" + b"\x00" * 60  # only the header is checked; the browser loads the font
+
+
+def raw_call(srv, path, data, token="tok"):
+    conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=30)
+    headers = {"Host": f"127.0.0.1:{srv.port}", "Content-Type": "application/octet-stream"}
+    if token:
+        headers["X-KurdPDF-Token"] = token
+    conn.request("POST", path, body=data, headers=headers)
+    res = conn.getresponse()
+    body = res.read()
+    conn.close()
+    return res, body
+
+
+def test_preset_fonts_come_from_fontconfig_only_when_installed(tmp_path, monkeypatch):
+    from kurdpdf.review import fonts
+
+    ttf = tmp_path / "Sahel.ttf"
+    ttf.write_bytes(TTF)
+    (tmp_path / "Sahel.woff2").write_bytes(b"wOF2" + b"\x00" * 10)
+    answers = {"Sahel": f"Sahel\n{ttf}", "Estedad": f"DejaVu Sans\n{ttf}"}  # fc-match falls back when missing
+
+    def run(cmd, **kw):
+        import subprocess
+
+        return subprocess.CompletedProcess(cmd, 0, answers[cmd[-1].split(":")[0]], "")
+
+    monkeypatch.setattr(fonts.shutil, "which", lambda name: "/usr/bin/fc-match")
+    monkeypatch.setattr(fonts.subprocess, "run", run)
+    fonts.installed.cache_clear()
+    try:
+        assert fonts.installed("Sahel") == tmp_path / "Sahel.woff2"  # the web font beside the TrueType file
+        assert fonts.installed("Estedad") is None
+        store = fonts.FontStore(tmp_path / "store")
+        assert store.file("sahel") == (b"wOF2" + b"\x00" * 10, "font/woff2")
+        assert store.file("estedad") is None and store.file("../../etc/passwd") is None
+        monkeypatch.setattr(fonts.shutil, "which", lambda name: None)
+        fonts.installed.cache_clear()
+        assert fonts.installed("Sahel") is None
+    finally:
+        fonts.installed.cache_clear()
+
+
+def test_dashboard_fonts_added_by_path_or_upload_and_removed(review_server, tmp_path):
+    res, _ = call(review_server, "GET", "/api/fonts", token=None)
+    assert res.status == 403
+    res, _ = raw_call(review_server, "/api/fonts/upload?name=X", TTF, token=None)
+    assert res.status == 403
+    res, body = call(review_server, "GET", "/api/fonts")
+    data = json.loads(body)
+    assert data["default"] == "sahel" and [p["id"] for p in data["presets"]] == ["sahel", "estedad", "vazirmatn"]
+    assert data["user"] == []
+
+    # by path: only font files with a font extension
+    good = tmp_path / "My Font.ttf"
+    good.write_bytes(TTF)
+    (tmp_path / "notes.ttf").write_bytes(b"hello world")
+    (tmp_path / "font.txt").write_bytes(TTF)
+    for path, message in (
+        (tmp_path / "notes.ttf", "not a font file"),
+        (tmp_path / "font.txt", ".ttf, .otf"),
+        (tmp_path / "missing.ttf", "cannot read"),
+    ):
+        res, body = call(review_server, "POST", "/api/fonts/path", {"path": str(path)})
+        assert res.status == 400 and message in json.loads(body)["error"]
+    res, body = call(review_server, "POST", "/api/fonts/path", {"path": str(good)})
+    assert res.status == 200
+    by_path = json.loads(body)["font"]
+    assert by_path["name"] == "My Font" and by_path["source"] == "path"
+
+    # upload: the name is cleaned, a non-font and a too large body are refused
+    res, body = raw_call(review_server, "/api/fonts/upload?name=%3Cb%3EUp", b"OTTO" + b"\x01" * 40)
+    assert res.status == 200
+    up = json.loads(body)["font"]
+    assert up["name"] == "bUp" and up["source"] == "upload"
+    res, body = raw_call(review_server, "/api/fonts/upload?name=x", b"<html>")
+    assert res.status == 400
+    from kurdpdf.review import fonts
+
+    conn = http.client.HTTPConnection("127.0.0.1", review_server.port, timeout=30)
+    conn.putrequest("POST", "/api/fonts/upload")
+    conn.putheader("Host", f"127.0.0.1:{review_server.port}")
+    conn.putheader("X-KurdPDF-Token", "tok")
+    conn.putheader("Content-Length", str(fonts.MAX_FONT + 1))
+    conn.endheaders()
+    assert conn.getresponse().status == 413
+    conn.close()
+
+    res, body = call(review_server, "GET", "/api/fonts")
+    assert [f["id"] for f in json.loads(body)["user"]] == [by_path["id"], up["id"]]
+    res, body = call(review_server, "GET", f"/api/fonts/{up['id']}")
+    assert res.status == 200 and body.startswith(b"OTTO") and res.getheader("Content-Type") == "font/otf"
+    res, _ = call(review_server, "POST", "/api/fonts/remove", {"id": up["id"]})
+    assert res.status == 200
+    res, _ = call(review_server, "GET", f"/api/fonts/{up['id']}")
+    assert res.status == 404
+    res, _ = call(review_server, "POST", "/api/fonts/remove", {"id": up["id"]})
+    assert res.status == 404
+    res, body = call(review_server, "GET", "/?token=tok", token=None)
+    assert "font-src 'self' blob: data:" in res.getheader("Content-Security-Policy")
+
+
+def test_dashboard_page_has_theme_and_font_settings():
+    from importlib import resources
+
+    html = resources.files("kurdpdf.review").joinpath("index.html").read_text(encoding="utf-8")
+    # the theme is set before the stylesheet, so a dark choice never flashes light
+    assert html.index('localStorage.getItem("kp-theme")') < html.index("<style")
+    assert 'data-theme-choice="system"' in html and 'data-theme-choice="dark"' in html
+    assert '"kp-sahel", "Sahel"' in html and "new FontFace(" in html and 'id="font-drop"' in html

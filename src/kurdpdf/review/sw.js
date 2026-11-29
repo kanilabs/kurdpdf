@@ -3,7 +3,7 @@
 // last copy is shown, and decisions (POST) are never cached or replayed.
 "use strict";
 const CACHE = "kurdpdf-review-__VERSION__";
-const KEEP = ["/api/summary", "/api/items", "/icon.svg", "/icon-192.png"];
+const KEEP = ["/api/summary", "/api/items", "/api/fonts", "/icon.svg", "/icon-192.png"];
 const MAX_ITEMS = 120; // glyph details and crops kept for offline viewing
 
 self.addEventListener("install", () => self.skipWaiting());
@@ -63,7 +63,7 @@ self.addEventListener("fetch", (ev) => {
   if (req.method !== "GET" || url.origin !== self.location.origin) return;
   if (req.mode === "navigate" && url.pathname === "/") { ev.respondWith(networkFirst(req, "/")); return; }
   const p = url.pathname;
-  if (KEEP.includes(p) || p.startsWith("/api/items/") || p.startsWith("/api/crops/")) {
+  if (KEEP.includes(p) || p.startsWith("/api/items/") || p.startsWith("/api/crops/") || p.startsWith("/api/fonts/")) {
     ev.respondWith(networkFirst(req, url.pathname + url.search));
   }
 });

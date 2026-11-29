@@ -1,0 +1,120 @@
+{
+ "version": 1,
+ "glyphs": {
+  "3d78c316f0cc7ee36243": {
+   "char": "•",
+   "font": "Symbol",
+   "code": "F0B7"
+  },
+  "b125bea44e6397a7f7b4": {
+   "char": "●",
+   "font": "Wingdings",
+   "code": "F06C"
+  },
+  "7c4b33bd1c067064d85d": {
+   "char": "❍",
+   "font": "Wingdings",
+   "code": "F06D"
+  },
+  "04692f3752b0bc94db0c": {
+   "char": "■",
+   "font": "Wingdings",
+   "code": "F06E"
+  },
+  "dac60319f0b60bee852f": {
+   "char": "□",
+   "font": "Wingdings",
+   "code": "F06F"
+  },
+  "b0514b0a9bc8aa808c33": {
+   "char": "❑",
+   "font": "Wingdings",
+   "code": "F071"
+  },
+  "f481d9b96469b9da5edd": {
+   "char": "❒",
+   "font": "Wingdings",
+   "code": "F072"
+  },
+  "b01e60fbdce7a23e3fd6": {
+   "char": "⬧",
+   "font": "Wingdings",
+   "code": "F073"
+  },
+  "fbf595b86dafbcda1ebf": {
+   "char": "⧫",
+   "font": "Wingdings",
+   "code": "F074"
+  },
+  "147842dfb8820baf5231": {
+   "char": "◆",
+   "font": "Wingdings",
+   "code": "F075"
+  },
+  "5e1c53eef4afdd44ab6b": {
+   "char": "❖",
+   "font": "Wingdings",
+   "code": "F076"
+  },
+  "c916ec07be28f1203fca": {
+   "char": "⬥",
+   "font": "Wingdings",
+   "code": "F077"
+  },
+  "47cd37252310f303dfa2": {
+   "char": "•",
+   "font": "Wingdings",
+   "code": "F09F"
+  },
+  "dbe7ff5f9cd3d25a1a0b": {
+   "char": "○",
+   "font": "Wingdings",
+   "code": "F0A1"
+  },
+  "7e43dc99c84c4d41f582": {
+   "char": "▪",
+   "font": "Wingdings",
+   "code": "F0A7"
+  },
+  "44549fff9ad2eeb4a5ad": {
+   "char": "◻",
+   "font": "Wingdings",
+   "code": "F0A8"
+  },
+  "b21d1ccca12574172248": {
+   "char": "➢",
+   "font": "Wingdings",
+   "code": "F0D8"
+  },
+  "d26634c91b23f20954fa": {
+   "char": "✗",
+   "font": "Wingdings",
+   "code": "F0FB"
+  },
+  "999c4b51b9b1a81c52af": {
+   "char": "✓",
+   "font": "Wingdings",
+   "code": "F0FC"
+  },
+  "9933427e54937a17ed7c": {
+   "char": "☒",
+   "font": "Wingdings",
+   "code": "F0FD"
+  },
+  "301c1beac5f0935fa59e": {
+   "char": "☑",
+   "font": "Wingdings",
+   "code": "F0FE"
+  },
+  "d5d3bbcf71fcedf74a3b": {
+   "char": "⇨",
+   "font": "Wingdings",
+   "code": "F0F0"
+  },
+  "d30948bd6c6db324704a": {
+   "char": "☺",
+   "font": "Wingdings",
+   "code": "F04A"
+  }
+ }
+}

@@ -163,6 +163,17 @@ def test_untrusted_map_settles_an_outline_shared_by_punctuation():
     assert tooth.alternatives  # an untrusted map does not pick between letters
 
 
+def test_symbol_font_glyphs_read_by_outline():
+    # Symbol's bullet (U+F0B7) and Wingdings' box (U+FFFD map): signs, never a word-list letter
+    ctx = FontContext(1, FontClass.C2, None)
+    ctx.choices = {1: ("ە", "")}
+    resolver = Resolver(Atlas(), {}, {1: ctx})
+    bullet = glyph("", 10, source=None, fp="3d78c316f0cc7ee36243", unicode="")
+    box = glyph("", 20, source=None, fp="b0514b0a9bc8aa808c33", unicode="�")
+    resolver.resolve_page([bullet, box])
+    assert [(g.chars, g.source) for g in (bullet, box)] == [("•", "symbol"), ("❑", "symbol")]
+
+
 # -- ordering ------------------------------------------------------------------------------
 
 

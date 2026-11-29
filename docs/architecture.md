@@ -38,12 +38,16 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    failed joining groups (`MapCheck.variables`) get one letter each for the whole document: a probe
    pass over sample pages picks the letters that make the most known words
    (`ambiguity.choose_letters`). An outline the atlas knows as several non-letters (. and ') takes
-   the one an untrusted map names. Unresolved glyphs stay unresolved.
+   the one an untrusted map names. Symbol-font bullets and boxes are read from a hand-labelled
+   outline table (`glyphs/symbols.py`, `data/symbols.json`). Unresolved glyphs stay unresolved.
 6. **Order** (`layout/order.py`): lines, word spaces, ZWNJ and bidi runs are rebuilt from glyph
    positions, not from the order in the content stream. Marks go to the letter under their ink (font
    extents), not under their advance box. Ruled tables (`layout/tables.py`, grids
    from the PDF's drawn lines) are taken out first and their glyphs placed in cells; columns are
-   split at a gutter unless their rows share baselines and do not look like prose columns.
+   split at a gutter unless their rows share baselines and do not look like prose columns (or
+   book pages: wide, lines starting at one edge). Drawn frames that hold whole lines
+   (`tables.find_frames`) are regions of their own, ordered the same way and put before the first
+   line below them in their column.
 7. **Verify** (`glyphs/verify.py`): each line's text is shaped again with the document's fonts and
    compared with the glyphs drawn; each page gets a score.
 8. **OCR** (`ocr/`): pages and lines the steps above could not read (see [ocr.md](ocr.md)).

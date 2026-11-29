@@ -8,6 +8,7 @@ Unicode bidi reordering. Marks are attached to the base glyph they sit on.
 from __future__ import annotations
 
 import unicodedata
+from bisect import bisect_left
 from collections import Counter
 from dataclasses import dataclass, field
 from statistics import median
@@ -30,6 +31,12 @@ PROSE_SIMILAR = 0.8  # about as wide as each other (narrower / wider),
 PROSE_FULL = 0.4  # justified (this share of each side's rows fills it),
 PROSE_GAP = 4.0  # close (font sizes between them)
 RHYME = 0.4  # and not rhymed: verse halves end alike this often
+PAGE_WIDTH = 20.0  # font sizes: columns this wide are book pages; any gap, lines that start at one edge
+FRAME_ROWS = 2  # a drawn frame holding this many lines is a region of its own (a text box, a page)
+FRAME_EDGE = 1.0  # points: glyphs outside a frame may reach this far into it
+FRAME_ROW = 0.25  # of the font size: text outside this close to a frame row's baseline is on that row
+FRAME_GAP = 0.5  # of the font size: text beside a frame's lines is at least this far away (no word gap)
+FRAME_GAP = 0.5  # of the font size: text beside a frame's lines is at least this far away (no word gap)
 SPACE_GAP = 0.16  # of the font size: a wider gap between glyphs is a word space
 VISUAL_SOURCES = {"atlas", "self", "name"}  # characters that describe the drawing, not the logic
 JOINS_LEFT = {"init", "medi"}  # forms that connect to the glyph on their left (the next letter)
@@ -391,12 +398,16 @@ def _prose_columns(rows: list[list[Glyph]], g0: float, g1: float, rtl: bool) -> 
                 spans.append((min(g.bbox[0] for g in part), max(g.bbox[2] for g in part)))
         x0, x1 = min(a for a, _ in spans), max(b for _, b in spans)
         full = sum(b - a >= 0.92 * (x1 - x0) for a, b in spans) / len(spans)
-        sides.append((x0, x1, full))
-    (lx0, lx1, lfull), (rx0, rx1, rfull) = sides
+        start = sum((x1 - b if rtl else a - x0) <= size for a, b in spans) / len(spans)
+        sides.append((x0, x1, full, start))
+    (lx0, lx1, lfull, lstart), (rx0, rx1, rfull, rstart) = sides
     lw, rw = lx1 - lx0, rx1 - rx0
     if min(lw, rw) < PROSE_WIDTH * size or min(lw, rw) < PROSE_SIMILAR * max(lw, rw):
         return False
-    if min(lfull, rfull) < PROSE_FULL or rx0 - lx1 > PROSE_GAP * size:
+    if min(lw, rw) >= PAGE_WIDTH * size:  # two book pages on one sheet: wide margins, text wrapped round boxes
+        if min(lstart, rstart) < PROSE_FULL:
+            return False
+    elif min(lfull, rfull) < PROSE_FULL or rx0 - lx1 > PROSE_GAP * size:
         return False
     pairs = []
     for row in rows:
@@ -493,10 +504,84 @@ def _insert_at(lines: list[Line], bbox: tuple[float, float, float, float]) -> in
     return above[-1] + 1 if above else len(lines)
 
 
-def order_page(glyphs: list[Glyph], mark_unresolved: bool = False, grids=()) -> list[Line]:
-    """Lines in reading order. ``grids`` are ruled table grids (``tables.find_grids``) on the page."""
-    rest, tables = assign([g for g in glyphs if not g.invisible], grids) if grids else (glyphs, [])
+def _inside(g: Glyph, box: tuple[float, float, float, float]) -> bool:
+    cx, cy = (g.bbox[0] + g.bbox[2]) / 2, (g.bbox[1] + g.bbox[3]) / 2
+    return box[0] <= cx <= box[2] and box[1] <= cy <= box[3]
+
+
+def _contains(outer: tuple[float, ...], inner: tuple[float, ...]) -> bool:
+    return outer[0] <= inner[0] and outer[1] <= inner[1] and outer[2] >= inner[2] and outer[3] >= inner[3]
+
+
+def _frames(glyphs: list[Glyph], frames) -> list[tuple[tuple[float, float, float, float], list[Glyph]]]:
+    """The outermost drawn frames that hold whole lines, each with its glyphs.
+
+    A frame is a text box or an imposed page only when it holds ``FRAME_ROWS`` lines, no glyph
+    outside it reaches into it, no text outside continues its lines (``FRAME_GAP``) and most of its
+    rows are on no line outside it (``FRAME_ROW``): a shaded word, a box behind part of a
+    paragraph and the framed columns of a table are no regions.
+    """
+    found = []
+    for box in frames:
+        inner = [g for g in glyphs if _inside(g, box)]
+        rows = [row for row in group_lines(inner) if any("".join(g.chars).strip() for g in row)]
+        if len(inner) == len(glyphs) or len(rows) < FRAME_ROWS:  # rows of spaces alone do not count
+            continue
+        x0, y0, x1, y1 = box[0] + FRAME_EDGE, box[1] + FRAME_EDGE, box[2] - FRAME_EDGE, box[3] - FRAME_EDGE
+        outside = [g for g in glyphs if not _inside(g, box)]
+        if any(g.bbox[0] < x1 and g.bbox[2] > x0 and g.bbox[1] < y1 and g.bbox[3] > y0 for g in outside):
+            continue
+        spans = [
+            (
+                min(g.bbox[0] for g in row) - FRAME_GAP * row[0].size,
+                min(g.bbox[1] for g in row),
+                max(g.bbox[2] for g in row) + FRAME_GAP * row[0].size,
+                max(g.bbox[3] for g in row),
+            )
+            for row in rows
+        ]
+        if any(
+            g.bbox[0] < r and g.bbox[2] > a and g.bbox[1] < b and g.bbox[3] > t for g in outside for a, t, r, b in spans
+        ):
+            continue
+        bases = sorted(g.origin[1] for g in outside if "".join(g.chars).strip())
+        shared = 0
+        for row in rows:  # rows that go on outside the frame: a framed table column or page, not a box
+            base, near = median(g.origin[1] for g in row), FRAME_ROW * row[0].size
+            at = bisect_left(bases, base - near)
+            shared += at < len(bases) and bases[at] <= base + near
+        if shared >= ALIGNED * len(rows):
+            continue
+        found.append((tuple(box), inner))
+    found.sort(key=lambda f: -(f[0][2] - f[0][0]) * (f[0][3] - f[0][1]))
+    kept: list[tuple[tuple[float, float, float, float], list[Glyph]]] = []
+    for box, inner in found:  # nested frames are ordered inside the outer one; overlaps keep the larger
+        if not any(k[0] < box[2] and k[2] > box[0] and k[1] < box[3] and k[3] > box[1] for k, _ in kept):
+            kept.append((box, inner))
+    return kept
+
+
+def _order_region(glyphs: list[Glyph], frames, mark_unresolved: bool) -> list[Line]:
+    """Lines of a region: columns of the glyphs outside its frames, each frame's lines (ordered the
+    same way) put before the first line below the frame in its column (a sidebar after the text
+    beside it), frames side by side in reading order."""
+    regions = _frames(glyphs, frames) if frames else []
+    taken = {id(g) for _, inner in regions for g in inner}
+    rest = [g for g in glyphs if id(g) not in taken]
     lines = [order_line(g, mark_unresolved) for region in split_columns(rest) for g in group_lines(region)]
+    rtl = _mostly_rtl(glyphs)
+    for box, inner in sorted(regions, key=lambda f: (f[0][1], -f[0][2] if rtl else f[0][0])):
+        sub = _order_region(inner, [f for f in frames if f != box and _contains(box, f)], mark_unresolved)
+        at = _insert_at(lines, (box[0], box[3], box[2], box[3]))
+        lines[at:at] = sub
+    return lines
+
+
+def order_page(glyphs: list[Glyph], mark_unresolved: bool = False, grids=(), frames=()) -> list[Line]:
+    """Lines in reading order. ``grids`` are ruled table grids (``tables.find_grids``) on the page,
+    ``frames`` drawn rectangles (``tables.find_frames``) that may hold text boxes or imposed pages."""
+    rest, tables = assign([g for g in glyphs if not g.invisible], grids) if grids else (glyphs, [])
+    lines = _order_region(rest, [tuple(f) for f in frames], mark_unresolved)
     for index, table in enumerate(sorted(tables, key=lambda t: t.bbox[1])):
         at = _insert_at(lines, table.bbox)
         lines[at:at] = _table_lines(table, index, mark_unresolved)

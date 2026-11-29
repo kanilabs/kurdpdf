@@ -13,7 +13,7 @@ from docx.oxml.ns import qn
 from kurdpdf import KurdPDF
 from kurdpdf.cli import main
 from kurdpdf.converters import table_grid, to_docx, to_markdown, to_txt
-from kurdpdf.layout.order import order_page
+from kurdpdf.layout.order import _frames, order_page
 from kurdpdf.layout.tables import assign
 from kurdpdf.model import Block
 
@@ -162,3 +162,82 @@ def test_rhymed_halves_stay_whole():
 def test_narrow_aligned_columns_stay_whole():
     glyphs = _side(LEFT, 50, 110) + _side(RIGHT, 140, 200)  # an unruled two-column list
     assert len(order_page(glyphs)) == 10
+
+
+# -- drawn frames and book pages (phase 40) ------------------------------------------------------
+
+
+def _ragged(letters, x0, x1, rows=10, step=20.0):
+    """RTL prose of a book page: every line starts at the right edge, some end short."""
+    out = []
+    for r in range(rows):
+        start = x0 + (6 * (r % 4) * 8 if r % 3 else 0)
+        for x in range(int(start), int(x1) - 5, 6):
+            ch = letters[(r * 3 + x * 5) % len(letters)]
+            out.append(glyph(ch, x, y=100 + r * step, fp=f"{ch}{r}{x}"))
+    return out
+
+
+def test_two_book_pages_with_wide_margins_are_split():
+    # an imposed sheet: two pages 25 font sizes wide, 100 points apart, lines ragged on the left
+    glyphs = _ragged(LEFT, 50, 350) + _ragged(RIGHT, 450, 750)
+    lines = order_page(glyphs)
+    assert len(lines) == 20 and all(set(line.text) <= set(RIGHT) for line in lines[:10])
+    narrow = _ragged(LEFT, 50, 200) + _ragged(RIGHT, 300, 450)  # 12 font sizes, as far apart
+    assert len(order_page(narrow)) == 10
+
+
+def test_framed_halves_are_read_one_after_the_other():
+    # an imposed sheet: the top half holds an unruled table (rows read across), the bottom half two
+    # columns on their own baselines; one gutter runs through both halves
+    top = _side(LEFT, 50, 110, rows=6) + _side(RIGHT, 300, 360, rows=6)
+    bottom = [
+        glyph(letters[(r + i) % 8], x0 + 6 * i, y=y0 + r * 24, fp=f"b{x0}{r}{i}")
+        for letters, x0, y0 in ((RIGHT, 300, 320), (LEFT, 50, 332))
+        for r in range(6)
+        for i in range(10)
+    ]
+    across = [
+        len(set(line.text) & set(LEFT)) > 0 and len(set(line.text) & set(RIGHT)) > 0
+        for line in order_page(top + bottom)
+    ]
+    assert sum(across) < 6  # one page: the shared gutter splits the table too
+    lines = order_page(top + bottom, frames=[(40, 80, 370, 220), (40, 280, 370, 480)])
+    assert all(set(line.text) & set(LEFT) and set(line.text) & set(RIGHT) for line in lines[:6])
+
+
+def test_framed_table_columns_are_no_regions():
+    # corpus/028: a phrasebook draws each column of its table in a frame; rows go on across frames
+    glyphs = _side(LEFT, 50, 110) + _side(RIGHT, 140, 200)
+    framed = order_page(glyphs, frames=[(40, 80, 120, 300), (130, 80, 210, 300)])
+    assert [line.text for line in framed] == [line.text for line in order_page(glyphs)]
+
+
+def test_framed_sidebar_follows_the_text_beside_it():
+    text = [glyph("ب", x, y=100 + r * 20) for r in range(10) for x in range(50 if r < 2 or r > 5 else 160, 350, 6)]
+    box = [glyph("د", x, y=y) for y in (150, 170, 190) for x in range(60, 140, 6)]
+    lines = order_page(text + box, frames=[(55, 135, 145, 195)])
+    assert [set(line.text) for line in lines] == [{"ب"}] * 6 + [{"د"}] * 3 + [{"ب"}] * 4
+
+
+def test_frame_whose_lines_go_on_outside_is_no_region():
+    # corpus/028: a highlight box over two lines, the first of which goes on in a box beside it
+    text = [glyph("ب", x, y=100 + r * 20) for r in range(6) for x in range(50, 350, 6)]
+    first = [glyph("د", x, y=300) for x in range(200, 350, 6)] + [glyph("د", x, y=300) for x in range(50, 150, 6)]
+    second = [glyph("د", x, y=320) for x in range(200, 350, 6)]
+    assert _frames(text + first + second, [(190, 285, 355, 325)]) == []
+
+
+def test_frame_behind_part_of_a_line_is_no_region():
+    text = [glyph("ب", x, y=100 + r * 20) for r in range(4) for x in range(50, 350, 6)]
+    plain = [line.text for line in order_page(text)]
+    assert [line.text for line in order_page(text, frames=[(100, 80, 200, 130)])] == plain
+
+
+def test_frame_with_one_line_and_spaces_is_no_region():
+    # corpus/050: a running head boxed with a row of spaces under it; read alone, its two
+    # drawings merged into one line
+    text = [glyph("ب", x, y=100 + r * 20) for r in range(8) for x in range(50, 350, 6)]
+    head = [glyph("د", x, y=40) for x in range(100, 200, 6)]
+    assert _frames(text + head + [glyph(" ", 120, y=55)], [(90, 25, 210, 60)]) == []
+    assert len(_frames(text + head + [glyph("د", 120, y=55)], [(90, 25, 210, 60)])) == 1

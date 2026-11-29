@@ -118,6 +118,13 @@ First release.
   رَحْمَةُ reads ڕَحْمَەُ (was ڕَحْمەَُ) and legacy ئــهو reads ئــەو (was ئەــو).
 - A punctuation glyph whose outline the atlas knows as several characters takes the one the
   font's map names, even when the map is not trusted for letters (002's periods read as ').
+- Bullets, boxes and check marks drawn from symbol fonts (Symbol, Wingdings) are read by outline
+  (• ❑ ❖ ✓ …) instead of becoming a letter the word list picks (bullets read as ە) or staying
+  unresolved.
+- Drawn frames that hold whole lines (text boxes, the halves of a sheet printed with several book
+  pages) are read as regions of their own: a sidebar follows the text beside it, and book pages on
+  one sheet no longer interleave. Two wide columns whose lines start at one edge are read as two
+  book pages even when their margins leave a wide gap.
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
   A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any

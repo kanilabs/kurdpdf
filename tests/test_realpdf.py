@@ -224,6 +224,33 @@ def test_untrusted_map_settles_a_period_drawn_like_an_apostrophe(local_atlas):
     assert "بکە...." in page.resolved and "'" not in page.resolved
 
 
+def test_symbol_font_bullets_and_boxes_are_read_by_outline():
+    # corpus/016: Symbol's bullet (U+F0B7) became a word-list variable and read ە; corpus/055:
+    # Wingdings' box (U+FFFD map) stayed unresolved
+    paths = [next((REAL_PDFS / "corpus").glob(f"{n}_*.pdf"), None) for n in ("016", "055")]
+    if None in paths:
+        pytest.skip("corpus/016 or corpus/055 is not available")
+    bullets = KurdPDF(paths[0], ocr="never").extract(pages=[4]).pages[0]
+    assert sum(line.startswith("• (") for line in bullets.resolved.splitlines()) == 5
+    boxes = KurdPDF(paths[1], ocr="never").extract(pages=[2]).pages[0]
+    assert boxes.resolved.count("❑") == 4 and "❑ سێ جۆرەکەی ئەنتراکس" in boxes.resolved
+
+
+def test_imposed_pages_and_sidebar_are_read_in_order():
+    # corpus/055 prints four book pages on one sheet, two in each framed half, the halves sharing
+    # baselines; book page 7 wraps its text round a framed sidebar
+    path = next((REAL_PDFS / "corpus").glob("055_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/055 is not available")
+    lines = KurdPDF(path, ocr="never").extract(pages=[2]).pages[0].resolved.splitlines()
+    assert [line for line in lines if line.strip().isdigit()] == ["6", "5", "8", "7"]  # folios end each page
+    at = {
+        key: next(i for i, line in enumerate(lines) if key in line)
+        for key in ("هەیــە و ئــەو", "❑ سێ", "تووشبوون بگرێ", "پێست تووش دەکات")
+    }
+    assert at["هەیــە و ئــەو"] < at["❑ سێ"] < at["تووشبوون بگرێ"] < at["پێست تووش دەکات"]
+
+
 def test_line_drawn_twice_in_two_fonts_is_read_once():
     # corpus/030: the title line is drawn twice in place, once in a subset without outlines
     path = next((REAL_PDFS / "corpus").glob("030_*.pdf"), None)

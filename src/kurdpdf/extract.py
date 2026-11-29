@@ -38,10 +38,11 @@ from .glyphs.legacy import (
 from .glyphs.names import from_glyph_name
 from .glyphs.near import near_entries, outline, reference_loader
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels, draws_nothing
+from .glyphs.symbols import symbol_for
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
 from .layout.order import order_page
-from .layout.tables import find_grids
+from .layout.tables import find_frames, find_grids
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
 from .ocr import OcrError, Provider
 from .ocr import provider as ocr_provider
@@ -129,7 +130,10 @@ def _private_use(value: str) -> bool:
 
 
 def _pua_variables(
-    fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]
+    fonts: dict[int, PdfFont],
+    infos: list[FontInfo],
+    gid_labels: dict[int, dict[int, Counter]],
+    cache: FingerprintCache,
 ) -> list[tuple[Variable, list[tuple[int, int, str]]]]:
     """Word-list variables for the glyphs ToUnicode maps send to the Private Use Area, each with
     its (font xref, glyph id, form) members.
@@ -137,6 +141,7 @@ def _pua_variables(
     Unicode fonts that predate the Kurdish letters' presentation forms draw them from private code
     points of their own. Without an atlas entry, cmap or glyph name the word list decides them. The
     weights of one family share their private code points, so a code point is one variable there.
+    Symbol-font glyphs (``symbols.symbol_for``: bullets, boxes) are signs, not letters.
     """
     pooled: dict[tuple[str, str], list[tuple[int, int, str]]] = {}
     for fi in infos:
@@ -145,7 +150,7 @@ def _pua_variables(
             continue
         for gid, counter in sorted(gid_labels.get(fi.xref, {}).items()):
             value = counter.most_common(1)[0][0]
-            if _private_use(value):
+            if _private_use(value) and not symbol_for(cache.get(fi.xref, font.face.font, gid, font.face.upem)):
                 pooled.setdefault((_family(font.basefont), value), []).append((fi.xref, gid, ""))
     return [(Variable({}, PUA_CANDIDATES, True), members) for _, members in sorted(pooled.items())]
 
@@ -168,7 +173,7 @@ def _unknown_variables(
         found, unknown = 0, []
         for gid, counter in sorted(gid_labels.get(x, {}).items()):
             fp = cache.get(x, face.font, gid, face.upem) if gid > 0 else None
-            if fp is None or counter.most_common(1)[0][0] != "\ufffd" or draws_nothing(face, gid):
+            if fp is None or counter.most_common(1)[0][0] != "\ufffd" or draws_nothing(face, gid) or symbol_for(fp):
                 continue
             if resolver.atlas.lookup(fp) is not None:
                 found += 1
@@ -523,7 +528,7 @@ class KurdPDF:
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
         warnings: list[ExtractionWarning] = []
-        pua = _pua_variables(fonts, infos, gid_labels)
+        pua = _pua_variables(fonts, infos, gid_labels, cache)
         pua += _unknown_variables(resolver, fonts, gid_labels, cache)
         self._choose_letters(doc, scans, fonts, cache, resolver, infos, warnings, pua)
         self._ocr_notes = []
@@ -735,6 +740,15 @@ class KurdPDF:
             page.warnings.append(ExtractionWarning("tables-failed", f"table detection failed: {exc}", page.number))
             return []
 
+    @staticmethod
+    def _frames(pdf_page, page: Page) -> list:
+        """Drawn frames on the page; a failure only means the page is read without them."""
+        try:
+            return find_frames(pdf_page)
+        except Exception as exc:
+            page.warnings.append(ExtractionWarning("frames-failed", f"frame detection failed: {exc}", page.number))
+            return []
+
     def _choose_letters(
         self,
         doc,
@@ -830,7 +844,8 @@ class KurdPDF:
         try:
             glyphs, _ = page_glyphs(doc[n - 1], fonts, cache, collect=False)
             stats = resolver.resolve_page(glyphs)
-            lines = order_page(glyphs, self.mark_unresolved, self._grids(doc[n - 1], page))
+            pdf_page = doc[n - 1]
+            lines = order_page(glyphs, self.mark_unresolved, self._grids(pdf_page, page), self._frames(pdf_page, page))
         except Exception as exc:  # keep the raw layer when recovery fails on one page (FR-57)
             page.warnings.append(ExtractionWarning("resolve-failed", f"glyph resolution failed: {exc}", n))
             return None

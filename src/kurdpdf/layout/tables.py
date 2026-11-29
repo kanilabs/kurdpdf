@@ -24,6 +24,7 @@ from ..model import Glyph
 EDGE = 1.0  # points: a grid this close to the page edge is a frame
 MIN_FILLED = 3
 FILLED_SHARE = 0.5
+FRAME_MIN = 24.0  # points: smaller rectangles box a word or a mark, not a text frame
 
 
 @dataclass(slots=True)
@@ -48,6 +49,20 @@ def find_grids(page) -> list[tuple[tuple[float, float, float, float], list[list[
         if len(rows) >= 2 and max(len(r) for r in rows) >= 2:
             out.append((tuple(t.bbox), rows))
     return out
+
+
+def find_frames(page) -> list[tuple[float, float, float, float]]:
+    """Drawn rectangles at least ``FRAME_MIN`` points each way: candidate text boxes and imposed
+    pages for the reading order (``order._frames`` keeps the ones that hold whole lines)."""
+    if page.rotation:
+        return []
+    out = set()
+    for drawing in page.get_drawings():
+        for item in drawing["items"]:
+            rect = item[1] if item[0] == "re" else item[1].rect if item[0] == "qu" else None
+            if rect is not None and rect.width >= FRAME_MIN and rect.height >= FRAME_MIN:
+                out.add((round(rect.x0, 1), round(rect.y0, 1), round(rect.x1, 1), round(rect.y1, 1)))
+    return sorted(out)
 
 
 def _center(g: Glyph) -> tuple[float, float]:

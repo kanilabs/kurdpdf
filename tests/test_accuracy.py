@@ -22,6 +22,8 @@ from kurdpdf.text.lexicon import Lexicon, key
 
 from .test_resolution import glyph
 
+SYMBOL_BULLET = "3d78c316f0cc7ee36243"  # Symbol's U+F0B7, as 007, 016, 032 and 055 embed it
+
 
 def test_failed_groups_become_variables():
     # glyph-order map: group 10 (BEH, dual-joining) and group 20 (DAL, right-joining) disagree
@@ -314,7 +316,17 @@ def test_choose_letters_reads_legacy_words_with_ae_for_heh():
 
 
 def _pdf_font(xref, basefont):
-    return SimpleNamespace(xref=xref, basefont=basefont, face=object())
+    return SimpleNamespace(xref=xref, basefont=basefont, face=SimpleNamespace(font=None, upem=1000))
+
+
+class _Prints:
+    """Fingerprint cache stub: fingerprints by (xref, gid), "fp" for the rest."""
+
+    def __init__(self, prints=None):
+        self.prints = prints or {}
+
+    def get(self, key, font, gid, upem):
+        return self.prints.get((key, gid), "fp")
 
 
 def test_private_use_glyphs_become_variables_pooled_by_family():
@@ -331,10 +343,20 @@ def test_private_use_glyphs_become_variables_pooled_by_family():
         3: {10: Counter({"": 4})},
         4: {10: Counter({"": 4})},
     }
-    found = sorted(sorted(pairs) for _, pairs in _pua_variables(fonts, infos, gid_labels))
+    found = sorted(sorted(pairs) for _, pairs in _pua_variables(fonts, infos, gid_labels, _Prints()))
     assert found == [[(1, 10, ""), (2, 30, "")], [(2, 31, "")], [(3, 10, "")]]
-    assert all(v.candidates == PUA_CANDIDATES and v.group for v, _ in _pua_variables(fonts, infos, gid_labels))
+    variables = _pua_variables(fonts, infos, gid_labels, _Prints())
+    assert all(v.candidates == PUA_CANDIDATES and v.group for v, _ in variables)
     assert PUA_CANDIDATES[:5] == ("ه", "ە", "ێ", "ڵ", "ڕ")  # ه first: ties keep the letter as written
+
+
+def test_symbol_font_glyphs_are_no_private_use_variables():
+    # Symbol's bullet at U+F0B7 was pooled with the letters and the word list read it as ە (016)
+    fonts = {1: _pdf_font(1, "AAAAAA+Symbol"), 2: _pdf_font(2, "BBBBBB+UniSirwan")}
+    infos = [SimpleNamespace(xref=x, font_class=FontClass.C2) for x in fonts]
+    gid_labels = {1: {120: Counter({"\uf0b7": 69})}, 2: {120: Counter({"\uf0b7": 3})}}
+    prints = _Prints({(1, 120): SYMBOL_BULLET})
+    assert [pairs for _, pairs in _pua_variables(fonts, infos, gid_labels, prints)] == [[(2, 120, "")]]
 
 
 def _unknown_setup(found: int, font_class=FontClass.C2):

@@ -121,7 +121,9 @@ For each glyph the first source that passes its check wins:
 1. ToUnicode, for C1, C3 and Latin fonts, when the atlas agrees or does not know the glyph. A
    value that names a different letter than the atlas is replaced (`tounicode-corrected`).
 2. For a font whose map failed the joining-form check (C2), only the letters that passed.
-3. The atlas, by exact outline fingerprint, including base glyphs drawn with separate dots.
+3. For fonts whose map is not trusted, bullets, boxes and checks of symbol fonts, by outline
+   (source `symbol`); then the atlas, by exact outline fingerprint, including base glyphs drawn
+   with separate dots.
 4. Labels learned from trusted fonts in the same document.
 5. The embedded font's own cmap and GSUB (self-shaping), then its glyph names.
 6. For a C2 font whose map gives letters in glyph order, or a glyph mapped to a private-use
@@ -268,8 +270,15 @@ right). Tables without ruling lines are read as ordinary lines, row by row.
 Two columns are read right column first when their lines do not share baselines (for example two
 book pages on one scanned sheet). Columns whose lines sit on the same baselines are split too when
 both are justified prose: wide, about as wide as each other, close together, mostly filled edge to
-edge, and not rhymed. Otherwise they are read across, so a poem set in two halves and a table
-without ruling lines stay whole.
+edge, and not rhymed. Two columns at least 20 font sizes wide whose lines start at the same edge
+are book pages and are split at any distance. Otherwise they are read across, so a poem set in two
+halves and a table without ruling lines stay whole.
+
+A drawn frame that holds two lines or more, with no text outside running into it or on along its
+lines (the framed columns of a table share their rows, so they are not regions), is read as a
+region of its own (a text box, or one half of a sheet printed with several
+book pages). Its lines come before the first line below it in its column, so a sidebar follows the
+text beside it.
 
 ## Config file
 

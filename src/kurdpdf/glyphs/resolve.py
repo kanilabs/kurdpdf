@@ -20,6 +20,7 @@ from .faces import LoadedFace
 from .gsub import MapCheck
 from .legacy import LegacyTable, compose_marks
 from .names import from_glyph_name, from_presentation
+from .symbols import symbol_for
 
 TRUSTED_MAP = {FontClass.C1, FontClass.C3, FontClass.LATIN}  # ToUnicode may be used (FR-30)
 NO_SELF_MAP = {FontClass.C4, FontClass.C5}  # their cmap maps Latin codes to Kurdish glyphs
@@ -261,6 +262,9 @@ class Resolver:
                 return
 
         # FR-31 to FR-36 for fonts whose map is not trusted.
+        if sign := symbol_for(g.fingerprint):  # a symbol font's bullet or box: no letter, whatever its code
+            self._set(g, sign, "symbol", 0.9, "")
+            return
         hint = value if trusted else ""
         if entry is not None:
             if entry.ambiguous and value in entry.chars and not any(is_arabic_letter(c) for c in value):

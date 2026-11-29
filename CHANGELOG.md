@@ -170,6 +170,8 @@ First release.
   or a hamza seat inside it and no Kurdish-only letter (السنة, والجماعة, الإسلامیة, فإذا)
   keeps ة, أ and إ (ك and ي still take the Sorani shapes) and is no longer read as السنە, الئسلامیە, فئیذا (rule `arabic-words`). Short Arabic lines that take
   the page language, such as a running head, are covered too.
+- On legacy-encoded pages, words stretched with kashida get ە too: بــه, یــه and دهکـهن read
+  بــە, یــە and دەکـەن (they kept their ه before).
 - Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
   recorded with its outline, font, file, page, line context, a page render and suggestions; a local
   dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an

@@ -189,6 +189,20 @@ def test_marks_and_kashida_stay_on_their_letter_when_the_next_letter_changes():
     assert o.line("بکـات\u200cو") == "بکـات و"
 
 
+def test_legacy_heh_after_a_kashida_is_read_as_ae():
+    o = Orthography()
+    # کارامازۆف stretches words with kashida: zimankit read the letters around it as apart (بــه stayed)
+    line = o.line("بــه یــه بـه‌ ئــهوه کتێبه", o._options(True))
+    assert line == "بــە یــە بـە ئــهوە کتێبە"
+    assert o.line("بــه", o._options(False)) == "بــه"  # not legacy encoded: ه stays
+    assert o.line("(٨)ـەمین ـێ") == "(٨)ـەمین ـێ"  # a kashida after no letter is not inner
+    assert Orthography(parse_rules("strip-tatweel")).line("بــه", o._options(True)) == "بە"
+    # legacy ه inside a stretched word: the word list is asked without the kashida, which stays
+    words = Lexicon({"ئەوە": 90, "دەقی": 9, "ئیمەیل": 3, "نووسەر": 5, "تەنیا": 9, "ئەو": 99, "سەیر": 4, "دەکەن": 20})
+    page = "ئهوه دهقی ئیمهیلهکهی منه بۆ نووسهر\nتهنیا ئهو خهڵکه سـهیر دهکـهن و هاوڕێکانی شاهید دهبینن"
+    assert "تەنیا ئەو خهڵکە سـەیر دەکـەن" in o.page(page, words)[0]
+
+
 def test_suffix_after_a_kashida_takes_no_hamza():
     o = Orthography()
     assert o.line("(٨)ـەمین ـێ") == "(٨)ـەمین ـێ"  # was (٨)ئـەمین ئـێ

@@ -62,6 +62,8 @@ RULES: dict[str, tuple[bool, str]] = {
 _PROTECTED = re.compile(f"{URL_RE.pattern}|{EMAIL_RE.pattern}|{EMOJI_RE.pattern}", re.I)
 _SPACE = re.compile(r"(\s+)")
 _LETTERS = re.compile(r"[\u0621-\u064a\u0671-\u06d3\u06d5]+")
+_LETTER = "[\u0621-\u063f\u0641-\u064a\u0671-\u06d3\u06d5]"  # letters without the kashida (U+0640)
+_KASHIDA_WORD = re.compile(f"{_LETTER}(?:\u0640*{_LETTER})*")  # a word, stretched or not
 HEH, AE = "ه", "ە"
 _FINAL_HEH = re.compile(r"(?<=[\u0621-\u064a\u0671-\u06d3])ه(?![\u0621-\u064a\u0671-\u06d5\u200c])")
 LEGACY_RATIO = 5  # word-final ه per ە above which a text is legacy encoded despite a few ە
@@ -188,7 +190,7 @@ class Orthography:
             if lang == "ckb":
                 line = self.line(line, options, arabic)
                 if words is not None:
-                    line = _LETTERS.sub(lambda m: self._medial_heh(m.group(), words), line)
+                    line = _KASHIDA_WORD.sub(lambda m: self._medial_kashida(m.group(), words), line)
             out.append(line)
         return "\n".join(out), langs
 
@@ -260,6 +262,16 @@ class Orthography:
         if word not in self._known:
             self._known[word] = lexicon.recognises(word)
         return self._known[word]
+
+    def _medial_kashida(self, word: str, lexicon: Lexicon) -> str:
+        """``_medial_heh`` for a word that may be stretched with kashida (دهکـهن): the word list is
+        asked without it, and the kashida stays where it was."""
+        bare = word.replace(TATWEEL, "")
+        fixed = self._medial_heh(bare, lexicon)
+        if bare == word or fixed == bare or len(fixed) != len(bare):
+            return fixed if bare == word else word
+        letters = iter(fixed)
+        return "".join(ch if ch == TATWEEL else next(letters) for ch in word)
 
     def _medial_heh(self, word: str, lexicon: Lexicon) -> str:
         """The spelling of a legacy word with some inner ه read as ە that the word list knows.
@@ -396,7 +408,7 @@ def _identify(text: str) -> str:
     """
     text = _PROTECTED.sub(" ", text)
     try:
-        result = zimankit.identify(normalize(text, CkbOrthographyOptions(digits="keep")))
+        result = zimankit.identify(normalize(_INNER_TATWEEL.sub("", text), CkbOrthographyOptions(digits="keep")))
     except Exception:  # language ID is a gate, never a reason to fail a page
         return ""
     return "" if result.lang in ("und", "", None) else result.lang
@@ -529,13 +541,16 @@ def _normalize_token(
     # the v drawn on a لا ligature comes after its alef, which never carries one: it is ڵا
     token = token.replace("لا" + SMALL_V, "ل" + SMALL_V + "ا")
     # zimankit trims; keep the token's own edges (a lone ZWNJ or mark must not vanish silently)
-    result = normalize(token, options)
+    # zimankit drops a kashida but reads the letters on both sides of it as apart, so legacy بــه kept
+    # its ه; the kashida is taken out first and put back by _restore
+    result = normalize(_INNER_TATWEEL.sub("", token), options)
     keep = {ch for ch in token if (keep_harakat and ch in HARAKAT) or (keep_tatweel and ch == TATWEEL)}
     if keep:
         result = _restore(token, result, keep)
     return result
 
 
+_INNER_TATWEEL = re.compile(f"(?<={_LETTER[:-1]}\u064b-\u0652])\u0640+(?={_LETTER})")  # between letters
 SMALL_V = "\u065a"  # zimankit composes ل ی و ر with it into ڵ ێ ۆ ڕ
 V_LETTERS = frozenset("ڵێۆڕ")
 

@@ -93,10 +93,33 @@ still runs only while you use it. (Units of a user run only while that user is l
 `loginctl enable-linger` is set.) The address works only with the token, and the server keeps the
 `kurdpdf web` protections; the VPN encrypts the traffic.
 
+### Install it as an app (phone, tablet, desktop)
+
+The dashboard is an installable web app (PWA): it gets its own icon and window, and when the laptop
+is asleep or off the VPN it still opens with the last queue and glyphs you looked at, read-only
+(saving needs the laptop; a banner says so). Browsers allow this only on `127.0.0.1`/`localhost` or
+over HTTPS, so for other devices `install` makes a local certificate authority and a certificate:
+
+```sh
+scripts/kurdpdf-review install --https --host 10.8.0.2 --name laptop.vpn
+kurdpdf-review ca           # where the CA file is and how to trust it on Android and iPhone
+kurdpdf-review cert --host 10.8.0.2   # a new server certificate (new address); the CA stays
+kurdpdf-review url          # https:// link and QR code
+```
+
+The files are in `~/.config/kurdpdf/tls/`. Trust `ca.crt` once on each device (Android: Settings >
+Security > Encryption & credentials > Install a certificate > CA certificate; iPhone: open the
+file, install the profile, then turn it on under General > About > Certificate Trust Settings).
+Never copy `ca.key` anywhere. Then open the link and install: Chrome on Android offers "Install
+app" (the dashboard also shows an Install button), Safari on iPhone uses Share > Add to Home Screen,
+and desktop Chrome or Edge shows an install icon in the address bar. On the laptop itself,
+`http://127.0.0.1` works without HTTPS. A new token (`new-token`) means installing again.
+
 Without systemd, run it by hand:
 
 ```sh
 kurdpdf review serve --host 10.8.0.2 --keep-token --idle-minutes 30 --no-browser
+kurdpdf review serve --host 10.8.0.2 --keep-token --tls-cert cert.pem --tls-key key.pem
 ```
 
 ## Scanned books

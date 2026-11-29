@@ -14,9 +14,17 @@ from importlib import resources
 
 from .. import __version__
 from ..web import Handler, RequestError
+from . import pwa
 from .store import STATUSES, ReviewStore, check_chars, describe, parse_codepoints
 
 MAX_BODY = 64 * 1024
+WRONG_TOKEN = b"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Glyph review</title></head>
+<body style="font:15px/1.5 system-ui,sans-serif;padding:24px;max-width:36em;margin:auto">
+<h1 style="font-size:18px">This link has no token, or an old one</h1>
+<p>Open the link the server printed, or run <code>kurdpdf-review url</code> on the laptop. To keep one link
+(and an installed app) working, serve with <code>--keep-token</code>.</p></body></html>
+"""
 
 
 class ReviewApp:
@@ -188,13 +196,30 @@ class ReviewHandler(Handler):
 
         query = urllib.parse.parse_qs(url.query)
         app: ReviewApp = self.server.app
+        icon = pwa.static(url.path)
+        if icon is not None:  # icons hold no data: no token, so the browser can fetch them for the manifest
+            self._send(HTTPStatus.OK, icon[0], icon[1])
+            return
+        given = (query.get("token") or [None])[0]
+        if url.path == "/manifest.webmanifest":
+            self._check_token(given)
+            self._send(HTTPStatus.OK, pwa.manifest(self.server.token), "application/manifest+json")
+            return
+        if url.path == "/sw.js":
+            self._check_token(given)
+            self._send(HTTPStatus.OK, pwa.service_worker(), "text/javascript; charset=utf-8")
+            return
         if url.path == "/":
-            self._check_token((query.get("token") or [None])[0])
+            try:
+                self._check_token(given)
+            except RequestError:
+                self._send(HTTPStatus.FORBIDDEN, WRONG_TOKEN, "text/html; charset=utf-8")
+                return
             nonce = secrets.token_urlsafe(16)
             csp = (
                 f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                "connect-src 'self'; img-src 'self' blob: data:; base-uri 'none'; form-action 'none'; "
-                "frame-ancestors 'none'"
+                "connect-src 'self'; img-src 'self' blob: data:; manifest-src 'self'; worker-src 'self'; "
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
             )
             body = page_html(self.server.token, nonce)
             self._send(HTTPStatus.OK, body, "text/html; charset=utf-8", {"Content-Security-Policy": csp})

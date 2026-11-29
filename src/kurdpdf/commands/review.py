@@ -6,6 +6,7 @@ import os
 import re
 import secrets
 import socket
+import ssl
 import webbrowser
 from collections import Counter
 from pathlib import Path
@@ -86,6 +87,24 @@ def systemd_socket() -> socket.socket | None:
     return socket.socket(fileno=3)
 
 
+def tls_context(cert: str | None, key: str | None) -> ssl.SSLContext | None:
+    """The HTTPS context for ``--tls-cert`` and ``--tls-key``, or None without them."""
+    if not cert and not key:
+        return None
+    if not cert:
+        raise InputError("--tls-key needs --tls-cert", "Give both: --tls-cert cert.pem --tls-key key.pem")
+    ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    try:
+        ctx.load_cert_chain(cert, key or None)
+    except (OSError, ssl.SSLError) as exc:
+        raise InputError(
+            f"cannot load the TLS certificate {cert}: {exc}",
+            "Make one with: scripts/kurdpdf-review cert --host <address>",
+        ) from None
+    return ctx
+
+
 def _serve(args, out: Output, store: ReviewStore) -> int:
     from ..review.server import ReviewApp, ReviewHandler
     from ..web import Server
@@ -94,6 +113,7 @@ def _serve(args, out: Output, store: ReviewStore) -> int:
         raise InputError(f"--port must be a whole number from 0 to 65535, not {args.port}")
     if args.idle_minutes is not None and args.idle_minutes < 0:
         raise InputError(f"--idle-minutes must be 0 or more, not {args.idle_minutes}")
+    tls = tls_context(args.tls_cert, args.tls_key)
     store.init()
     token = kept_token(store.root / "token") if args.keep_token else None
     listen = systemd_socket()
@@ -109,6 +129,7 @@ def _serve(args, out: Output, store: ReviewStore) -> int:
             allow_hosts=args.allow_host or (),
             listen_socket=listen,
             idle_timeout=idle,
+            tls=tls,
         )
     except OSError as exc:
         raise InputError(

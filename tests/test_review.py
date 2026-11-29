@@ -285,3 +285,83 @@ def test_dashboard_page_has_a_phone_layout():
 
     html = resources.files("kurdpdf.review").joinpath("index.html").read_text(encoding="utf-8")
     assert "viewport-fit=cover" in html and "@media (max-width: 860px)" in html and "show-detail" in html
+
+
+def test_installable_app_manifest_worker_and_icons(review_server):
+    res, _ = call(review_server, "GET", "/manifest.webmanifest", token=None)
+    assert res.status == 403
+    res, body = call(review_server, "GET", "/manifest.webmanifest?token=tok", token=None)
+    assert res.status == 200 and res.getheader("Content-Type").startswith("application/manifest+json")
+    data = json.loads(body)
+    assert data["start_url"] == "/?token=tok" and data["display"] == "standalone"
+    assert {"maskable", "any"} <= {icon["purpose"] for icon in data["icons"]}
+    res, _ = call(review_server, "GET", "/sw.js?token=wrong", token=None)
+    assert res.status == 403
+    res, body = call(review_server, "GET", "/sw.js?token=tok", token=None)
+    assert res.status == 200 and "javascript" in res.getheader("Content-Type")
+    assert b"__VERSION__" not in body and b"X-KurdPDF-Offline" in body
+    for path in data["icons"]:  # icons hold no data: no token
+        res, body = call(review_server, "GET", path["src"], token=None)
+        assert res.status == 200 and res.getheader("Content-Type") == path["type"]
+        if path["type"] == "image/png":
+            assert body.startswith(b"\x89PNG")
+    res, body = call(review_server, "GET", "/?token=tok", token=None)
+    csp = res.getheader("Content-Security-Policy")
+    assert "manifest-src 'self'" in csp and "worker-src 'self'" in csp
+    assert b'rel="manifest"' in body and b"serviceWorker" in body
+
+
+def test_dashboard_with_a_wrong_token_explains_itself(review_server):
+    res, body = call(review_server, "GET", "/?token=nope", token=None)
+    assert res.status == 403 and res.getheader("Content-Type").startswith("text/html")
+    assert b"token" in body.lower()
+
+
+def test_tls_options_need_a_certificate_that_loads(tmp_path):
+    from kurdpdf.commands.review import tls_context
+
+    assert tls_context(None, None) is None
+    with pytest.raises(InputError):
+        tls_context(None, str(tmp_path / "key.pem"))
+    bad = tmp_path / "cert.pem"
+    bad.write_text("not a certificate")
+    with pytest.raises(InputError, match="cannot load the TLS certificate"):
+        tls_context(str(bad), None)
+
+
+def test_server_speaks_https_and_survives_a_plain_http_client(tmp_path):
+    import shutil
+    import socket
+    import ssl
+    import subprocess
+
+    if not shutil.which("openssl"):
+        pytest.skip("openssl is not installed")
+    from kurdpdf.commands.review import tls_context
+
+    cert, key = tmp_path / "c.pem", tmp_path / "k.pem"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+         "-keyout", str(key), "-out", str(cert), "-days", "1", "-subj", "/CN=localhost",
+         "-addext", "subjectAltName=IP:127.0.0.1"],
+        check=True, capture_output=True,
+    )  # fmt: skip
+    store = ReviewStore(tmp_path / "r")
+    store.init()
+    srv = Server(
+        ReviewApp(store), "127.0.0.1", 0, token="tok", handler=ReviewHandler, tls=tls_context(str(cert), str(key))
+    )
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        assert srv.url.startswith("https://")
+        with socket.create_connection(("127.0.0.1", srv.port), timeout=10) as plain:
+            plain.sendall(b"GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+            plain.recv(100)  # the handshake fails; the server drops this client
+        ctx = ssl.create_default_context(cafile=str(cert))
+        conn = http.client.HTTPSConnection("127.0.0.1", srv.port, timeout=30, context=ctx)
+        conn.request("GET", "/api/summary", headers={"Host": f"127.0.0.1:{srv.port}", "X-KurdPDF-Token": "tok"})
+        assert conn.getresponse().status == 200
+        conn.close()
+    finally:
+        srv.shutdown()
+        srv.server_close()

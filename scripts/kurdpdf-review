@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Start and stop the KurdPDF glyph review dashboard as a systemd user service (Linux).
 #
-#   scripts/kurdpdf-review install [--host ADDR] [--port N] [--idle MIN] [--name HOST]...
-#   scripts/kurdpdf-review start | stop | status | url | logs | enable | disable | new-token | uninstall
+#   scripts/kurdpdf-review install [--host ADDR] [--port N] [--idle MIN] [--name HOST]... [--https]
+#   scripts/kurdpdf-review start | stop | status | url | logs | enable | disable | new-token | cert | ca | uninstall
 #
-# install  writes the user units (not started, not enabled) and links this script to ~/.local/bin
+# install  writes the user units (not started, not enabled) and links this script to ~/.local/bin;
+#          --https serves HTTPS with a local certificate, so a phone can install the app
 # start    listens on the address; the dashboard starts when you open the link
 # stop     stops listening and stops the dashboard
 # status   shows whether it listens and whether the dashboard is running now
@@ -12,6 +13,8 @@
 # logs     shows the dashboard's last log lines
 # enable   listens from every login on (costs nothing until the link is opened); disable undoes it
 # new-token  makes a new token (old links stop working)
+# cert     makes the HTTPS certificate again (after a year, or for a new address)
+# ca       shows how to trust the local certificate authority on a phone (once per device)
 # uninstall  stops it and removes the units and the link
 set -euo pipefail
 
@@ -24,6 +27,7 @@ SETTINGS=$CONFIG/kurdpdf/review.env
 DIR=$REPO/temp/review
 KURDPDF=$REPO/.venv/bin/kurdpdf
 PY=$REPO/.venv/bin/python
+TLS=$CONFIG/kurdpdf/tls
 
 die() { echo "kurdpdf-review: $*" >&2; exit 1; }
 sc() { systemctl --user "$@"; }
@@ -40,26 +44,63 @@ make_token() {
   fi
 }
 
+make_cert() {  # $1 = address, $2 = host names; a local CA (made once) signs a certificate for both
+  command -v openssl >/dev/null || die "openssl is needed for --https"
+  mkdir -p "$TLS" && chmod 700 "$TLS"
+  if [[ ! -s $TLS/ca.crt || ! -s $TLS/ca.key ]]; then
+    (umask 077 && openssl req -x509 -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 \
+      -keyout "$TLS/ca.key" -out "$TLS/ca.crt" -days 3650 -subj "/CN=KurdPDF review local CA ($(hostname))" \
+      -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign" 2>/dev/null)
+    echo "Made a local certificate authority: $TLS/ca.crt (trust it on your phone once: kurdpdf-review ca)"
+  fi
+  local san="IP:127.0.0.1,DNS:localhost" name
+  [[ $1 != 127.0.0.1 && $1 != 0.0.0.0 && $1 != :: ]] && san="$san,IP:$1"
+  [[ $1 == 0.0.0.0 ]] && for ip in $(hostname -I 2>/dev/null); do san="$san,IP:$ip"; done
+  for name in $2; do san="$san,DNS:$name"; done
+  (umask 077 && openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -sha256 \
+    -keyout "$TLS/review.key" -out "$TLS/review.csr" -subj "/CN=kurdpdf-review" 2>/dev/null)
+  openssl x509 -req -in "$TLS/review.csr" -CA "$TLS/ca.crt" -CAkey "$TLS/ca.key" -CAcreateserial -sha256 \
+    -days 397 -out "$TLS/review.crt" -extfile <(printf '%s\n' "subjectAltName=$san" "basicConstraints=CA:FALSE" \
+    "keyUsage=critical,digitalSignature" "extendedKeyUsage=serverAuth") 2>/dev/null
+  rm -f "$TLS/review.csr"
+  echo "HTTPS certificate for ${san//,/ }, valid 397 days."
+}
+
+ca_help() {
+  [[ -s $TLS/ca.crt ]] || die "no local CA yet; run: kurdpdf-review install --https --host <address>"
+  cat <<EOT
+Trust the local certificate authority once on each phone or tablet, then the app installs over HTTPS.
+The file: $TLS/ca.crt  (send it to yourself: email, a messaging app, USB or Bluetooth)
+  Android: Settings > Security > More > Encryption & credentials > Install a certificate > CA certificate
+  iPhone:  open the file, Settings > Profile Downloaded > Install, then
+           Settings > General > About > Certificate Trust Settings > turn on "KurdPDF review local CA"
+Only devices you install it on trust it. Never share $TLS/ca.key.
+EOT
+}
+
 url() {
   load
   make_token
+  local scheme=http
+  [[ ${HTTPS:-0} == 1 ]] && scheme=https
   local shown=$HOST
   [[ $HOST == 0.0.0.0 ]] && shown=$(hostname -I 2>/dev/null | awk '{print $1}')
   [[ $shown == *:* ]] && shown="[$shown]"
-  local link="http://${shown:-127.0.0.1}:$PORT/?token=$(tr -d '\n' < "$DIR/token")"
+  local link="$scheme://${shown:-127.0.0.1}:$PORT/?token=$(tr -d '\n' < "$DIR/token")"
   echo "$link"
-  for name in $NAMES; do echo "http://$name:$PORT/?token=$(tr -d '\n' < "$DIR/token")"; done
+  for name in $NAMES; do echo "$scheme://$name:$PORT/?token=$(tr -d '\n' < "$DIR/token")"; done
   if command -v qrencode >/dev/null && [[ -t 1 ]]; then qrencode -t ansiutf8 "$link"; fi
 }
 
 install() {
-  local host=127.0.0.1 port=8766 idle=30 names=""
+  local host=127.0.0.1 port=8766 idle=30 names="" https=0
   while (($#)); do
     case $1 in
       --host) host=${2:?--host needs an address}; shift 2 ;;
       --port) port=${2:?--port needs a number}; shift 2 ;;
       --idle) idle=${2:?--idle needs minutes}; shift 2 ;;
       --name) names="$names ${2:?--name needs a host name}"; shift 2 ;;
+      --https) https=1; shift ;;
       *) die "unknown option $1" ;;
     esac
   done
@@ -74,11 +115,15 @@ install() {
   local listen=$host:$port allow=""
   [[ $host == *:* ]] && listen="[$host]:$port"
   for name in $names; do allow="$allow --allow-host $name"; done
+  if ((https)); then
+    make_cert "$host" "$names"
+    allow="$allow --tls-cert $TLS/review.crt --tls-key $TLS/review.key"
+  fi
   mkdir -p "$UNITS" "$(dirname "$SETTINGS")"
   sed -e "s|@LISTEN@|$listen|" "$REPO/contrib/systemd/$UNIT.socket" > "$UNITS/$UNIT.socket"
   sed -e "s|@REPO@|$REPO|" -e "s|@KURDPDF@|$KURDPDF|" -e "s|@DIR@|$DIR|" -e "s|@IDLE@|$idle|" \
     -e "s|@ALLOW@|$allow|" "$REPO/contrib/systemd/$UNIT.service" > "$UNITS/$UNIT.service"
-  printf 'HOST=%q\nPORT=%q\nNAMES=%q\n' "$host" "$port" "${names# }" > "$SETTINGS"
+  printf 'HOST=%q\nPORT=%q\nNAMES=%q\nHTTPS=%q\n' "$host" "$port" "${names# }" "$https" > "$SETTINGS"
   make_token
   sc daemon-reload
   if sc is-active -q "$UNIT.socket"; then sc stop "$UNIT.service" "$UNIT.socket"; sc start "$UNIT.socket"; fi
@@ -90,6 +135,7 @@ install() {
     echo "  kurdpdf-review install --host <VPN address>"
   }
   [[ $host == 0.0.0.0 || $host == :: ]] && echo "Warning: listens on every network (cafe Wi-Fi too); prefer the VPN address."
+  ((https)) && echo "HTTPS on. On each phone, trust the local CA once: kurdpdf-review ca"
   echo "Start it with: kurdpdf-review start"
 }
 
@@ -116,6 +162,9 @@ case ${1:-} in
   logs) journalctl --user -u "$UNIT.service" -n "${2:-50}" --no-pager ;;
   enable) load; sc enable --now "$UNIT.socket"; echo "Listens from every login on (the dashboard still runs only when used)." ;;
   disable) load; sc disable "$UNIT.socket"; echo "No longer starts at login (still running until: kurdpdf-review stop)." ;;
+  cert) load; [[ ${HTTPS:-0} == 1 ]] || die "HTTPS is off; run: kurdpdf-review install --https ..."
+    make_cert "$HOST" "$NAMES"; sc stop "$UNIT.service" 2>/dev/null || true ;;
+  ca) ca_help ;;
   new-token) load; rm -f "$DIR/token"; make_token; sc stop "$UNIT.service" 2>/dev/null || true; echo "New link:"; url ;;
   uninstall)
     sc disable --now "$UNIT.socket" 2>/dev/null || true
@@ -124,5 +173,5 @@ case ${1:-} in
     [[ -L $HOME/.local/bin/kurdpdf-review ]] && rm -f "$HOME/.local/bin/kurdpdf-review"
     sc daemon-reload
     echo "Removed. (The token and your decisions stay in $DIR.)" ;;
-  *) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,18p' "$SELF" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac

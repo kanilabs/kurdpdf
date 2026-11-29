@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KurdPDF Glyph Review</title>
+<link rel="manifest" href="/manifest.webmanifest?token=__TOKEN__">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c2128" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Glyph review">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style nonce="__NONCE__">
 :root {
   --bg: #f6f7f9; --panel: #ffffff; --ink: #1d232b; --muted: #5d6875; --line: #dde2e8;
@@ -98,6 +107,12 @@ a.link { color: var(--accent); cursor: pointer; text-decoration: underline; }
 kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; }
 .empty { color: var(--muted); padding: 24px; text-align: center; }
 .scroll { overflow-x: auto; max-width: 100%; }
+#install[hidden], #offline[hidden] { display: none; }
+#offline { background: var(--warn); color: #fff; padding: 6px 16px; font-size: 13px; text-align: center; }
+/* Installed app: keep clear of the notch and the status bar. */
+@media (display-mode: standalone) {
+  header { padding-top: max(10px, env(safe-area-inset-top)); }
+}
 .only-narrow { display: none; }
 @media (min-width: 1400px) { .review { grid-template-columns: 360px 1fr; } }
 /* Phones and narrow windows: the list and one glyph take turns on the screen. */
@@ -152,8 +167,10 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px
     <button data-tab="log">Log</button>
     <button data-tab="help">Help</button>
   </nav>
+  <button class="btn" id="install" hidden>Install app</button>
   <div class="chips" id="chips"></div>
 </header>
+<div id="offline" hidden>Offline copy: the review server cannot be reached, so decisions cannot be saved.</div>
 <div class="bar"><div id="progress"></div></div>
 <main>
   <section class="tab on" id="tab-review">
@@ -195,6 +212,12 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px
       <kbd>Enter</kbd> in a field saves as resolved, <kbd>i</kbd> ignore (not text), <kbd>u</kbd> unsure, <kbd>s</kbd> skip, <kbd>/</kbd> search.</p>
     <p>On a phone: tap a glyph in the list, swipe left or right on it for the next or previous one, and go back to the list with
       <b>☰ List</b> or the phone's back button.</p>
+    <h2>Install as an app</h2>
+    <p>On this computer (<span class="mono">127.0.0.1</span>), or over HTTPS from another device: Chrome or Edge show
+      <b>Install app</b> in the header or the address bar menu; on an iPhone use Share → <b>Add to Home Screen</b>.
+      The app opens this address with its token, so serve with <span class="mono">--keep-token</span>
+      (<span class="mono">kurdpdf-review</span> does). Without HTTPS a phone can only add a shortcut that opens the browser.
+      With the laptop asleep or the VPN down, the app shows the last copy of the queue it saw.</p>
     <h2>Giving the character</h2>
     <p>Type the characters, or the code points (<span class="mono">U+0647 U+0651</span>, <span class="mono">0647,0651</span>,
       <span class="mono">ه</span>, or decimal with <span class="mono">#1607</span>). Both fields stay in step.</p>
@@ -219,6 +242,7 @@ const $ = (id) => document.getElementById(id);
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "X-KurdPDF-Token": TOKEN, ...(opts.headers || {}) } });
+  $("offline").hidden = !res.headers.get("X-KurdPDF-Offline") && res.status !== 503;
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || res.statusText);
   return data;
@@ -570,6 +594,22 @@ document.addEventListener("keydown", (ev) => {
   else return;
   ev.preventDefault();
 });
+// -- installable app ----------------------------------------------------------------------------
+// Service workers and installing need a secure context: 127.0.0.1/localhost, or HTTPS (--tls-cert).
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register(`/sw.js?token=${encodeURIComponent(TOKEN)}`, { scope: "/" }).catch(() => {});
+}
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); installPrompt = ev; $("install").hidden = false; });
+window.addEventListener("appinstalled", () => { installPrompt = null; $("install").hidden = true; toast("Installed"); });
+$("install").addEventListener("click", async () => {
+  if (!installPrompt) return;
+  installPrompt.prompt();
+  await installPrompt.userChoice;
+  installPrompt = null; $("install").hidden = true;
+});
+window.addEventListener("online", () => { $("offline").hidden = true; });
+
 (async () => {
   try {
     S.summary = await api("/api/summary");

@@ -185,3 +185,10 @@ First release.
   `scripts/kurdpdf-review` (install, start, stop, status, url, enable, logs, new-token, uninstall)
   runs it as a systemd user service that starts on the first request and stops when idle
   (`contrib/systemd/`).
+- The review dashboard is an installable web app: manifest, icons (rendered on request, no image
+  files) and a service worker that shows the last queue and the glyphs already opened when the
+  laptop cannot be reached (read-only, with a banner; decisions are never cached or replayed).
+  `review serve --tls-cert/--tls-key` serves HTTPS, which phones need to install it;
+  `scripts/kurdpdf-review install --https` makes a local CA and certificate, `ca` explains how to
+  trust it on Android and iPhone, `cert` renews the certificate. A wrong token now gets a page
+  that says so.

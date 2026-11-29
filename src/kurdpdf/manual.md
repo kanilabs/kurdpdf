@@ -121,6 +121,7 @@ anyone who has the address and token can then convert files and read the results
     kurdpdf review scan INPUT... [--dir temp/review] [--recursive] [--pages 1-20] [--rescan] [--no-uncertain]
     kurdpdf review serve [--dir temp/review] [--host 127.0.0.1] [--port 8766] [--no-browser]
                          [--keep-token] [--allow-host NAME]... [--idle-minutes N]
+                         [--tls-cert FILE --tls-key FILE]
     kurdpdf review check [--dir temp/review]
 
 `scan` records every glyph KurdPDF could not read (unresolved) and every glyph only the word list
@@ -147,6 +148,13 @@ VPN host name), and `--idle-minutes N` stops the server after N minutes without 
 by systemd socket activation, the server serves the socket systemd passes and ignores `--host` and
 `--port`. On Linux, `scripts/kurdpdf-review` installs systemd user units (`contrib/systemd/`) that
 start the dashboard on the first request and stop it when idle; see `docs/usage.md`.
+
+`--tls-cert FILE` and `--tls-key FILE` serve the dashboard over HTTPS (PEM files; `--tls-key` can
+be left out when the key is in the certificate file). The dashboard is an installable web app: a
+manifest, icons and a service worker that keeps the last copy of the queue and of the glyphs you
+opened, so the app still opens, read-only, when the laptop cannot be reached. Browsers install it
+and run its service worker only on `http://127.0.0.1`, `localhost` or HTTPS, so from a phone use
+HTTPS. The installed app starts at the address with the token, so use `--keep-token`.
 
 The folder (default `temp/review/`) holds `scans/` (one JSON per PDF, named by its SHA-256),
 `crops/`, `reviews.jsonl` (every decision, append-only, with the previous one), `labels.json`

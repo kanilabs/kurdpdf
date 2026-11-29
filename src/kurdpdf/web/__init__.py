@@ -14,6 +14,7 @@ import json
 import secrets
 import shutil
 import socket
+import ssl
 import tempfile
 import threading
 import time
@@ -299,8 +300,9 @@ class Server(ThreadingHTTPServer):
 
     ``listen_socket`` serves a socket that is already listening (systemd socket activation) instead
     of binding ``host`` and ``port``. ``allow_hosts`` adds names the Host header may give (a VPN
-    host name). With ``idle_timeout`` (seconds), ``serve_forever`` returns after that long without a
-    request that passed the Host check, and ``idle_stopped`` is set.
+    host name; with this port, or without one behind an HTTPS proxy). ``tls`` serves HTTPS with
+    that context. With ``idle_timeout`` (seconds), ``serve_forever`` returns after that long
+    without a request that passed the Host check, and ``idle_stopped`` is set.
     """
 
     daemon_threads = True
@@ -316,6 +318,7 @@ class Server(ThreadingHTTPServer):
         allow_hosts: tuple[str, ...] | list[str] = (),
         listen_socket: socket.socket | None = None,
         idle_timeout: float | None = None,
+        tls: ssl.SSLContext | None = None,
     ) -> None:
         if listen_socket is None:
             super().__init__((host, port), handler)
@@ -327,15 +330,29 @@ class Server(ThreadingHTTPServer):
             self.server_address = listen_socket.getsockname()
             self.server_name, self.server_port = self.server_address[0], self.server_address[1]
             host = self.server_address[0]
+        self.tls = tls
+        if tls is not None:  # the handshake runs in the request's thread, not in accept()
+            self.socket = tls.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
         self.app = app
         self.token = token or secrets.token_urlsafe(24)
         self.port = self.server_address[1]
         self.any_host = host in ("0.0.0.0", "::", "")
         names = {*LOCAL_NAMES, host if ":" not in host else f"[{host}]", *(n.strip().lower() for n in allow_hosts)}
         self.hosts = {f"{n}:{self.port}".lower() for n in names if n}
+        self.hosts |= {n.strip().lower() for n in allow_hosts if n.strip()}
         self.idle_timeout = idle_timeout
         self.idle_stopped = False
         self.last_request = time.monotonic()
+
+    def process_request_thread(self, request, client_address) -> None:
+        if self.tls is not None:
+            try:
+                request.settimeout(30)
+                request.do_handshake()
+            except OSError, ValueError:  # ssl.SSLError is an OSError: plain HTTP, bad client, timeout
+                self.shutdown_request(request)
+                return
+        super().process_request_thread(request, client_address)
 
     def serve_forever(self, poll_interval: float = 0.5) -> None:
         if self.idle_timeout:
@@ -356,7 +373,8 @@ class Server(ThreadingHTTPServer):
     def url(self) -> str:
         host = self.server_address[0]
         shown = "127.0.0.1" if self.any_host else (f"[{host}]" if ":" in host else host)
-        return f"http://{shown}:{self.port}/?token={self.token}"
+        scheme = "https" if self.tls is not None else "http"
+        return f"{scheme}://{shown}:{self.port}/?token={self.token}"
 
     def server_close(self) -> None:
         super().server_close()

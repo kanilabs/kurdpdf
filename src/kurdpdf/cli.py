@@ -344,6 +344,18 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="stop after N minutes without requests (default: never). Example: --idle-minutes 30",
     )
+    sv.add_argument(
+        "--tls-cert",
+        metavar="FILE",
+        help="serve HTTPS with this certificate (PEM), so phones can install the dashboard as an app. "
+        "Example: --tls-cert ~/.config/kurdpdf/tls/review.crt",
+    )
+    sv.add_argument(
+        "--tls-key",
+        metavar="FILE",
+        help="the certificate's private key (PEM), when it is not in the --tls-cert file. "
+        "Example: --tls-key ~/.config/kurdpdf/tls/review.key",
+    )
     rc = rv_sub.add_parser(
         "check",
         help="compare decisions with what the engine reads alone",

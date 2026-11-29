@@ -11,6 +11,7 @@ with many unresolved glyphs (method ``mixed``). Without Tesseract these stay as 
 
 from __future__ import annotations
 
+import re
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -29,7 +30,9 @@ from .glyphs.legacy import (
     MAP_AGREE,
     MAP_MIN,
     LegacyTable,
+    by_driver_order,
     by_glyph_order,
+    driver_gids,
     gid_order,
     identify,
     load_tables,
@@ -74,6 +77,9 @@ PROBE_PAGES = 40  # pages read to choose the letters of a broken ToUnicode map (
 PUA_CANDIDATES = tuple(dict.fromkeys(("ه", "ە", "ێ", "ڵ", "ڕ", "ۆ", "ڤ", "ڵا", "لا", *SORANI_LETTERS)))
 PUA_CLASSES = {FontClass.C1, FontClass.C2, FontClass.C3}
 UNKNOWN_FOUND = 10  # atlas-read glyphs a U+FFFD font needs before its unread glyphs get word-list variables
+DRIVER_KNOWN = 3  # listed words (3+ letters) a reading of a driver-downloaded font needs ...
+DRIVER_SHARE = 0.25  # ... and their share of its words, with an imported word list (it lists rare junk too)
+_LETTER_RUN = re.compile(r"[^\W\d_]{3,}")
 OCR_REPLACES = {"scanned", "low-coverage", "invisible-text"}  # page warnings a successful page OCR answers
 
 
@@ -245,11 +251,31 @@ def _fingerprinter(face) -> Callable[[int], str | None]:
     return lambda gid: outline_fingerprint(face.font, gid, face.upem)
 
 
+def _known_words(lexicon: Lexicon | None) -> Callable[[str], tuple | None]:
+    """A score for a candidate reading of a font: (identified as Sorani, listed words, Sorani score),
+    or None when fewer than ``DRIVER_KNOWN`` of its words of three letters or more are listed (and,
+    with an imported list, fewer than ``DRIVER_SHARE`` of them). Kashida is left out of the words.
+    Lookups fold ة into ە and ي into ی, so Ali-A's reading of an Ali-K font is listed as often:
+    zimankit's identification of the text as written chooses between them (``sorani_rank``)."""
+    lexicon = lexicon or Lexicon.fallback()
+
+    def score(text: str) -> tuple | None:
+        words = _LETTER_RUN.findall(text.replace("\u0640", ""))
+        known = sum(lexicon.frequency(w) > 0 for w in words)
+        if known < DRIVER_KNOWN or (lexicon.source != "fallback" and known < DRIVER_SHARE * len(words)):
+            return None
+        is_ckb, rank = sorani_rank(text)
+        return is_ckb, known, rank
+
+    return score
+
+
 def _legacy_tables(
     fonts: dict[int, PdfFont],
     infos: list[FontInfo],
     labels: dict[tuple[int, str], Counter] | None = None,
     gid_labels: dict[int, dict[int, Counter]] | None = None,
+    lexicon: Callable[[], Lexicon] | None = None,
 ) -> dict[int, LegacyTable]:
     """Family tables for legacy fonts (FR-37), identified by outline fingerprints, else by name.
 
@@ -261,7 +287,9 @@ def _legacy_tables(
     follow one of the family's glyph orders (``legacy.gid_order``) gets a table that reads glyphs
     without a known outline by their glyph ID. A C4 font no fingerprint or name identifies gets
     the table whose glyph order it follows and whose reading of its text is most Sorani
-    (``legacy.by_glyph_order``).
+    (``legacy.by_glyph_order``). An opaque font a Windows printer driver downloaded by glyph index
+    (``legacy.driver_gids``) gets the table and glyph order whose reading of it the word list knows
+    best (``legacy.by_driver_order``, ``_known_words``).
     """
     tables = load_tables()
     found: dict[int, LegacyTable] = {}
@@ -282,6 +310,19 @@ def _legacy_tables(
             fi.evidence += f"; ToUnicode agrees with the {table.family} outlines for only {share:.0%} of {total} glyphs"
         drawn = (gid_labels or {}).get(fi.xref)
         fingerprint = _fingerprinter(font.face) if font.face is not None else None
+        driver = driver_gids(font.face) if table is None and fi.font_class == FontClass.C5 and font.face else None
+        if driver and fingerprint and drawn:
+            table, order = by_driver_order(
+                tables, driver, drawn, fingerprint, font.sample, _known_words(lexicon() if lexicon else None)
+            )
+            if table is not None:
+                fi.font_class = FontClass.C4
+                fi.evidence += (
+                    f"; glyph names give the original glyph IDs; legacy table {table.family} v{table.version} "
+                    "(by glyph order)"
+                )
+                found[fi.xref] = replace(table, order=order)
+                continue
         if table is None and fi.font_class == FontClass.C4 and fingerprint and drawn:
             table, order, agree, total = by_glyph_order(tables, drawn, fingerprint, font.chars, sorani_rank)
             if table is not None:
@@ -427,7 +468,7 @@ class KurdPDF:
             )
             infos = [_font_info(f) for f in fonts.values()]
             _check_maps(fonts, infos, gid_labels)
-            _legacy_tables(fonts, infos, _labels, gid_labels)
+            _legacy_tables(fonts, infos, _labels, gid_labels, lambda: self.lexicon)
             return infos
         finally:
             doc.close()
@@ -529,7 +570,7 @@ class KurdPDF:
         fonts, scans, label_counts, gid_labels, dot_counts = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
         checks = _check_maps(fonts, infos, gid_labels)
-        legacy = _legacy_tables(fonts, infos, label_counts, gid_labels)
+        legacy = _legacy_tables(fonts, infos, label_counts, gid_labels, lambda: self.lexicon)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = _near_atlas(self.atlas, fonts, classes, cache)
         # dots may sit on bodies drawn from a sibling subset whose map has no dot symbols

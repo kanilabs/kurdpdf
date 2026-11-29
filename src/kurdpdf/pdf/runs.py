@@ -22,6 +22,7 @@ INVISIBLE_SPAN = 3  # text trace span type for render mode 3 (e.g. an OCR layer)
 COVER_EDGE = 1.0  # points a covered glyph's box may reach past the opaque fill drawn over it
 COVER_ZOOM = 2.0  # render scale for checking that covered glyphs leave no ink
 COVER_SEEN = 1 / 3  # share of a covered glyph's box that visible glyphs may not overlap
+SAMPLE_GLYPHS = 4000  # glyph IDs kept per font in drawing order (reading a font without a map)
 COVER_FLAT = 32  # largest difference of a colour channel between the render and the fill over a glyph
 
 
@@ -56,6 +57,7 @@ class PdfFont:
     chars: list[str] = field(default_factory=list)
     gids: set[int] = field(default_factory=set)
     fingerprints: set[str] = field(default_factory=set)
+    sample: list[int] = field(default_factory=list)  # the first SAMPLE_GLYPHS glyph IDs drawn, in order
 
 
 def load_pdf_font(doc: pymupdf.Document, entry: tuple) -> PdfFont:
@@ -362,6 +364,8 @@ def page_glyphs(
                     font.pages.add(pno)
                     font.chars.append(ch)
                     font.gids.add(gid)
+                    if len(font.sample) < SAMPLE_GLYPHS:
+                        font.sample.append(gid)
                     if fp:
                         font.fingerprints.add(fp)
             glyphs.append(

@@ -10,6 +10,7 @@ import pytest
 
 from kurdpdf import FontClass
 from kurdpdf.cli import main
+from kurdpdf.errors import InputError
 from kurdpdf.glyphs.atlas import Atlas
 from kurdpdf.glyphs.resolve import FontContext, Resolver
 from kurdpdf.model import Glyph
@@ -224,3 +225,11 @@ def test_scan_records_unread_glyphs_with_context_and_crops(tmp_path, shaped_pdf,
 def test_review_labels_option_must_name_an_existing_file(tmp_path, latin_pdf, capsys):
     assert main([str(latin_pdf), "--review-labels", str(tmp_path / "none.json"), "--out", str(tmp_path)]) != 0
     assert "review labels not found" in capsys.readouterr().err
+
+
+def test_scan_keeps_the_pages_a_short_file_has(tmp_path, latin_pdf):
+    store = ReviewStore(tmp_path / "r")
+    record = scan_file(latin_pdf, store, {}, pages=[1, 2, 3])
+    assert record["pages_asked"] == [1, 2, 3] and record["counts"]["scanned_pages"] == 2
+    with pytest.raises(InputError, match="none of the pages"):
+        scan_file(latin_pdf, store, {}, pages=[4], rescan=True)

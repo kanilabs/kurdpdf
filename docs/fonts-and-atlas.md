@@ -14,7 +14,7 @@ cannot.
 | C2 | the map is wrong (U+FFFD, private-use characters, or letters that disagree with the font's own joining forms), but the program loads | the atlas by outline, labels learned from other fonts in the document, the font's own cmap and GSUB, the word list |
 | C3 | Arabic presentation forms, often in visual order | mapped back to base letters; order rebuilt from glyph positions |
 | C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A, Zanest and the Halabja family |
-| C5 | opaque program (MSTT31 fonts, Type 3) | OCR of the lines it covers |
+| C5 | opaque program (MSTT31 fonts, Type 3) | OCR of the lines it covers; driver-downloaded legacy fonts by glyph order (C4) |
 | C6 | no usable program (not embedded, or HarfBuzz cannot load it) | OCR |
 | latin | no Arabic-script text | the map as is |
 | unused | listed but draws nothing | ignored |
@@ -88,6 +88,18 @@ table is then chosen when the font follows one of its orders and the table reads
 the glyphs the font draws. Ali-K and Ali-A share their slots and differ in the letters drawn there
 (ە and ة, ی and ي, پ and ث), so the font's text is read with each candidate and the reading
 zimankit identifies as Sorani wins (evidence `legacy table … (by glyph order, …)`).
+
+Windows printer drivers download a TrueType font into the PDF by glyph index as a Type 1 or CFF
+font named `MSTT31…`, with no ToUnicode map and its outlines converted, so neither the codes nor
+the fingerprints name a slot. Such a font is C5 unless every glyph is named `G` and two hex digits:
+those digits are the glyph ID in the original font, and the original glyph IDs of an Ali-K, Ali-A
+or Zanest font follow the family's glyph order. An order that reads 95% of the glyphs drawn is a
+candidate. A Latin font downloaded the same way also passes, so the first 4000 glyphs the font
+draws are read with each candidate, both as drawn and reversed, since drivers often draw in visual
+order. The reading needs at least 3 words of three letters or more in the word list, and with an
+imported list a quarter of its words. Of the readings that pass, the one zimankit identifies as
+Sorani wins, then the one with more known words (evidence `glyph names give the original glyph
+IDs; legacy table … (by glyph order)`). A driver font that no reading passes stays C5 and goes to OCR.
 
 The Halabja family (HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular,
 NesrinRegular, NaliRegular) is one byte encoding drawn by six designs. Its outlines match no

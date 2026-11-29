@@ -19,6 +19,7 @@ from pathlib import Path
 import pymupdf
 
 from .. import __version__
+from ..errors import InputError
 from ..extract import PUA_CANDIDATES, KurdPDF
 from ..glyphs.charset import is_arabic_letter
 from ..glyphs.faces import LoadedFace, load_face
@@ -269,7 +270,14 @@ def scan_file(
         return None
     opts = {k: v for k, v in options.items() if k not in ("ocr", "review_labels")}
     kp = KurdPDF(path, ocr="never", **opts)
-    doc = kp.extract(keep_glyphs=True, pages=pages)
+    wanted = pages
+    if pages:  # a range for a whole batch: each file keeps the pages it has
+        with pymupdf.open(path) as pdf:
+            count = pdf.page_count
+        wanted = [n for n in pages if n <= count]
+        if not wanted:
+            raise InputError(f"none of the pages asked for exist (the file has {count})")
+    doc = kp.extract(keep_glyphs=True, pages=wanted)
     lexicon = kp.lexicon
 
     crops = store.crop_dir(fid)

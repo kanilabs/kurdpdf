@@ -150,8 +150,13 @@ First release.
   the batch.
 - Local web page (`kurdpdf web`): upload a PDF, see page methods, coverage, fonts and warnings,
   preview the text and download every format. Listens on 127.0.0.1 with a per-run access token.
+- Legacy fonts that a Windows printer driver downloaded into the PDF (`MSTT31…`, no ToUnicode
+  map, outlines converted) are read through the Ali-K, Ali-A or Zanest table when their glyph names
+  give the original glyph IDs and the text decoded by the family's glyph order holds known Sorani
+  words; before, the whole book went to OCR. Ali-K's second v below (0xEA) composes ڕ.
 - Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
   recorded with its outline, font, file, page, line context, a page render and suggestions; a local
   dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an
   append-only log and `labels.json` under `temp/review/`. `--review-labels` reads those outlines
   with source `review`; `review check` tells whether the engine alone agrees with each decision.
+  A batch scan with `--pages` beyond a short file's length scans the pages that file has.

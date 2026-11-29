@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -12,9 +13,11 @@ from kurdpdf import FontClass, KurdPDF
 from kurdpdf.glyphs.legacy import (
     ORDER_MIN,
     LegacyTable,
+    by_driver_order,
     by_glyph_order,
     byte_slot,
     compose_marks,
+    driver_gids,
     gid_order,
     identify,
     load_tables,
@@ -122,6 +125,55 @@ def test_shipped_ali_k_order_and_hand_labelled_slots():
     assert k.orders and k.orders[0][93] == 0x5F and k.slots[0x5F][0] == "ـ"  # Word's justification kashida
     assert k.slots[0x01][0] == "الله" and k.slots[0x5E][0] == ","
     assert all(t.orders for name, t in load_tables().items() if name != "halabja")
+
+
+class _DriverFace:
+    """A face whose glyph names a printer driver gave: G and the original glyph ID in hex."""
+
+    def __init__(self, names):
+        self.glyph_count = len(names) + 1
+        self.font = SimpleNamespace(get_glyph_name=lambda gid: names[gid - 1] if gid else ".notdef")
+
+
+def test_driver_gids_reads_the_original_glyph_ids_from_the_names():
+    names = [f"G{0x20 + i:02X}" for i in range(ORDER_MIN)]
+    assert driver_gids(_DriverFace(names)) == {i + 1: 0x20 + i for i in range(ORDER_MIN)}
+    assert driver_gids(_DriverFace(names[:-1])) is None  # too few glyphs to tell
+    assert driver_gids(_DriverFace([*names, "alef"])) is None  # any other name: not a driver font
+
+
+def test_by_driver_order_picks_the_family_whose_reading_the_score_accepts():
+    # the PDF font numbers its glyphs 1, 2, ...; the names give the original glyph IDs (slot + 3)
+    word = "کوردستان"
+    slots = {ch: _ORDER_LETTERS.index(ch) + 0x20 for ch in word}
+    driver = {i + 1: s + 3 for i, s in enumerate(sorted(set(slots.values())))}
+    pdf_gid = {orig: gid for gid, orig in driver.items()}
+    blank = len(driver) + 1
+    visual = [pdf_gid[slots[ch] + 3] for ch in reversed(word)]  # drawn in visual order
+    sample = [*visual, blank, *visual]
+    labels = {gid: Counter({"": 2}) for gid in driver}
+    labels[blank] = Counter({"": 1})
+    fp = lambda gid: None if gid == blank else f"fp{gid}"  # noqa: E731
+    shifted = replace(_ORDER_TABLE, family="other", slots={s + 1: v for s, v in _ORDER_TABLE.slots.items()})
+    tables = {"other": shifted, "toy": _ORDER_TABLE}
+    score = lambda text: (text.count(word),) if word in text else None  # noqa: E731
+    table, order = by_driver_order(tables, driver, labels, fp, sample, score)
+    assert table is _ORDER_TABLE and order == {gid: orig - 3 for gid, orig in driver.items()}
+    assert by_driver_order(tables, driver, labels, fp, sample, lambda text: None) == (None, None)
+
+
+def test_known_words_score_rejects_junk_and_prefers_sorani():
+    from kurdpdf.extract import _known_words
+
+    score = _known_words(None)  # the built-in fallback list
+    assert score("زمان کوردی کوردستان") is not None
+    assert score("نزمب یتسرد قبلو") is None  # nothing listed
+    assert score("کرد کوردی") is None  # two listed words are not enough
+
+
+def test_shipped_ali_k_second_v_below():
+    k = load_tables()["ali-k"]
+    assert k.marks[0xEA] == k.marks[0xF8] == "below"  # drawn under ر in every Ali-K design
 
 
 def test_shipped_ali_vowel_mark_slots():

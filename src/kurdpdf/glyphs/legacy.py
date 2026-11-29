@@ -64,7 +64,8 @@ NAME_HINTS = {
 }
 HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from reference fonts
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.
-MARKS = {"ali-k": {0xF8: "below", 0xF2: "above", 0xE4: "above"}}  # 0xE4: the low v over ی teeth
+# 0xE4: the low v over ی teeth; 0xEA: a second v below, a little higher than 0xF8 in some designs
+MARKS = {"ali-k": {0xF8: "below", 0xEA: "below", 0xF2: "above", 0xE4: "above"}}
 # Readings that override the votes. Brackets are the drawn shapes (the ordering step mirrors them);
 # Ali-K de/df are lam with a v above, which some reference fonts draw at another letter. ALI_SHARED
 # are glyphs no reference font draws, read from renders of the Ali-K and Ali-A designs: ligatures,
@@ -348,6 +349,70 @@ def by_glyph_order(
         r = rank(decoded)
         if best_rank is None or r > best_rank:
             best, best_rank = (table, order, agree, total), r
+    return best
+
+
+DRIVER_NAME = re.compile(r"G([0-9A-F]{2})")
+
+
+def driver_gids(face) -> dict[int, int] | None:
+    """Glyph ID -> the glyph ID of the font the program was made from, for a font a Windows
+    printer driver downloaded by glyph index (the MSTT31… fonts): the driver names every glyph
+    ``G`` and two hex digits of its glyph ID in the original TrueType font. None for other fonts.
+    """
+    out: dict[int, int] = {}
+    for gid in range(1, face.glyph_count):
+        m = DRIVER_NAME.fullmatch(face.font.get_glyph_name(gid) or "")
+        if m is None:
+            return None
+        out[gid] = int(m.group(1), 16)
+    return out if len(out) >= ORDER_MIN else None
+
+
+def by_driver_order(
+    tables: dict[str, LegacyTable],
+    driver: dict[int, int],
+    gid_labels: dict[int, Counter],
+    fingerprint: Callable[[int], str | None],
+    sample: list[int],
+    score: Callable[[str], tuple | None],
+) -> tuple[LegacyTable | None, dict[int, int] | None]:
+    """The family table and glyph order of a driver-downloaded legacy font (``driver_gids``).
+
+    Such a font has no map and outlines converted to another format, so neither its values nor its
+    fingerprints name a slot; its original glyph IDs still follow the family's glyph order. An
+    order is a candidate when it reads ``ORDER_COVER`` of the glyphs drawn with an outline, which
+    any order covering low glyph IDs does (a Latin font downloaded the same way too), so each
+    candidate decodes the sample of the font's text (glyph IDs in drawing order, often visual
+    order, so reversed as well) and ``score`` judges the reading: None rejects it, the highest
+    wins. Returns (table, order keyed by the PDF font's glyph IDs).
+    """
+    best: tuple = (None, None)
+    best_score: tuple | None = None
+    for table in tables.values():
+        for order in table.orders:
+            drawn = read = 0
+            for gid, values in gid_labels.items():
+                if fingerprint(gid) is None:
+                    continue  # blanks
+                n = sum(values.values())
+                drawn += n
+                slot = order.get(driver.get(gid, -1))
+                read += n if slot is not None and (slot in table.slots or slot in table.marks) else 0
+            if not drawn or read < ORDER_COVER * drawn:
+                continue
+            letters = []
+            for gid in sample:
+                slot = order.get(driver.get(gid, -1))
+                if fingerprint(gid) is None:
+                    letters.append(" ")
+                elif slot in table.slots:
+                    letters.append(table.slots[slot][0])
+            text = "".join(letters)
+            scores = [s for s in (score(text), score(text[::-1])) if s is not None]
+            if scores and (best_score is None or max(scores) > best_score):
+                mapped = {gid: order[orig] for gid, orig in driver.items() if orig in order}
+                best, best_score = (table, mapped), max(scores)
     return best
 
 

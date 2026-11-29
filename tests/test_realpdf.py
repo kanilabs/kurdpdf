@@ -59,6 +59,19 @@ def test_mstt_fonts_are_opaque_and_cff_loads():
     assert all(f.loadable for f in doc.fonts if f.program == "cff")
 
 
+def test_driver_downloaded_alik_and_latin_fonts_are_read_by_glyph_order():
+    # MSTT31 Type 1/CFF fonts named G05...: the body and headings by Ali-K's glyph order, numbers by the
+    # Macintosh order; before, every line went to OCR
+    k = KurdPDF(REAL_PDFS / "چاوه_كانی بوزورگ عه_له_وی  ئازاد به_رزنجی...46_1.pdf", ocr="never")
+    doc = k.extract(pages=[5, 21])
+    by_class = Counter(f.font_class for f in k.fonts())
+    assert by_class[FontClass.C4] >= 6 and by_class[FontClass.LATIN] >= 2
+    assert all(p.method == PageMethod.RECOVERED for p in doc.pages)
+    assert "ئازاد بەرزنجی" in doc.pages[0].text and "www.sardam.net" in doc.pages[0].text
+    assert "1941" in doc.pages[1].text and "بوزورگ عەلەوی" in doc.pages[1].text
+    assert all(p.coverage > 0.98 and p.sources.get("legacy", 0) > 250 for p in doc.pages)
+
+
 @pytest.fixture(scope="module")
 def local_atlas(tmp_path_factory):
     from kurdpdf.glyphs.atlas import build

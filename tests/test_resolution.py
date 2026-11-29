@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pymupdf
 import pytest
@@ -13,7 +14,8 @@ from kurdpdf.glyphs.atlas import Atlas, Entry, build, self_shape_map, shape, wor
 from kurdpdf.glyphs.fingerprint import outline_fingerprint
 from kurdpdf.glyphs.gsub import check_map
 from kurdpdf.glyphs.resolve import FontContext, Resolver
-from kurdpdf.layout.order import group_lines, order_line
+from kurdpdf.glyphs.verify import Verifier
+from kurdpdf.layout.order import Item, Line, group_lines, order_line
 from kurdpdf.metrics import cer, edit_distance, wer
 from kurdpdf.model import Glyph
 
@@ -301,6 +303,51 @@ def test_shaped_pdf_is_recovered(tmp_path, sorani_font, ref_atlas):
     assert page.verification is not None and page.verification >= 0.95
     assert cer(page.resolved, SORANI_SAMPLE) <= 0.03
     assert cer(page.resolved, SORANI_SAMPLE) < cer(page.raw, SORANI_SAMPLE)
+
+
+def _verifier(readings, unicodes=None):
+    atlas = Atlas()
+    atlas.fonts = [{}]
+    for fp, (chars, forms, fonts) in readings.items():
+        atlas.glyphs[fp] = Entry({chars: set(forms)}, set(fonts))
+    verifier = Verifier(atlas, {})
+    if unicodes is not None:
+        verifier._faces[0] = SimpleNamespace(face=SimpleNamespace(unicodes=[ord(c) for c in unicodes]))
+    return verifier
+
+
+def _items(*glyphs):
+    return [Item([g], g.chars, kind="R", level=1) for g in glyphs]
+
+
+def test_verification_needs_a_reference_font_holding_most_drawn_outlines_and_their_letters():
+    items = _items(glyph("ب", 10, fp="b"), glyph("ن", 20, fp="n"), glyph("ڕ", 30, fp="r"))
+    held = {"b": ("ب", ["medi"], [0]), "n": ("ن", ["fina"], [0]), "r": ("ڕ", ["init"], [0])}
+    assert _verifier(held, "بنڕ")._face_for(items, "ڕنب")[0] == 0
+    # a legacy font whose glyphs only partly match an atlas font is not shaped in that font
+    few = {"b": ("ب", ["medi"], [0]), "n": ("ن", ["fina"], [1]), "r": ("ڕ", ["init"], [1])}
+    assert _verifier(few, "بنڕ")._face_for(items, "ڕنب") is None
+    # nor in a font that cannot draw every letter of the text (an Arabic font without ڕ)
+    assert _verifier(held, "بن")._face_for(items, "ڕنب") is None
+
+
+def test_verification_reads_alternates_as_the_drawn_glyph_but_not_other_letters():
+    verifier = _verifier(
+        {
+            "t": ("ت", ["medi"], [0]),
+            "t2": ("ت", ["init", "medi"], [0]),
+            "b": ("ب", ["medi"], [0]),
+            "n": ("ن", ["fina"], [0]),
+        }
+    )
+    assert verifier._aliases(["t", "n"], ["t2", "b", "n", "x"]) == ["t", "b", "n", "x"]
+
+
+def test_verification_skips_segments_with_glyphs_it_cannot_compare():
+    blank = glyph("ن", 20)
+    blank.fingerprint = None
+    verifier = _verifier({"b": ("ب", ["medi"], [0])}, "بن")
+    assert verifier.line(Line(100, _items(glyph("ب", 10, fp="b"), blank))) == (0, 0)
 
 
 def test_mixed_line_with_numbers_and_brackets(tmp_path, sorani_font, ref_atlas):

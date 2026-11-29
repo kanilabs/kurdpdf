@@ -53,7 +53,11 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    (`tables.find_frames`) are regions of their own, ordered the same way and put before the first
    line below them in their column.
 7. **Verify** (`glyphs/verify.py`): each line's text is shaped again with the document's fonts and
-   compared with the glyphs drawn; each page gets a score.
+   compared with the glyphs drawn; each page gets a score. The reference font must hold
+   `FACE_SHARE` (0.8) of a segment's drawn outlines and map every letter of its text; a shaped
+   glyph the atlas reads as the same letter and form as a drawn one counts as a match (contextual
+   alternates). Segments with no such font (legacy fonts read by table) or with visible glyphs that
+   have no outline are not scored, so a page can have no score.
 8. **OCR** (`ocr/`): pages and lines the steps above could not read (see [ocr.md](ocr.md)).
 9. **Orthography** (`text/orthography.py`): the zimankit Sorani rules make the `text` layer, only
    on lines identified as Central Kurdish. Before identification, pages typed on an Arabic keyboard

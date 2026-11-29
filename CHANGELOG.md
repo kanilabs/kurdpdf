@@ -157,6 +157,10 @@ First release.
   Driver fonts with too few words of their own (running heads, names) take the glyph order another
   driver font of the document confirmed, and Latin driver fonts (page numbers, years, web
   addresses) are read by the standard Macintosh glyph order.
+- Shape-back verification no longer warns about text that is right: a line is shaped only in a
+  reference font that holds most of its drawn outlines and every letter of its text, and contextual
+  alternates the atlas reads as the drawn letter count as matches. Lines in legacy fonts, and lines
+  with glyphs that have no outline, are not scored.
 - Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
   recorded with its outline, font, file, page, line context, a page render and suggestions; a local
   dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an

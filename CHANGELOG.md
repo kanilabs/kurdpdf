@@ -166,6 +166,10 @@ First release.
 - A letter the word list chose for a glyph is no longer overruled by a document label that only a
   few of that outline's occurrences carry: a book drawing ە under a private code point about 2000
   times, and the same outline mapped to ه 12 times, read ئهگهر and ههموو on longer runs.
+- Arabic quoted in Kurdish text keeps its letters in the text layer: a word with the Arabic article
+  or a hamza seat inside it and no Kurdish-only letter (السنة, والجماعة, الإسلامیة, فإذا)
+  keeps ة, أ and إ (ك and ي still take the Sorani shapes) and is no longer read as السنە, الئسلامیە, فئیذا (rule `arabic-words`). Short Arabic lines that take
+  the page language, such as a running head, are covered too.
 - Glyph review (`kurdpdf review scan|serve|check`): every unread glyph and every word-list guess is
   recorded with its outline, font, file, page, line context, a page render and suggestions; a local
   dashboard gives each outline its characters or code points (resolved, unsure, ignore), kept in an

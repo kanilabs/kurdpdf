@@ -222,6 +222,7 @@ Named rules:
 | `initial-hamza` | on | ئ is added before a word-initial vowel |
 | `attached-suffix` | on | no ئ before a vowel-initial suffix joined to a hyphen, slash, a kashida after no letter ((٨)ـەمین), or a bracket or quote that closes the word before it ((ڕوانگە)ەوە, «کورد»ەکان, /-ەکە/); a bracket or quote that opens the token cites a suffix starting with ە ێ ۆ ((ێ)) |
 | `arabic-initial` | on | with a word list, a word that begins with ا أ إ آ, has no Kurdish-only letter and is not in the list keeps its alef (ابن, احمد of quoted Arabic, not ئابن, ئاحمد); on a page that writes ئ itself, words with أ إ آ always do |
+| `arabic-words` | on | a word with no Kurdish-only letter that begins with the Arabic article (ال, وال, or لل before two more letters) or has أ إ after a letter other than ل ا آ keeps ة, أ, إ and final ه (ك ي still become ک ی): السنة, الإسلامیة, فإذا, not السنە, الئسلامیە, فئیذا |
 | `strip-harakat` | off | remove short-vowel marks |
 | `strip-tatweel` | off | remove tatweel |
 

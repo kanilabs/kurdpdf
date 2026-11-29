@@ -210,6 +210,27 @@ def test_arabic_words_the_word_list_does_not_know_keep_their_alef():
     assert "ئابن" in Orthography(parse_rules("-arabic-initial")).page(line, words)[0]
 
 
+def test_arabic_article_and_hamza_seat_words_keep_their_letters():
+    o = Orthography()
+    # 004: an Arabic running head and title the page language made Kurdish (العمومیە, الئِسْلَامِیەُ)
+    assert o.page("کشف تلبیس العمومیة")[0] == "کشف تلبیس العمومیة"
+    assert o.page("الدوْلَةُ الإِسْلَامِيةُ")[0] == "الدوْلَةُ الإِسْلَامِیةُ"  # ي ك take the Sorani shape
+    assert o.line("القران الكريم") == "القران الکریم"
+    line = o.line("لە شرح أهل السنة والجماعة، حلية الأولياء فإذا نعيم (السنة,)")
+    assert "السنة والجماعة،" in line and "الأولیاء فإذا" in line  # not السنە والجماعە، الئولیائ فئیذا
+    assert line.endswith("(السنة،)")  # the punctuation around an Arabic word still follows the rules
+    assert "حلیە" in line  # no article or inner seat: read as Kurdish
+    # words with a letter Arabic does not write, the Arabic keyboard's ؤ, and Kurdish words are read as before
+    off = Orthography(parse_rules("-arabic-words"))
+    # legacy Kurdish: لأ for ڵا (بەڵام, بڵاو) and باڵ, کاڵا written without their v are no Arabic words
+    legacy = "بهلأم بلأوكراوه دهسهلآأته بالهكانه كالاكه لله"
+    assert o.line(legacy, o._options(True)) == off.line(legacy, off._options(True))
+    kurdish = "الشاهنامە‌ی بؤية کتێبة"
+    assert o.line(kurdish) == off.line(kurdish) and o.line("کتێبة") == "کتێبە"
+    assert Orthography(parse_rules("strip-harakat")).line("الدوْلَةُ") == "الدولة"
+    assert off.line("الدوْلَةُ") == "الدوْلَەُ"
+
+
 # -- word list ----------------------------------------------------------------------------------
 
 

@@ -51,6 +51,10 @@ RULES: dict[str, tuple[bool, str]] = {
         True,
         "words the word list does not know keep an initial ا أ إ آ (Arabic quoted in Kurdish lines)",
     ),
+    "arabic-words": (
+        True,
+        "words with the Arabic article or an inner hamza seat and no Sorani-only letter keep ة, أ, إ and final ه",
+    ),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
     "strip-tatweel": (False, "remove tatweel (kashida)"),
 }
@@ -92,6 +96,12 @@ _SUFFIX = re.compile(
     rf"|(?<=^[{_BRACKETS}])[ەێۆ]{_RUN}*"
 )
 _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps its bare alef
+# Arabic quoted in Kurdish lines: the article (also after و, and لل before two more letters) or a
+# hamza seat inside the word, which Kurdish writes as ئ. Not after ب ف ك (legacy باڵ, فاڵ, کاڵا
+# without their v), not after ل ا آ (legacy لأ, لآأ for ڵا: بهلأم, بلأو), not ؤ (the Arabic keyboard's ۆ)
+_ARABIC_WORD = re.compile(r"^(?:و?ال|لل..)|[^لاآ][أإ]")
+_SHARED_SHAPES = str.maketrans("كيى", "کیی")  # one reading in Arabic and Sorani (``same_reading``)
+_WORD_RUN = re.compile("[\u0621-\u065f\u0670-\u06d3\u06d5]+")  # letters, marks, kashida
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
 
@@ -282,10 +292,14 @@ class Orthography:
         keep_harakat = not self.rules["strip-harakat"]
         keep_tatweel = not self.rules["strip-tatweel"]
         suffix = self.rules["attached-suffix"]
+        quoted = self.rules["arabic-words"]
         out = []
         for part in _SPACE.split(line):
             if not part or part.isspace():
                 out.append(part)
+                continue
+            if quoted and _arabic_word(part):
+                out.append(_as_written(part, options, keep_harakat, keep_tatweel))
                 continue
             pieces = []
             pos = 0
@@ -399,6 +413,39 @@ def sorani_rank(text: str) -> tuple[bool, float]:
     except Exception:  # a choice between readings, never a reason to fail
         return False, 0.0
     return result.lang == "ckb", float((result.scores or {}).get("ckb", 0.0))
+
+
+def _arabic_word(token: str) -> bool:
+    """An Arabic word quoted in a Kurdish line (rule ``arabic-words``): it holds no letter Arabic does
+    not write, and a letter run begins with the article (السنة, والجماعة, للأغنسطس) or has a hamza
+    seat after a letter other than ل ا آ (رأس, فإذا, وأشهد), which Kurdish writes as ئ."""
+    if _KURDISH_LETTER.search(token) or _PROTECTED.search(token):
+        return False
+    return any(_ARABIC_WORD.search(_HARAKAT.sub("", run)) for run in _WORD_RUN.findall(token))
+
+
+def _as_written(token: str, options: CkbOrthographyOptions, keep_harakat: bool, keep_tatweel: bool) -> str:
+    """An Arabic word keeps its letters (ة is not ە, إ not ئ, final ه not ە); ك ي ى take the Sorani
+    shapes they share a reading with (ک ی), as everywhere in the text layer. Only the punctuation
+    around them follows the rules, and harakat or kashida go when their strip rules are on."""
+    out, pos = [], 0
+    for m in _WORD_RUN.finditer(token):
+        if m.start() > pos:
+            out.append(_punctuation(token[pos : m.start()], options))
+        run = m.group().translate(_SHARED_SHAPES)
+        if not keep_harakat:
+            run = "".join(ch for ch in run if ch not in HARAKAT)
+        if not keep_tatweel:
+            run = run.replace(TATWEEL, "")
+        out.append(run)
+        pos = m.end()
+    if pos < len(token):
+        out.append(_punctuation(token[pos:], options))
+    return "".join(out)
+
+
+def _punctuation(text: str, options: CkbOrthographyOptions) -> str:
+    return _normalize_token(text, options.kurdish_punctuation, "no", False, False, True, True) or text
 
 
 def _word(

@@ -107,6 +107,10 @@ First release.
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.
+  Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
+  narrators).
+  A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any
+  page (پاریَزراوە for پارێزراوە in a footer).
 - With a word list, Arabic words in Kurdish lines that begin with an alef and that the list does
   not know (ابن, احمد) keep it instead of reading as ئابن, ئاحمد (rule `arabic-initial`). On a page
   that writes ئ itself, words written with أ إ آ are Arabic (أبو, إبن). Words with a letter only
@@ -128,10 +132,8 @@ First release.
 - Text painted over with an opaque box is left out like invisible text, after checking the page
   render: a running head drawn twice with a white box over one copy no longer reads as two
   interleaved copies.
-  Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
-  narrators).
-  A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any
-  page (پاریَزراوە for پارێزراوە in a footer).
+- Lists also start with symbol-font bullets (❑ ❖ ➢ ◆ …), numbers followed by a slash (١/ 2/) and
+  items lettered in abjad order (أ- ب- ت- ج-); dates such as ١٦/ ٤ / ٢٠١٢ do not.
 - Orthography layer with zimankit, per line by language, with named rules.
 - Page structure: paragraphs, headings, lists, furniture; two-page scans and justified prose
   columns on shared baselines read right column first; verse halves stay whole.

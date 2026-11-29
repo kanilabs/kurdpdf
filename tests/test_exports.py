@@ -65,6 +65,18 @@ def test_paragraphs_split_at_short_line_gap_and_list():
     assert all(b.direction == "rtl" for b in blocks)
 
 
+def test_symbol_bullets_lettered_and_slashed_items_are_lists():
+    from kurdpdf.layout.blocks import is_list_item
+
+    items = ("❑ خاڵێک", "❖ خاڵێک", "➢ خاڵێک", "أ- چەمکی ناو", "ب- دوو چاوگ", "ح) ناوی شار", "١/ قورئان")
+    for text in (*items, "3/ ئەگەر"):
+        assert is_list_item(text), text
+    for text in ("✓ کرا", "1/2 کیلۆ", "12/5/2020 هات", "١٦/ ٤ / ٢٠١٢ زایینی", "وەک - ئەو", "ئەو- دێڕ", "بە پێی توانا"):
+        assert not is_list_item(text), text
+    boxes = [box("❑ خاڵی یەکەم", 200, x0=380), box("❑ خاڵی دووەم", 220, x0=380)]
+    assert [b.kind for b in page_blocks(boxes)] == ["list", "list"]
+
+
 def test_verse_of_short_lines_stays_one_block():
     boxes = [box(f"نیوە دێڕی {i}", 200 + 20 * i, x0=250, x1=350) for i in range(4)]
     assert len(page_blocks(boxes)) == 1

@@ -29,8 +29,14 @@ HEADING_MAX_CHARS = 200
 MARGIN = 0.12  # top and bottom share of the page height where headers and footers live
 WATERMARK_SHARE = 0.5
 
-BULLETS = "•·▪●○■□◦‣⁃–—-*"
-_LIST = re.compile(rf"^\s*(?:[{re.escape(BULLETS)}]\s|\(?\d{{1,3}}[.)\-٫،]\s?\S|[\(\[]\d{{1,3}}[\)\]]\s)")
+# Decorative bullets of symbol fonts (phase 39) count too; signs that carry meaning (✓ ✗ ☑ ☒) do not.
+BULLETS = "•·▪●○■□◦‣⁃–—-*❑❒❖➢◆◇⬥⬧⧫⇨◻❍"
+# Items lettered in abjad order (أ- ب- ت- ج- د- ه- و- ...): one letter, then - or ), then a space.
+_LETTERS = "أابپتجچحخدذرزسشصضطظعغفقکكگلمنهویي"
+_LIST = re.compile(
+    rf"^\s*(?:[{re.escape(BULLETS)}]\s|\(?\d{{1,3}}[.)\-٫،]\s?\S|\d{{1,3}}/\s+[^\d\s]"
+    rf"|[\(\[]\d{{1,3}}[\)\]]\s|[{_LETTERS}]\s?[-–)]\s+\S)"
+)
 _DIGITS = re.compile(r"\d+")
 _SPACES = re.compile(r"\s+")
 

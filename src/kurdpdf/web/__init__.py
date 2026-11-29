@@ -13,8 +13,10 @@ import hmac
 import json
 import secrets
 import shutil
+import socket
 import tempfile
 import threading
+import time
 import traceback
 import urllib.parse
 from collections import OrderedDict
@@ -215,6 +217,7 @@ class Handler(BaseHTTPRequestHandler):
     def _handle(self, method) -> None:
         try:
             self._check_host()
+            self.server.last_request = time.monotonic()
             method(urllib.parse.urlsplit(self.path))
         except RequestError as exc:
             self._json(exc.status, {"error": str(exc)})
@@ -292,18 +295,62 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    """The HTTP server with the token and Host checks.
+
+    ``listen_socket`` serves a socket that is already listening (systemd socket activation) instead
+    of binding ``host`` and ``port``. ``allow_hosts`` adds names the Host header may give (a VPN
+    host name). With ``idle_timeout`` (seconds), ``serve_forever`` returns after that long without a
+    request that passed the Host check, and ``idle_stopped`` is set.
+    """
+
     daemon_threads = True
 
     def __init__(
-        self, app, host: str = "127.0.0.1", port: int = 0, token: str | None = None, handler: type = Handler
+        self,
+        app,
+        host: str = "127.0.0.1",
+        port: int = 0,
+        token: str | None = None,
+        handler: type = Handler,
+        *,
+        allow_hosts: tuple[str, ...] | list[str] = (),
+        listen_socket: socket.socket | None = None,
+        idle_timeout: float | None = None,
     ) -> None:
-        super().__init__((host, port), handler)
+        if listen_socket is None:
+            super().__init__((host, port), handler)
+        else:
+            self.address_family = listen_socket.family
+            super().__init__(listen_socket.getsockname(), handler, bind_and_activate=False)
+            self.socket.close()
+            self.socket = listen_socket
+            self.server_address = listen_socket.getsockname()
+            self.server_name, self.server_port = self.server_address[0], self.server_address[1]
+            host = self.server_address[0]
         self.app = app
         self.token = token or secrets.token_urlsafe(24)
         self.port = self.server_address[1]
         self.any_host = host in ("0.0.0.0", "::", "")
-        names = {*LOCAL_NAMES, host if ":" not in host else f"[{host}]"}
-        self.hosts = {f"{n}:{self.port}".lower() for n in names}
+        names = {*LOCAL_NAMES, host if ":" not in host else f"[{host}]", *(n.strip().lower() for n in allow_hosts)}
+        self.hosts = {f"{n}:{self.port}".lower() for n in names if n}
+        self.idle_timeout = idle_timeout
+        self.idle_stopped = False
+        self.last_request = time.monotonic()
+
+    def serve_forever(self, poll_interval: float = 0.5) -> None:
+        if self.idle_timeout:
+            self.last_request = time.monotonic()
+            threading.Thread(target=self._watch_idle, daemon=True).start()
+        super().serve_forever(poll_interval)
+
+    def _watch_idle(self) -> None:
+        step = min(30.0, max(self.idle_timeout / 4, 0.05))
+        while True:
+            time.sleep(step)
+            if time.monotonic() - self.last_request >= self.idle_timeout:
+                self.idle_stopped = True
+                self.shutdown()
+                return
 
     @property
     def url(self) -> str:

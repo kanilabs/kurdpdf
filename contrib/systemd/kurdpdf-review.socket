@@ -1,0 +1,17 @@
+# KurdPDF glyph review: systemd user socket. Install it with scripts/kurdpdf-review install,
+# which fills in the @...@ values and copies this file to ~/.config/systemd/user/.
+#
+# systemd holds the port; the dashboard (kurdpdf-review.service) starts on the first request and
+# stops again after its idle minutes, so nothing runs while you are not reviewing.
+
+[Unit]
+Description=KurdPDF glyph review (starts the dashboard on the first request)
+
+[Socket]
+ListenStream=@LISTEN@
+# Bind even when the address is not up yet (a VPN that connects after login).
+FreeBind=true
+NoDelay=true
+
+[Install]
+WantedBy=sockets.target

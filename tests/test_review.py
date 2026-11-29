@@ -233,3 +233,55 @@ def test_scan_keeps_the_pages_a_short_file_has(tmp_path, latin_pdf):
     assert record["pages_asked"] == [1, 2, 3] and record["counts"]["scanned_pages"] == 2
     with pytest.raises(InputError, match="none of the pages"):
         scan_file(latin_pdf, store, {}, pages=[4], rescan=True)
+
+
+def test_kept_token_is_private_reused_and_replaced_when_broken(tmp_path):
+    from kurdpdf.commands.review import kept_token
+
+    path = tmp_path / "r" / "token"
+    first = kept_token(path)
+    assert len(first) >= 32 and (path.stat().st_mode & 0o777) == 0o600
+    assert kept_token(path) == first
+    path.write_text("short\n")
+    assert kept_token(path) not in (first, "short")
+
+
+def test_server_takes_a_listening_socket_extra_host_names_and_stops_when_idle(tmp_path):
+    import socket
+    import time
+
+    store = ReviewStore(tmp_path / "r")
+    store.init()
+    sock = socket.create_server(("127.0.0.1", 0))  # what systemd passes as fd 3
+    srv = Server(
+        ReviewApp(store),
+        token="tok",
+        handler=ReviewHandler,
+        listen_socket=sock,
+        allow_hosts=["Laptop.VPN"],
+        idle_timeout=1,
+    )
+    assert srv.port == sock.getsockname()[1]
+    done = threading.Event()
+    threading.Thread(target=lambda: (srv.serve_forever(poll_interval=0.05), done.set()), daemon=True).start()
+    for host, status in ((f"laptop.vpn:{srv.port}", 200), (f"other.vpn:{srv.port}", 403)):
+        conn = http.client.HTTPConnection("127.0.0.1", srv.port, timeout=30)
+        conn.request("GET", "/api/summary", headers={"Host": host, "X-KurdPDF-Token": "tok"})
+        assert conn.getresponse().status == status
+        conn.close()
+    started = time.monotonic()
+    assert done.wait(10) and srv.idle_stopped
+    assert time.monotonic() - started >= 0.5  # the requests above counted as activity
+    srv.server_close()
+
+
+def test_serve_refuses_negative_idle_minutes(tmp_path, capsys):
+    code = main(["review", "serve", "--dir", str(tmp_path / "r"), "--idle-minutes", "-1", "--no-browser"])
+    assert code != 0 and "idle-minutes" in capsys.readouterr().err
+
+
+def test_dashboard_page_has_a_phone_layout():
+    from importlib import resources
+
+    html = resources.files("kurdpdf.review").joinpath("index.html").read_text(encoding="utf-8")
+    assert "viewport-fit=cover" in html and "@media (max-width: 860px)" in html and "show-detail" in html

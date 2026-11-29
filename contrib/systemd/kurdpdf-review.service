@@ -1,0 +1,20 @@
+# KurdPDF glyph review dashboard: systemd user service, started by kurdpdf-review.socket.
+# Install it with scripts/kurdpdf-review install (fills in the @...@ values).
+
+[Unit]
+Description=KurdPDF glyph review dashboard
+Requires=kurdpdf-review.socket
+After=kurdpdf-review.socket
+
+[Service]
+Type=simple
+WorkingDirectory=@REPO@
+ExecStart=@KURDPDF@ review serve --dir @DIR@ --keep-token --no-browser --idle-minutes @IDLE@@ALLOW@
+# Exits by itself after the idle minutes; the socket starts it again on the next request.
+Restart=no
+# Stay light on the laptop.
+Nice=10
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryMax=1G
+NoNewPrivileges=true

@@ -55,7 +55,49 @@ kurdpdf book.pdf --review-labels temp/review/labels.json
 kurdpdf review check                       # does the engine alone agree with each decision?
 ```
 
-One decision covers every occurrence of an outline in every scanned file. See `kurdpdf manual`.
+One decision covers every occurrence of an outline in every scanned file. The dashboard works on a
+phone too: tap a glyph, swipe for the next one, and go back with **☰ List**. See `kurdpdf manual`.
+
+### Start and stop it as a service (Linux, systemd)
+
+`scripts/kurdpdf-review` runs the dashboard as a systemd user service that is on only while you use
+it. systemd holds the port, the dashboard starts when you open the link (in about a second) and
+exits after 30 minutes without requests (`--idle 0` never exits). Nothing starts at login unless you
+ask.
+
+```sh
+scripts/kurdpdf-review install              # this computer only (127.0.0.1:8766)
+scripts/kurdpdf-review install --host 10.8.0.2 --name laptop.vpn   # reachable over your VPN
+kurdpdf-review start        # listen; open the printed link (bookmark it, it keeps its token)
+kurdpdf-review stop         # stop listening and stop the dashboard
+kurdpdf-review status       # listening? running now? starts at login?
+kurdpdf-review url          # the link again (and a QR code if qrencode is installed)
+kurdpdf-review enable       # listen from every login on (costs nothing until the link is opened)
+kurdpdf-review disable      # undo enable
+kurdpdf-review logs         # the dashboard's last log lines
+kurdpdf-review new-token    # new link; old links stop working
+kurdpdf-review uninstall    # remove the units (decisions and the token stay in temp/review/)
+```
+
+`install` links the script to `~/.local/bin/kurdpdf-review` when that folder exists, writes
+`~/.config/systemd/user/kurdpdf-review.{socket,service}` from `contrib/systemd/`, and keeps its
+settings in `~/.config/kurdpdf/review.env`. Run `install` again to change the address, port or idle
+time. The service runs at low CPU and I/O priority with at most 1 GB of memory.
+
+Reviewing from outside: connect your phone or other computer to the VPN, then open the link with the
+laptop's VPN address. Use `--host` with the laptop's address on the VPN interface (`ip -brief addr`
+lists them; `install` prints them too), not `0.0.0.0`, which would also listen on café or hotel
+Wi-Fi. `--name` adds a host name the VPN gives the laptop. If you want to start it from outside
+too, run `kurdpdf-review enable` once: the socket then waits from every login on, and the dashboard
+still runs only while you use it. (Units of a user run only while that user is logged in, unless
+`loginctl enable-linger` is set.) The address works only with the token, and the server keeps the
+`kurdpdf web` protections; the VPN encrypts the traffic.
+
+Without systemd, run it by hand:
+
+```sh
+kurdpdf review serve --host 10.8.0.2 --keep-token --idle-minutes 30 --no-browser
+```
 
 ## Scanned books
 

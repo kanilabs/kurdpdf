@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>KurdPDF Glyph Review</title>
 <style nonce="__NONCE__">
 :root {
@@ -97,6 +97,49 @@ h2 { font-size: 14px; margin: 14px 0 6px; color: var(--muted); text-transform: u
 a.link { color: var(--accent); cursor: pointer; text-decoration: underline; }
 kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: 12px; }
 .empty { color: var(--muted); padding: 24px; text-align: center; }
+.scroll { overflow-x: auto; max-width: 100%; }
+.only-narrow { display: none; }
+@media (min-width: 1400px) { .review { grid-template-columns: 360px 1fr; } }
+/* Phones and narrow windows: the list and one glyph take turns on the screen. */
+@media (max-width: 860px) {
+  header { position: static; gap: 6px 10px; padding: 8px 10px; }
+  header h1 { font-size: 15px; }
+  nav { display: flex; overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+  nav button { white-space: nowrap; padding: 8px 10px; }
+  .chips { margin-left: 0; width: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .chip { white-space: nowrap; }
+  main { padding: 10px max(10px, env(safe-area-inset-right)) 10px max(10px, env(safe-area-inset-left)); }
+  .panel { padding: 10px; border-radius: 8px; }
+  .review #detail { display: none; }
+  .review.show-detail #detail { display: block; }
+  .review.show-detail > aside { display: none; }
+  .list { max-height: none; overflow: visible; }
+  .row { grid-template-columns: 48px 1fr auto; padding: 8px 6px; }
+  .thumb { width: 48px; height: 48px; }
+  .only-narrow { display: inline-block; }
+  .top { position: sticky; top: 0; z-index: 3; background: var(--panel); margin: -10px -10px 10px; padding: 8px 10px;
+    border-bottom: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+  .top .key { display: none; }
+  .top .pos { margin-left: auto; }
+  .big { max-width: 240px; margin: 0 auto; display: block; }
+  table.kv th { width: 92px; }
+  td { overflow-wrap: anywhere; }
+  .sug { flex: 1 1 calc(50% - 6px); max-width: none; }
+  .actions { position: sticky; bottom: 0; z-index: 3; display: grid; grid-template-columns: 1fr 1fr; background: var(--panel);
+    margin: 8px -10px 0; padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .actions { grid-template-columns: repeat(3, 1fr); font-size: 13px; }
+  .actions .btn { padding: 6px 4px; }
+  .actions .primary { grid-column: 1 / -1; font-size: 15px; }
+  .msg { left: 50%; right: auto; transform: translateX(-50%); max-width: calc(100% - 32px);
+    bottom: calc(120px + env(safe-area-inset-bottom)); }
+  .hint { display: none; }
+}
+/* Touch screens: bigger targets, and 16px fields so phones do not zoom in. */
+@media (pointer: coarse) {
+  button.btn, nav button, select, input { min-height: 44px; }
+  select, input, textarea { font-size: 16px; }
+  .hint { display: none; }
+}
 </style>
 </head>
 <body>
@@ -150,6 +193,8 @@ kbd { background: var(--chip); border: 1px solid var(--line); border-radius: 4px
     <h2>Keys</h2>
     <p><kbd>j</kbd>/<kbd>→</kbd> next, <kbd>k</kbd>/<kbd>←</kbd> previous, <kbd>1</kbd>–<kbd>9</kbd> take a suggestion,
       <kbd>Enter</kbd> in a field saves as resolved, <kbd>i</kbd> ignore (not text), <kbd>u</kbd> unsure, <kbd>s</kbd> skip, <kbd>/</kbd> search.</p>
+    <p>On a phone: tap a glyph in the list, swipe left or right on it for the next or previous one, and go back to the list with
+      <b>☰ List</b> or the phone's back button.</p>
     <h2>Giving the character</h2>
     <p>Type the characters, or the code points (<span class="mono">U+0647 U+0651</span>, <span class="mono">0647,0651</span>,
       <span class="mono">ه</span>, or decimal with <span class="mono">#1607</span>). Both fields stay in step.</p>
@@ -278,7 +323,7 @@ function applyFilter(keepKey) {
 function renderList() {
   $("list").replaceChildren(...S.view.map((it, i) => {
     const meta = `${it.count}× · ${it.fonts.join(", ")} · gid ${it.gids.join(",")}`;
-    return el("div", { cls: "row", "data-i": i, onclick: () => select(i) },
+    return el("div", { cls: "row", "data-i": i, onclick: () => { select(i); openDetail(true); } },
       glyphSvg(it, "thumb", false),
       el("div", {}, el("div", {}, el("span", { cls: `dot st-${it.status}` }), el("span", { text: it.kind === "uncertain" ? "uncertain" : "unresolved", cls: "small" })),
         el("div", { cls: "meta", text: meta })),
@@ -298,6 +343,19 @@ async function select(i) {
   } catch (e) { toast(e.message); }
 }
 const move = (n) => { if (S.view.length) select((S.index + n + S.view.length) % S.view.length); };
+const narrow = window.matchMedia("(max-width: 860px)");
+const shown = () => document.querySelector(".review").classList.contains("show-detail");
+function openDetail(on) {
+  const r = document.querySelector(".review");
+  if (on && narrow.matches && !shown()) { r.classList.add("show-detail"); history.pushState({ detail: true }, ""); window.scrollTo(0, 0); }
+  else if (!on && shown()) {
+    r.classList.remove("show-detail");
+    const row = document.querySelector(".row.on");
+    if (row) row.scrollIntoView({ block: "center" });
+  }
+}
+function backToList() { if (history.state && history.state.detail) history.back(); else openDetail(false); }
+window.addEventListener("popstate", () => openDetail(false));
 
 // -- detail -------------------------------------------------------------------------------------
 async function cropUrl(fid, name) {
@@ -333,9 +391,10 @@ function renderDetail() {
   );
   const pos = S.index + 1;
   const top = el("div", { cls: "top" },
-    el("button", { cls: "btn", onclick: () => move(-1), text: "← Previous" }),
-    el("button", { cls: "btn", onclick: () => move(1), text: "Next →" }),
-    el("span", { cls: "small", text: `${pos} of ${S.view.length}` }),
+    el("button", { cls: "btn only-narrow", onclick: backToList, text: "☰ List" }),
+    el("button", { cls: "btn", onclick: () => move(-1), "aria-label": "Previous", text: "←" }),
+    el("button", { cls: "btn", onclick: () => move(1), "aria-label": "Next", text: "→" }),
+    el("span", { cls: "small pos", text: `${pos} of ${S.view.length}` }),
     el("span", { cls: "key", text: d.key }));
 
   const sugs = el("div", { cls: "sugs" }, ...d.suggestions.slice(0, 9).map((s, i) =>
@@ -356,10 +415,10 @@ function renderDetail() {
   for (const f of [chars, cps]) f.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); save("resolved"); } });
 
   const actions = el("div", { cls: "actions" },
-    el("button", { cls: "btn primary", onclick: () => save("resolved"), text: "Save as resolved (Enter)" }),
-    el("button", { cls: "btn", onclick: () => save("unsure"), text: "Unsure (u)" }),
-    el("button", { cls: "btn", onclick: () => save("ignore"), text: "Not text / ignore (i)" }),
-    el("button", { cls: "btn", onclick: () => move(1), text: "Skip (s)" }),
+    el("button", { cls: "btn primary", onclick: () => save("resolved") }, "Save as resolved", el("span", { cls: "hint", text: " (Enter)" })),
+    el("button", { cls: "btn", onclick: () => save("unsure") }, "Unsure", el("span", { cls: "hint", text: " (u)" })),
+    el("button", { cls: "btn", onclick: () => save("ignore") }, "Not text / ignore", el("span", { cls: "hint", text: " (i)" })),
+    el("button", { cls: "btn", onclick: () => move(1) }, "Skip", el("span", { cls: "hint", text: " (s)" })),
     label ? el("button", { cls: "btn", onclick: () => save("reset"), text: "Reset decision" }) : null);
 
   const form = el("div", { cls: "form" }, chars, cps, el("div", { cls: "full" }, desc), el("div", { cls: "full" }, note), el("div", { cls: "full" }, preview));
@@ -386,8 +445,8 @@ function renderDetail() {
   if (d.occurrence_total > 60) occ.append(el("div", { cls: "small", text: `${d.occurrence_total - 60} more occurrences not shown` }));
 
   const hist = d.history.length
-    ? el("table", {}, el("tr", {}, el("th", { text: "time" }), el("th", { text: "action" }), el("th", { text: "chars" }), el("th", { text: "note" })),
-      ...d.history.map((h) => el("tr", {}, el("td", { cls: "mono", text: h.time }), el("td", { text: h.action }), el("td", { cls: "ar", text: `${h.chars} ${h.codepoints.join(" ")}` }), el("td", { text: h.note }))))
+    ? el("div", { cls: "scroll" }, el("table", {}, el("tr", {}, el("th", { text: "time" }), el("th", { text: "action" }), el("th", { text: "chars" }), el("th", { text: "note" })),
+      ...d.history.map((h) => el("tr", {}, el("td", { cls: "mono", text: h.time }), el("td", { text: h.action }), el("td", { cls: "ar", text: `${h.chars} ${h.codepoints.join(" ")}` }), el("td", { text: h.note })))))
     : el("div", { cls: "small", text: "No decisions yet." });
 
   $("detail").replaceChildren(top,
@@ -396,6 +455,7 @@ function renderDetail() {
     el("h2", { text: "Your reading" }), form, actions,
     el("h2", { text: `Occurrences (${d.occurrence_total})` }), occ,
     el("h2", { text: "History of this outline" }), hist);
+  if (shown()) window.scrollTo(0, 0);
   describeNow();
 }
 function setChars(c) { $("chars").value = c; $("cps").value = cpsOf(c); describeNow(); $("chars").focus(); }
@@ -439,7 +499,7 @@ function applyFilterAfterSave(key, idx) {
 
 // -- other tabs ---------------------------------------------------------------------------------
 function table(head, rows) {
-  return el("table", {}, el("tr", {}, ...head.map((h) => el("th", { text: h }))), ...rows);
+  return el("div", { cls: "scroll" }, el("table", {}, el("tr", {}, ...head.map((h) => el("th", { text: h }))), ...rows));
 }
 function renderFiles() {
   const s = S.summary;
@@ -485,6 +545,17 @@ function showTab(name) {
 document.querySelectorAll("#nav button").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
 for (const id of ["f-status", "f-kind", "f-file", "f-font"]) $(id).addEventListener("change", () => applyFilter());
 $("f-q").addEventListener("input", () => applyFilter());
+let touch = null;
+$("detail").addEventListener("touchstart", (ev) => {
+  const t = ev.touches[0];
+  touch = ev.touches.length === 1 && !ev.target.closest(".scroll, input, textarea, select, .sugs") ? { x: t.clientX, y: t.clientY } : null;
+}, { passive: true });
+$("detail").addEventListener("touchend", (ev) => {
+  if (!touch) return;
+  const t = ev.changedTouches[0], dx = t.clientX - touch.x, dy = t.clientY - touch.y;
+  touch = null;
+  if (Math.abs(dx) > 70 && Math.abs(dy) < 40) move(dx < 0 ? 1 : -1);
+}, { passive: true });
 document.addEventListener("keydown", (ev) => {
   const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName);
   if (typing) { if (ev.key === "Escape") document.activeElement.blur(); return; }

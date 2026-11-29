@@ -119,7 +119,8 @@ anyone who has the address and token can then convert files and read the results
 ### review
 
     kurdpdf review scan INPUT... [--dir temp/review] [--recursive] [--pages 1-20] [--rescan] [--no-uncertain]
-    kurdpdf review serve [--dir temp/review] [--port 8766] [--no-browser]
+    kurdpdf review serve [--dir temp/review] [--host 127.0.0.1] [--port 8766] [--no-browser]
+                         [--keep-token] [--allow-host NAME]... [--idle-minutes N]
     kurdpdf review check [--dir temp/review]
 
 `scan` records every glyph KurdPDF could not read (unresolved) and every glyph only the word list
@@ -135,7 +136,17 @@ kind, file and font, previous/next, the outline with its baseline, advance and i
 occurrences with their renders and line context, the suggestions, and fields for the characters or
 their code points (`U+0647 U+0651`, `0647,0651`, `\u0647`, `#1607` for decimal). Decisions are
 resolved, unsure or ignore (not text), and can be reset. Keys: j/k next and previous, 1-9 take a
-suggestion, Enter saves, u unsure, i ignore, s skip.
+suggestion, Enter saves, u unsure, i ignore, s skip. On a phone the list and one glyph take turns on
+the screen: tap a glyph, swipe for the next or previous one, and go back with the List button or the
+phone's back button.
+
+`--keep-token` keeps the token in `DIR/token` (readable by you only), so the address stays the same
+and can be bookmarked; delete the file for a new one. `--host` listens on another address (your VPN
+address, to review from another device), `--allow-host` adds a name the browser may use for it (a
+VPN host name), and `--idle-minutes N` stops the server after N minutes without requests. Started
+by systemd socket activation, the server serves the socket systemd passes and ignores `--host` and
+`--port`. On Linux, `scripts/kurdpdf-review` installs systemd user units (`contrib/systemd/`) that
+start the dashboard on the first request and stop it when idle; see `docs/usage.md`.
 
 The folder (default `temp/review/`) holds `scans/` (one JSON per PDF, named by its SHA-256),
 `crops/`, `reviews.jsonl` (every decision, append-only, with the previous one), `labels.json`

@@ -325,6 +325,25 @@ def build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--host", default="127.0.0.1", help="address to listen on. Example: --host 127.0.0.1")
     sv.add_argument("--port", type=int, help="port (default 8766; 0 picks a free one). Example: --port 9000")
     sv.add_argument("--no-browser", action="store_true", help="do not open a browser. Example: --no-browser")
+    sv.add_argument(
+        "--keep-token",
+        action="store_true",
+        help="keep the token in DIR/token so the address stays the same between runs (bookmark it). "
+        "Delete the file for a new one. Example: --keep-token",
+    )
+    sv.add_argument(
+        "--allow-host",
+        action="append",
+        metavar="NAME",
+        help="another name the browser may use for this server, such as a VPN host name; repeatable. "
+        "Example: --allow-host laptop.vpn",
+    )
+    sv.add_argument(
+        "--idle-minutes",
+        type=int,
+        metavar="N",
+        help="stop after N minutes without requests (default: never). Example: --idle-minutes 30",
+    )
     rc = rv_sub.add_parser(
         "check",
         help="compare decisions with what the engine reads alone",

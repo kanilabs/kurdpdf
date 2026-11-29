@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+# Start and stop the KurdPDF glyph review dashboard as a systemd user service (Linux).
+#
+#   scripts/kurdpdf-review install [--host ADDR] [--port N] [--idle MIN] [--name HOST]...
+#   scripts/kurdpdf-review start | stop | status | url | logs | enable | disable | new-token | uninstall
+#
+# install  writes the user units (not started, not enabled) and links this script to ~/.local/bin
+# start    listens on the address; the dashboard starts when you open the link
+# stop     stops listening and stops the dashboard
+# status   shows whether it listens and whether the dashboard is running now
+# url      prints the link (with its token; a QR code too when qrencode is installed)
+# logs     shows the dashboard's last log lines
+# enable   listens from every login on (costs nothing until the link is opened); disable undoes it
+# new-token  makes a new token (old links stop working)
+# uninstall  stops it and removes the units and the link
+set -euo pipefail
+
+UNIT=kurdpdf-review
+SELF=$(readlink -f "${BASH_SOURCE[0]}")
+REPO=$(cd "$(dirname "$SELF")/.." && pwd)
+CONFIG=${XDG_CONFIG_HOME:-$HOME/.config}
+UNITS=$CONFIG/systemd/user
+SETTINGS=$CONFIG/kurdpdf/review.env
+DIR=$REPO/temp/review
+KURDPDF=$REPO/.venv/bin/kurdpdf
+PY=$REPO/.venv/bin/python
+
+die() { echo "kurdpdf-review: $*" >&2; exit 1; }
+sc() { systemctl --user "$@"; }
+load() {
+  [[ -f $SETTINGS ]] || die "not installed yet. Run: $SELF install"
+  # shellcheck source=/dev/null
+  source "$SETTINGS"
+}
+
+make_token() {
+  if [[ ! -s $DIR/token ]]; then
+    mkdir -p "$DIR"
+    (umask 077 && "$PY" -c 'import secrets; print(secrets.token_urlsafe(24))' > "$DIR/token")
+  fi
+}
+
+url() {
+  load
+  make_token
+  local shown=$HOST
+  [[ $HOST == 0.0.0.0 ]] && shown=$(hostname -I 2>/dev/null | awk '{print $1}')
+  [[ $shown == *:* ]] && shown="[$shown]"
+  local link="http://${shown:-127.0.0.1}:$PORT/?token=$(tr -d '\n' < "$DIR/token")"
+  echo "$link"
+  for name in $NAMES; do echo "http://$name:$PORT/?token=$(tr -d '\n' < "$DIR/token")"; done
+  if command -v qrencode >/dev/null && [[ -t 1 ]]; then qrencode -t ansiutf8 "$link"; fi
+}
+
+install() {
+  local host=127.0.0.1 port=8766 idle=30 names=""
+  while (($#)); do
+    case $1 in
+      --host) host=${2:?--host needs an address}; shift 2 ;;
+      --port) port=${2:?--port needs a number}; shift 2 ;;
+      --idle) idle=${2:?--idle needs minutes}; shift 2 ;;
+      --name) names="$names ${2:?--name needs a host name}"; shift 2 ;;
+      *) die "unknown option $1" ;;
+    esac
+  done
+  [[ $port =~ ^[0-9]+$ ]] && ((port > 0 && port < 65536)) || die "--port must be 1-65535"
+  [[ $idle =~ ^[0-9]+$ ]] || die "--idle must be whole minutes (0 = never stop)"
+  [[ $host =~ ^[0-9A-Fa-f.:]+$ ]] || die "--host must be an IP address (use --name for a host name)"
+  command -v systemctl >/dev/null || die "systemd is needed; run it by hand: kurdpdf review serve --keep-token"
+  if [[ ! -x $KURDPDF ]]; then
+    command -v uv >/dev/null || die "$KURDPDF is missing; run uv sync in $REPO"
+    (cd "$REPO" && uv sync -q)
+  fi
+  local listen=$host:$port allow=""
+  [[ $host == *:* ]] && listen="[$host]:$port"
+  for name in $names; do allow="$allow --allow-host $name"; done
+  mkdir -p "$UNITS" "$(dirname "$SETTINGS")"
+  sed -e "s|@LISTEN@|$listen|" "$REPO/contrib/systemd/$UNIT.socket" > "$UNITS/$UNIT.socket"
+  sed -e "s|@REPO@|$REPO|" -e "s|@KURDPDF@|$KURDPDF|" -e "s|@DIR@|$DIR|" -e "s|@IDLE@|$idle|" \
+    -e "s|@ALLOW@|$allow|" "$REPO/contrib/systemd/$UNIT.service" > "$UNITS/$UNIT.service"
+  printf 'HOST=%q\nPORT=%q\nNAMES=%q\n' "$host" "$port" "${names# }" > "$SETTINGS"
+  make_token
+  sc daemon-reload
+  if sc is-active -q "$UNIT.socket"; then sc stop "$UNIT.service" "$UNIT.socket"; sc start "$UNIT.socket"; fi
+  if [[ -d $HOME/.local/bin ]]; then ln -sf "$SELF" "$HOME/.local/bin/kurdpdf-review"; fi
+  echo "Installed (listens on $listen, stops after ${idle} idle minutes; 0 = never)."
+  [[ $host == 127.0.0.1 || $host == ::1 ]] && {
+    echo "Only this computer can open it. For the VPN, install again with your VPN address:"
+    ip -brief -4 addr 2>/dev/null | awk '$1 !~ /^(lo|docker|br-|veth|virbr|vmnet)/ {print "  " $1 "  " $3}' || true
+    echo "  kurdpdf-review install --host <VPN address>"
+  }
+  [[ $host == 0.0.0.0 || $host == :: ]] && echo "Warning: listens on every network (cafe Wi-Fi too); prefer the VPN address."
+  echo "Start it with: kurdpdf-review start"
+}
+
+status() {
+  load
+  local sock svc
+  sock=$(sc is-active "$UNIT.socket" || true)
+  svc=$(sc is-active "$UNIT.service" || true)
+  case $sock in
+    active) echo "listening on $HOST:$PORT" ;;
+    *) echo "stopped (start it with: kurdpdf-review start)" ;;
+  esac
+  [[ $svc == active ]] && echo "dashboard: running" || { [[ $sock == active ]] && echo "dashboard: asleep, starts when you open the link"; }
+  [[ $(sc is-enabled "$UNIT.socket" 2>/dev/null || true) == enabled ]] && echo "starts at login: yes" || echo "starts at login: no"
+}
+
+case ${1:-} in
+  install) shift; install "$@" ;;
+  start) load; sc start "$UNIT.socket"; echo "Listening. Open:"; url ;;
+  stop) load; sc stop "$UNIT.socket" "$UNIT.service"; echo "Stopped." ;;
+  restart) load; sc stop "$UNIT.service" "$UNIT.socket"; sc start "$UNIT.socket"; echo "Restarted." ;;
+  status) status ;;
+  url) url ;;
+  logs) journalctl --user -u "$UNIT.service" -n "${2:-50}" --no-pager ;;
+  enable) load; sc enable --now "$UNIT.socket"; echo "Listens from every login on (the dashboard still runs only when used)." ;;
+  disable) load; sc disable "$UNIT.socket"; echo "No longer starts at login (still running until: kurdpdf-review stop)." ;;
+  new-token) load; rm -f "$DIR/token"; make_token; sc stop "$UNIT.service" 2>/dev/null || true; echo "New link:"; url ;;
+  uninstall)
+    sc disable --now "$UNIT.socket" 2>/dev/null || true
+    sc stop "$UNIT.service" 2>/dev/null || true
+    rm -f "$UNITS/$UNIT.socket" "$UNITS/$UNIT.service" "$SETTINGS"
+    [[ -L $HOME/.local/bin/kurdpdf-review ]] && rm -f "$HOME/.local/bin/kurdpdf-review"
+    sc daemon-reload
+    echo "Removed. (The token and your decisions stay in $DIR.)" ;;
+  *) sed -n '2,15p' "$SELF" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

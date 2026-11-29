@@ -178,3 +178,10 @@ First release.
   append-only log and `labels.json` under `temp/review/`. `--review-labels` reads those outlines
   with source `review`; `review check` tells whether the engine alone agrees with each decision.
   A batch scan with `--pages` beyond a short file's length scans the pages that file has.
+- Review dashboard on phones: the list and one glyph take turns on narrow screens (back button,
+  swipe for next and previous, sticky save bar, touch-sized controls, tables scroll inside their
+  box). `review serve --keep-token` keeps one bookmarkable address, `--allow-host` accepts a VPN
+  host name, `--idle-minutes` stops an unused server, and systemd socket activation is supported.
+  `scripts/kurdpdf-review` (install, start, stop, status, url, enable, logs, new-token, uninstall)
+  runs it as a systemd user service that starts on the first request and stops when idle
+  (`contrib/systemd/`).

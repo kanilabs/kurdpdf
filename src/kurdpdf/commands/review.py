@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import os
+import re
+import secrets
+import socket
 import webbrowser
 from collections import Counter
 from pathlib import Path
@@ -53,29 +57,79 @@ def _scan(args, cfg, out: Output, store: ReviewStore) -> int:
     return 1 if failed else 0
 
 
+def kept_token(path: Path) -> str:
+    """The token saved at ``path`` (readable by the owner only), made the first time."""
+    try:
+        token = path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        token = ""
+    if re.fullmatch(r"[A-Za-z0-9_-]{32,}", token):
+        try:
+            os.chmod(path, 0o600)
+        except OSError:
+            pass
+        return token
+    token = secrets.token_urlsafe(24)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(token + "\n")
+    return token
+
+
+def systemd_socket() -> socket.socket | None:
+    """The listening socket systemd passed (socket activation), or None."""
+    if os.environ.get("LISTEN_PID") != str(os.getpid()) or os.environ.get("LISTEN_FDS") != "1":
+        return None
+    for name in ("LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"):
+        os.environ.pop(name, None)
+    return socket.socket(fileno=3)
+
+
 def _serve(args, out: Output, store: ReviewStore) -> int:
     from ..review.server import ReviewApp, ReviewHandler
     from ..web import Server
 
     if args.port is not None and not 0 <= args.port <= 65535:
         raise InputError(f"--port must be a whole number from 0 to 65535, not {args.port}")
+    if args.idle_minutes is not None and args.idle_minutes < 0:
+        raise InputError(f"--idle-minutes must be 0 or more, not {args.idle_minutes}")
     store.init()
+    token = kept_token(store.root / "token") if args.keep_token else None
+    listen = systemd_socket()
+    idle = args.idle_minutes * 60 if args.idle_minutes else None
     app = ReviewApp(store)
     try:
-        server = Server(app, args.host, args.port if args.port is not None else 8766, handler=ReviewHandler)
+        server = Server(
+            app,
+            args.host,
+            args.port if args.port is not None else 8766,
+            token=token,
+            handler=ReviewHandler,
+            allow_hosts=args.allow_host or (),
+            listen_socket=listen,
+            idle_timeout=idle,
+        )
     except OSError as exc:
         raise InputError(
             f"cannot listen on {args.host}:{args.port}: {exc.strerror or exc}",
             "Pick another port: kurdpdf review serve --port 0",
         ) from None
+    host = str(server.server_address[0])
     try:
-        if args.host.strip("[]") not in {n.strip("[]") for n in LOCAL_NAMES}:
-            out.warn(f"listening on {args.host}: anyone who can reach this address and has the token can review")
-        out.text(f"KurdPDF review: {server.url}")
-        out.info(f"Store: {store.root}. Press Ctrl-C to stop.")
-        if not args.no_browser:
+        if host.strip("[]") not in {n.strip("[]") for n in LOCAL_NAMES}:
+            out.warn(f"listening on {host}: anyone who can reach this address and has the token can review")
+        if listen is None:
+            out.text(f"KurdPDF review: {server.url}")
+        else:  # the journal is no place for the token
+            out.text(f"KurdPDF review: {server.url.split('?')[0]} (started by systemd; the link: kurdpdf-review url)")
+        stop = f"Stops after {args.idle_minutes} idle minutes" if idle else "Press Ctrl-C to stop"
+        out.info(f"Store: {store.root}. {stop}.")
+        if not args.no_browser and listen is None:
             webbrowser.open(server.url)
         server.serve_forever()
+        if server.idle_stopped:
+            out.info(f"stopped after {args.idle_minutes} minutes without requests")
     except KeyboardInterrupt:
         out.info("stopped")
     finally:

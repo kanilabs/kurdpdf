@@ -124,6 +124,10 @@ COMPOSE = {
     "below": {"ر": "ڕ"},
     "above": {"ل": "ڵ", "و": "ۆ", "ی": "ێ", "ي": "ێ"},
 }
+# a v typed on the other side of a letter that takes it on one side only (_wrong_side): ر with
+# the v above is ڒ, which the text layer reads ڕ; Unicode has no ل with a v below, so it is ڵ
+WRONG_SIDE = {"above": {"ر": "ڒ"}, "below": {"ل": "ڵ"}}
+WRONG_SIDE_SHARE = 0.75  # of the mark's ink width drawn over the letter's ink
 
 
 @dataclass(slots=True)
@@ -486,6 +490,8 @@ def compose_marks(
     other copy's v) is skipped when nothing in it is left to change. A mark left over whose ink
     covers a mark of the same side composed in this call (``DOUBLED_SHARE`` of each ink) is that
     mark typed twice (028 draws the v of ڕ in two glyphs at one place) and becomes a part too.
+    A mark on the other side of a letter that takes a v on one side only, drawn over its ink, is a
+    slip of the typist (``WRONG_SIDE``: پڒ, بەڵام with the v under لا in 026).
 
     On a ligature with more than one letter the mark could change (Ali-K's لي with the v of ێ),
     the letter under the mark's ink takes it when ``ink`` gives ink boxes: a ligature draws its
@@ -516,6 +522,10 @@ def compose_marks(
             if key <= best_key:
                 best, best_key = b, key
         options = [i for i, ch in enumerate(best.chars) if ch in table] if best else []
+        if not options and ink is not None and best is not None and _over(m, best, ink):
+            wrong = WRONG_SIDE[kind]
+            if any(ch in wrong for ch in best.chars) and id(best) not in taken:
+                table, options = wrong, [i for i, ch in enumerate(best.chars) if ch in wrong]
         if not options and ink is not None and (near := _taker_beside(m, table, glyphs, ink, taken)) is not None:
             best, options = near, [i for i, ch in enumerate(near.chars) if ch in table]
         i = _letter_under(m, best, options, ink) if len(options) > 1 and ink else (options[0] if options else None)
@@ -533,6 +543,14 @@ def compose_marks(
             continue
         m.chars, m.source, m.confidence, m.form, m.alternatives = "", "legacy", letter.confidence, "part", ()
     return left
+
+
+def _over(mark: Glyph, letter: Glyph, ink: Callable) -> bool:
+    """Whether ``WRONG_SIDE_SHARE`` of the mark's ink width lies over the letter's ink."""
+    m, b = ink(mark), ink(letter)
+    if m is None or b is None or m[2] <= m[0]:
+        return False
+    return min(m[2], b[2]) - max(m[0], b[0]) >= WRONG_SIDE_SHARE * (m[2] - m[0])
 
 
 def _doubled(mark: Glyph, kind: str, composed: list[tuple[Glyph, str, Glyph]], ink: Callable) -> Glyph | None:

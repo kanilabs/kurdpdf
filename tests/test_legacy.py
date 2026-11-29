@@ -353,6 +353,21 @@ def test_mark_typed_twice_over_a_composed_mark_is_part_of_its_letter():
     assert compose_marks([(a, "below"), (b, "below")], [reh2, a, b], lambda g: inks.get(id(g))) == 1
 
 
+def test_v_typed_on_the_wrong_side_of_a_one_sided_letter():
+    # 026: the v drawn above ر (پڒ, which the text layer reads پڕ) and under لا (بەڵام)
+    def run(kind, chars, form, letter_ink, mark_ink):
+        letter, mark = _legacy(chars, 10, form), _legacy("", 10, "mark")
+        inks = {id(letter): letter_ink, id(mark): mark_ink}
+        return compose_marks([(mark, kind)], [letter, mark], lambda g: inks.get(id(g))), letter.chars, mark.form
+
+    assert run("above", "ر", "fina", (129.4, 92.3, 135.8, 98.6), (130.5, 87.3, 133.0, 90.2)) == (0, "ڒ", "part")
+    assert run("below", "لا", "liga", (406.6, 76.1, 411.8, 83.6), (406.3, 86.7, 408.8, 89.5)) == (0, "ڵا", "part")
+    # beside the letter's ink, not over it: unread
+    assert run("above", "ر", "fina", (129.4, 92.3, 135.8, 98.6), (135.0, 87.3, 137.5, 90.2))[0] == 1
+    # a letter that takes no v either way keeps it unread
+    assert run("above", "د", "isol", (129.4, 92.3, 135.8, 98.6), (130.5, 87.3, 133.0, 90.2))[0] == 1
+
+
 def test_marks_of_text_drawn_twice_go_to_their_own_copy():
     # fake bold: the same ی + v drawn again 0.3 pt lower at the same x; each v belongs to the ی of
     # its own copy, or one ی takes both marks and the other stays ی

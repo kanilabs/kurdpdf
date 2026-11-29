@@ -23,6 +23,8 @@ First release.
   run in یەکیـــک).
   A legacy mark typed twice at one place is read once (028's doubled v of ڕ), and kashidas that
   stretch a letter keep its mark in reach however long the run (021's مێــــک).
+  A v typed on the wrong side of ر or ل composes with it: ر with the v above is kept as ڒ in the
+  resolved text and read ڕ in the text layer; ل with the v below reads ڵ (بەڵام).
   Marks that a font draws by raising their origin (KFGQPC KSA) join their letter's line instead of
   making a line of their own, and a mark glyph that the PDF's map names as a letter (KFGQPC's
   fatha written as ا, shadda with fatha as ه) reads as the mark the font itself draws with it.

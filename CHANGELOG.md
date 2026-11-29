@@ -125,6 +125,9 @@ First release.
   pages) are read as regions of their own: a sidebar follows the text beside it, and book pages on
   one sheet no longer interleave. Two wide columns whose lines start at one edge are read as two
   book pages even when their margins leave a wide gap.
+- Text painted over with an opaque box is left out like invisible text, after checking the page
+  render: a running head drawn twice with a white box over one copy no longer reads as two
+  interleaved copies.
   Two-letter words and marks alone do not make a page count as typed that way (Arabic chains of
   narrators).
   A word that already holds a letter only Sorani writes (ە ێ ۆ ڕ ڵ ڤ) reads its stand-ins on any

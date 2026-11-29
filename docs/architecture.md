@@ -25,7 +25,9 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    (glyph ID, ToUnicode value, font, position, box). Each font program is loaded with HarfBuzz
    (`glyphs/faces.py`), each distinct glyph gets an outline fingerprint once per document
    (`glyphs/fingerprint.py`), and each font gets a class (C1–C6, latin, unused) from its map, its
-   program and what it draws.
+   program and what it draws. Glyphs that an opaque filled rectangle drawn later covers, and whose
+   box shows only that fill's colour in a render, are invisible like render mode 3 text
+   (`runs.hidden_chars`).
 3. **Map checks** (`glyphs/gsub.py`): a ToUnicode map that disagrees with the joining forms in the
    font's own GSUB table turns a C1 font into C2.
 4. **Legacy tables** (`glyphs/legacy.py`): C4 fonts are matched to a shipped family table by

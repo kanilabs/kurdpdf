@@ -274,6 +274,9 @@ edge, and not rhymed. Two columns at least 20 font sizes wide whose lines start 
 are book pages and are split at any distance. Otherwise they are read across, so a poem set in two
 halves and a table without ruling lines stay whole.
 
+Text the reader cannot see is left out: invisible text (an OCR layer) and text painted over with
+an opaque box drawn after it, when the page render shows only the box there.
+
 A drawn frame that holds two lines or more, with no text outside running into it or on along its
 lines (the framed columns of a table share their rows, so they are not regions), is read as a
 region of its own (a text box, or one half of a sheet printed with several

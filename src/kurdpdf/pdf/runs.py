@@ -19,6 +19,10 @@ from ..model import Glyph
 
 SUBSET_TAG = re.compile(r"^([A-Z]{6})\+")
 INVISIBLE_SPAN = 3  # text trace span type for render mode 3 (e.g. an OCR layer)
+COVER_EDGE = 1.0  # points a covered glyph's box may reach past the opaque fill drawn over it
+COVER_ZOOM = 2.0  # render scale for checking that covered glyphs leave no ink
+COVER_SEEN = 1 / 3  # share of a covered glyph's box that visible glyphs may not overlap
+COVER_FLAT = 32  # largest difference of a colour channel between the render and the fill over a glyph
 
 
 def split_subset(basefont: str) -> tuple[str | None, str]:
@@ -138,6 +142,175 @@ def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
     return max(pool, key=lambda f: _span_score(f, chars, span["size"], ink=bool(named)))
 
 
+Fill = tuple[int, tuple[float, float, float, float], tuple[int, int, int]]
+
+
+def _rgb(color) -> tuple[int, int, int] | None:
+    """A drawing's fill colour as 0-255 RGB (gray and CMYK converted), or None."""
+    if not isinstance(color, (tuple, list)):
+        return None
+    if len(color) == 1:
+        color = (color[0],) * 3
+    elif len(color) == 4:
+        c, m, y, k = color
+        color = ((1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k))
+    return tuple(round(v * 255) for v in color) if len(color) == 3 else None
+
+
+def opaque_fills(page: pymupdf.Page) -> list[Fill]:
+    """(drawing order, rectangle, colour) of the opaque filled rectangles on ``page``, unrotated.
+
+    Text that such a fill covers and that was drawn before it is hidden from the reader (050 draws a
+    running head twice and paints a white box over each copy); it is treated as invisible text. A
+    fill is cut to the clip paths around it, and a fill inside a transparency group is skipped: the
+    group may carry a soft mask (text drawn as a gradient through its own outline) that the drawing
+    list does not show.
+    """
+    fills = []
+    stack: list[dict] = []  # enclosing clips and groups
+    for d in page.get_drawings(extended=True):
+        level = d.get("level", 0)
+        while stack and stack[-1].get("level", 0) >= level:
+            stack.pop()
+        kind = d.get("type") or ""
+        if kind in ("clip", "group"):
+            stack.append(d)
+            continue
+        items = d.get("items") or ()
+        if (
+            "f" not in kind
+            or _rgb(d.get("fill")) is None
+            or (d.get("fill_opacity") is not None and d["fill_opacity"] < 1)
+            or len(items) != 1
+            or items[0][0] not in ("re", "qu")
+            or any(e.get("type") == "group" for e in stack)
+        ):
+            continue
+        r = pymupdf.Rect(d["rect"])
+        for e in stack:
+            if e.get("scissor") is not None:
+                r &= pymupdf.Rect(e["scissor"])
+        if not r.is_empty:
+            fills.append((d.get("seqno", -1), (r.x0, r.y0, r.x1, r.y1), _rgb(d["fill"])))
+    return fills
+
+
+def _covered(bbox, seqno: int, fills) -> bool:
+    """True when an opaque fill drawn after ``seqno`` covers all of ``bbox``."""
+    x0, y0, x1, y1 = bbox
+    e = COVER_EDGE
+    return any(
+        n > seqno and fx0 - e <= x0 and fy0 - e <= y0 and x1 <= fx1 + e and y1 <= fy1 + e
+        for n, (fx0, fy0, fx1, fy1), _ in fills
+    )
+
+
+def _painted(pix: pymupdf.Pixmap, box: pymupdf.IRect, near: list[tuple], paint: list[tuple]) -> bool:
+    """True when ``box`` renders as the fills in ``paint`` (pixel box, colour; in drawing order).
+
+    Pixels under the visible glyph boxes in ``near``, on a fill's edge (anti-aliased) or under no
+    fill are not compared, and at least ``COVER_SEEN`` of the box must be compared.
+    """
+    samples, n, stride = pix.samples_mv, pix.n, pix.stride
+    seen = 0
+    for y in range(box.y0, box.y1):
+        segs = [(box.x0, box.x1, None)]  # colour runs on this row, painted fill by fill
+        for (fx0, fy0, fx1, fy1), color in paint:
+            if not fy0 <= y < fy1:
+                continue
+            edge = y in (fy0, fy1 - 1)
+            for a0, a1, col in ((fx0, fx1, None if edge else color), (fx0, fx0 + 1, None), (fx1 - 1, fx1, None)):
+                segs = [
+                    part
+                    for s0, s1, old in segs
+                    for part in ((s0, min(s1, a0), old), (max(s0, a0), min(s1, a1), col), (max(s0, a1), s1, old))
+                    if part[0] < part[1]
+                ]
+        for r in near:
+            if r[1] <= y < r[3]:
+                segs = [
+                    part
+                    for s0, s1, old in segs
+                    for part in (
+                        (s0, min(s1, r[0]), old),
+                        (max(s0, r[0]), min(s1, r[2]), None),
+                        (max(s0, r[2]), s1, old),
+                    )
+                    if part[0] < part[1]
+                ]
+        for x0, x1, color in segs:
+            if color is None:
+                continue
+            row = samples[(y - pix.y) * stride + (x0 - pix.x) * n : (y - pix.y) * stride + (x1 - pix.x) * n]
+            for k in range(min(n, 3)):
+                part = row[k::n]
+                if max(part) - color[k] > COVER_FLAT or color[k] - min(part) > COVER_FLAT:
+                    return False
+            seen += x1 - x0
+    # too little of the box left to compare (visible glyphs drawn on it): not confirmed
+    return seen >= COVER_SEEN * box.width * box.height
+
+
+def hidden_chars(page: pymupdf.Page, spans: list[dict]) -> set[tuple[int, int]]:
+    """(span, char) indexes of glyphs an opaque fill drawn later hides from the reader.
+
+    The trace's drawing order is not always right (002 draws visible callout text over white boxes
+    and the trace puts the text first), so each covered glyph is checked in the page render too: its
+    box, without the boxes of glyphs that stay visible (a third of it at least), must render in the
+    colours of the fills drawn over it. A covered space goes with the nearest glyph before it in its
+    span (after it at the start), so a page whose boxes cover only spaces is not rendered.
+    """
+    fills = opaque_fills(page)
+    if not fills:
+        return set()
+    covered = {
+        (i, j)
+        for i, span in enumerate(spans)
+        if span.get("type") != INVISIBLE_SPAN
+        for j, c in enumerate(span["chars"])
+        if _covered(c[3], span.get("seqno", -1), fills)
+    }
+    if not any(spans[i]["chars"][j][0] > 32 for i, j in covered):
+        return set()
+    to_pixels = page.rotation_matrix * pymupdf.Matrix(COVER_ZOOM, COVER_ZOOM)
+    area = pymupdf.Rect()
+    for i, j in covered:
+        area |= spans[i]["chars"][j][3]
+    shown = [  # visible glyphs that may overlap a covered one, as pixel boxes
+        tuple((pymupdf.Rect(c[3]) * to_pixels).irect)
+        for i, span in enumerate(spans)
+        if span.get("type") != INVISIBLE_SPAN
+        for j, c in enumerate(span["chars"])
+        if c[0] > 32 and (i, j) not in covered and area.intersects(c[3])
+    ]
+    pix = page.get_pixmap(matrix=pymupdf.Matrix(COVER_ZOOM, COVER_ZOOM), alpha=False)
+    hidden: set[tuple[int, int]] = set()
+    for i, j in sorted(covered):
+        c = spans[i]["chars"][j]
+        if c[0] <= 32:
+            continue
+        box = (pymupdf.Rect(c[3]) * to_pixels).irect & pix.irect
+        if box.is_empty:
+            continue
+        x0, y0, x1, y1 = box
+        near = [r for r in shown if r[0] < x1 and x0 < r[2] and r[1] < y1 and y0 < r[3]]
+        seqno = spans[i].get("seqno", -1)
+        paint = [(tuple((pymupdf.Rect(r) * to_pixels).irect), col) for n, r, col in fills if n > seqno]
+        paint = [(r, col) for r, col in paint if r[0] < x1 and x0 < r[2] and r[1] < y1 and y0 < r[3]]
+        if _painted(pix, box, near, paint):
+            hidden.add((i, j))
+    for i, j in covered:
+        chars = spans[i]["chars"]
+        if chars[j][0] > 32:
+            continue
+        inked = [k for k in range(j - 1, -1, -1) if chars[k][0] > 32] or [
+            k for k in range(j + 1, len(chars)) if chars[k][0] > 32
+        ]
+        if inked and (i, inked[0]) in hidden:
+            hidden.add((i, j))
+    return hidden
+
+
 def page_glyphs(
     page: pymupdf.Page,
     fonts: dict[int, PdfFont],
@@ -155,7 +328,12 @@ def page_glyphs(
     glyphs: list[Glyph] = []
     unmatched: set[str] = set()
     pno = page.number + 1
-    for span in page.get_texttrace():
+    spans = page.get_texttrace()
+    try:
+        hidden_at = hidden_chars(page, spans) if spans else set()
+    except Exception:  # hidden-text detection is optional; the glyphs stay visible
+        hidden_at = set()
+    for si, span in enumerate(spans):
         font = match_span_font(span, on_page)
         if font is None:
             unmatched.add(span["font"])
@@ -165,21 +343,22 @@ def page_glyphs(
         if isinstance(color, (tuple, list)) and len(color) == 3:
             color_int = (round(color[0] * 255) << 16) | (round(color[1] * 255) << 8) | round(color[2] * 255)
         first = len(glyphs)
-        for cp, gid, origin, bbox in span["chars"]:
+        for ci, (cp, gid, origin, bbox) in enumerate(span["chars"]):
+            hidden = invisible or (si, ci) in hidden_at
             if rotation is not None:
                 origin, bbox = pymupdf.Point(origin) * rotation, pymupdf.Rect(bbox) * rotation
             ch = chr(cp) if cp >= 0 else ""
             if gid < 0 and len(glyphs) > first and ch:
                 # more characters of the previous glyph's ToUnicode value (a ligature such as لا)
                 glyphs[-1].unicode += ch
-                if font is not None and collect and not invisible:
+                if font is not None and collect and not hidden:
                     font.chars.append(ch)
                 continue
             fp = None
             if font is not None:
                 if font.face is not None and gid >= 0:
                     fp = cache.get(font.xref, font.face.font, gid, font.face.upem)
-                if collect and not invisible:
+                if collect and not hidden:
                     font.pages.add(pno)
                     font.chars.append(ch)
                     font.gids.add(gid)
@@ -194,7 +373,7 @@ def page_glyphs(
                     bbox=tuple(round(v, 2) for v in bbox),
                     size=round(span["size"], 2),
                     color=color_int,
-                    invisible=invisible,
+                    invisible=hidden,
                     fingerprint=fp,
                 )
             )

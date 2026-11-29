@@ -251,6 +251,17 @@ def test_imposed_pages_and_sidebar_are_read_in_order():
     assert at["هەیــە و ئــەو"] < at["❑ سێ"] < at["تووشبوون بگرێ"] < at["پێست تووش دەکات"]
 
 
+def test_running_head_under_white_boxes_is_hidden():
+    # corpus/050 draws the running head twice, a few points apart, and paints a white box over each
+    # copy on page 6 (over one copy on page 8); the hidden copies interleaved with the shown one
+    path = next((REAL_PDFS / "corpus").glob("050_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/050 is not available")
+    pages = KurdPDF(path, ocr="never").extract(pages=[6, 8]).pages
+    assert "مرواری" not in pages[0].resolved and "لەلبەن" not in pages[0].resolved
+    assert pages[1].resolved.splitlines()[0].startswith("لە بنی دەریا.. مرواری")
+
+
 def test_line_drawn_twice_in_two_fonts_is_read_once():
     # corpus/030: the title line is drawn twice in place, once in a subset without outlines
     path = next((REAL_PDFS / "corpus").glob("030_*.pdf"), None)

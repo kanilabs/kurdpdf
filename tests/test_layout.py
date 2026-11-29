@@ -241,3 +241,52 @@ def test_frame_with_one_line_and_spaces_is_no_region():
     head = [glyph("د", x, y=40) for x in range(100, 200, 6)]
     assert _frames(text + head + [glyph(" ", 120, y=55)], [(90, 25, 210, 60)]) == []
     assert len(_frames(text + head + [glyph("د", 120, y=55)], [(90, 25, 210, 60)])) == 1
+
+
+def _covered_pdf(path, *, cover_after: bool, group: bool = False):
+    """A heading drawn twice, once under an opaque white box (050's running head), body text below."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    if not cover_after:
+        page.draw_rect(pymupdf.Rect(60, 40, 300, 80), color=None, fill=(1, 1, 1))
+    page.insert_text((72, 62), "Hidden heading", fontname="helv", fontsize=12)
+    if cover_after:
+        if group:  # a box behind a transparency group (it may carry a soft mask): not trusted
+            page.draw_rect(pymupdf.Rect(60, 40, 300, 80), color=None, fill=(1, 1, 1), fill_opacity=0.999)
+        else:
+            page.draw_rect(pymupdf.Rect(60, 40, 300, 80), color=None, fill=(1, 1, 1))
+    page.insert_text((77, 120), "Shown heading", fontname="helv", fontsize=12)
+    page.insert_text((72, 200), "Body text stays", fontname="helv", fontsize=12)
+    doc.save(path)
+    return path
+
+
+def test_text_under_an_opaque_box_drawn_later_is_invisible(tmp_path):
+    page = KurdPDF(_covered_pdf(tmp_path / "c.pdf", cover_after=True), ocr="never").extract().pages[0]
+    assert "Hidden" not in page.resolved
+    assert "Shown heading" in page.resolved and "Body text stays" in page.resolved
+
+
+def test_text_drawn_over_a_box_stays_visible(tmp_path):
+    page = KurdPDF(_covered_pdf(tmp_path / "v.pdf", cover_after=False), ocr="never").extract().pages[0]
+    assert "Hidden heading" in page.resolved
+
+
+def test_translucent_box_does_not_hide_text(tmp_path):
+    page = KurdPDF(_covered_pdf(tmp_path / "t.pdf", cover_after=True, group=True), ocr="never").extract().pages[0]
+    assert "Hidden heading" in page.resolved
+
+
+def test_hidden_chars_needs_a_flat_render(tmp_path):
+    """The drawing order says covered, but ink shows in the render: the glyph is kept."""
+    from kurdpdf.pdf import runs
+
+    doc = pymupdf.open(_covered_pdf(tmp_path / "c.pdf", cover_after=True))
+    page = doc[0]
+    spans = page.get_texttrace()
+    assert runs.hidden_chars(page, spans)  # the heading under the box
+    page.insert_text((72, 62), "INKDRAWNONTOPOFIT", fontname="helv", fontsize=12)  # after the box, no gaps
+    spans = page.get_texttrace()
+    hidden = runs.hidden_chars(page, spans)
+    first = next(i for i, s in enumerate(spans) if "".join(chr(c[0]) for c in s["chars"]).startswith("Hidden"))
+    assert not any(i == first and spans[i]["chars"][j][0] > 32 for i, j in hidden)

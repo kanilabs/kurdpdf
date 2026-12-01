@@ -3,23 +3,65 @@
 KurdPDF needs Python 3.14 or newer. Every dependency (PyMuPDF, uharfbuzz, zimankit, python-docx,
 rich, Pillow) installs from wheels; there is nothing to compile.
 
-## From PyPI
+## With uv (recommended)
+
+[uv](https://docs.astral.sh/uv/) installs Python 3.14 for you if it is missing.
 
 ```sh
-pipx install kurdpdf          # or: uv tool install kurdpdf
+curl -LsSf https://astral.sh/uv/install.sh | sh     # once; Windows: see the uv docs
+uv tool install kurdpdf                             # the kurdpdf command, in its own environment
 kurdpdf --version
+uv tool upgrade kurdpdf                             # later, for a new release
 ```
 
-As a library: `pip install kurdpdf`. To import word lists in Parquet format, add the extra:
-`pip install 'kurdpdf[lexicon]'`.
+Run it once without installing: `uvx kurdpdf book.pdf`.
+
+### As a library in your own project
+
+```sh
+uv init my-kurdish-tool && cd my-kurdish-tool       # new project with pyproject.toml
+uv add kurdpdf                                      # or: uv add 'kurdpdf[lexicon]' for Parquet word lists
+uv run python -c "from kurdpdf import KurdPDF; print(KurdPDF('book.pdf').extract().pages[0].best_text()[:200])"
+```
+
+### In a plain virtual environment
+
+```sh
+uv venv --python 3.14          # creates .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+uv pip install kurdpdf
+```
+
+## With pipx or pip
+
+```sh
+pipx install kurdpdf
+pip install kurdpdf            # inside a virtual environment
+```
 
 ## From source
 
 ```sh
 git clone https://github.com/0xdolan/kurdpdf.git && cd kurdpdf
-uv sync                      # creates .venv with the locked versions
+uv sync                      # creates .venv with the locked versions and the dev tools
 uv run kurdpdf --help
+uv run pytest                # tests
 ```
+
+## Fonts for the exported files
+
+DOCX, ODT, RTF, HTML, LaTeX and EPUB name **Sahel** for Kurdish text and **Manrope** for Latin
+text (`--font NAME` changes the Kurdish one). Install them so Word, LibreOffice and LaTeX show the
+text as intended; otherwise the application substitutes another font. Both are free (SIL Open
+Font License): Sahel from github.com/rastikerdar/sahel-font, Manrope from Google Fonts. On Linux,
+copy the `.ttf` files to `~/.local/share/fonts` and run `fc-cache -f`. The web page uses the same
+fonts when they are installed and lets you pick others.
+
+## AI coding agents
+
+`kurdpdf skill install` copies the ckb-pdf-to-text skill into `~/.claude/skills`, so Claude Code
+knows how to diagnose and convert Kurdish PDFs in every project (`--project` for one project,
+`--to DIR` for another agent's skills folder).
 
 ## After installing
 

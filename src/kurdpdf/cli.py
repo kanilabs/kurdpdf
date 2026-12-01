@@ -1,7 +1,9 @@
 """Command-line interface (PRD FR-90 to FR-95). argparse only.
 
-Help levels: ``kurdpdf -h`` (overview, one example), ``kurdpdf <command> -h`` (every option with
-an example), ``kurdpdf manual`` (the full manual shipped in the wheel).
+Help levels: ``kurdpdf -h`` (overview with examples), ``kurdpdf <command> -h`` or
+``kurdpdf help <command> [<action>]`` (every option with an example), ``kurdpdf manual`` (the full
+manual shipped in the wheel). On a terminal, help is coloured with rich; ``NO_COLOR`` or a pipe
+gives the plain argparse text.
 """
 
 from __future__ import annotations
@@ -9,6 +11,7 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import re
 import sys
 import traceback
 from importlib import resources
@@ -21,7 +24,9 @@ from .errors import KurdPDFError, PasswordError
 from .output import Output
 from .text.orthography import RULES
 
-COMMANDS = ("convert", "inspect", "atlas", "lexicon", "web", "review", "manual")
+COMMANDS = ("convert", "inspect", "pages", "atlas", "lexicon", "web", "review", "skill", "help", "manual")
+HELP_HEADING = re.compile(r"^(?:[A-Za-z][\w ,()-]*:|usage:)")
+HELP_OPTION = re.compile(r"(?<![\w-])(-{1,2}[A-Za-z][\w-]*)")
 
 EXIT_CODES = """exit codes:
   0  success
@@ -57,6 +62,39 @@ def _formats(value: str) -> list[str]:
     if bad:
         raise argparse.ArgumentTypeError(f"unknown format {bad[0]!r}; available: {', '.join(FORMATS)}, all")
     return items
+
+
+class HelpParser(argparse.ArgumentParser):
+    """argparse with help coloured by rich on a terminal: headings, options, example commands."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        kwargs.setdefault("formatter_class", argparse.RawDescriptionHelpFormatter)
+        super().__init__(*args, **kwargs)
+
+    def print_help(self, file=None) -> None:
+        text = self.format_help()
+        stream = file or sys.stdout
+        if "NO_COLOR" in os.environ or not getattr(stream, "isatty", lambda: False)():
+            stream.write(text)
+            return
+        from rich.console import Console
+        from rich.text import Text
+
+        console = Console(file=stream, highlight=False, soft_wrap=True)
+        for raw in text.splitlines():
+            styled = Text.from_ansi(raw)  # Python 3.14 argparse colours usage and options itself
+            line = styled.plain
+            stripped = line.lstrip()
+            if HELP_HEADING.match(line):
+                styled.stylize("bold #FEBD11", 0, line.index(":") + 1)
+            if stripped.startswith(("kurdpdf ", "uv ", "pipx ", "pip ")):
+                styled.stylize("green")
+                if "#" in line:
+                    styled.stylize("dim", line.index("#"))
+            else:
+                styled.highlight_regex(HELP_OPTION, "cyan")
+                styled.highlight_regex(r"Example: .*$", "green")
+            console.print(styled)
 
 
 def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
@@ -134,13 +172,12 @@ def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = HelpParser(
         prog="kurdpdf",
-        description="Convert Central Kurdish (Sorani) PDFs to text, Markdown, DOCX and JSON. "
-        "Glyphs are identified with HarfBuzz, not only from the PDF's text layer.",
-        epilog="example:\n  kurdpdf book.pdf            # writes book.txt next to the PDF\n\n"
-        "More: kurdpdf <command> -h, or kurdpdf manual\n\n" + EXIT_CODES,
-        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description="Convert Central Kurdish (Sorani) PDFs to TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, "
+        "EPUB and JSON, and cut, merge, turn or render their pages. Glyphs are identified with HarfBuzz, "
+        "not only from the PDF's text layer.",
+        epilog=OVERVIEW + EXIT_CODES,
     )
     parser.add_argument("--version", action="version", version=f"kurdpdf {__version__}")
     parser.add_argument("--raw", action="store_true", help="plain output: no color, no progress")
@@ -382,9 +419,212 @@ def build_parser() -> argparse.ArgumentParser:
         p.add_argument(
             "--dir", default="temp/review", metavar="DIR", help="review folder (default temp/review). Example: --dir r/"
         )
-    sub.add_parser("manual", help="print the full manual", description="Print the full manual.")
+    _pages_parser(sub)
+    _skill_parser(sub)
+    hp = sub.add_parser(
+        "help",
+        help="show help for a command",
+        description="Show help for a command or action.",
+        epilog="examples:\n  kurdpdf help convert\n  kurdpdf help pages split",
+    )
+    hp.add_argument("topic", nargs="*", help="command and action. Example: pages split")
+    sub.add_parser(
+        "manual",
+        help="print the full manual",
+        description="Print the full manual.",
+        epilog="example:\n  kurdpdf manual | less",
+    )
     return parser
 
+
+def _pages_parser(sub) -> None:
+    pg = sub.add_parser(
+        "pages",
+        help="cut, merge, turn, delete or render PDF pages (optionally convert them)",
+        description="Work on PDF pages without changing the input file: show them, extract a range, split "
+        "into parts, merge files, turn or delete pages, or save pages as images. extract and split can "
+        "also convert what they write (--format), like the convert command.",
+        epilog="examples:\n"
+        "  kurdpdf pages info book.pdf\n"
+        "  kurdpdf pages extract book.pdf --pages 5-20                   # book-pages-5-20.pdf\n"
+        "  kurdpdf pages extract book.pdf --pages 5-20 --format txt,docx # and convert them\n"
+        "  kurdpdf pages split book.pdf --every 10 --out parts/\n"
+        "  kurdpdf pages split book.pdf --at 30,90 --format md --text-out text/\n"
+        "  kurdpdf pages merge a.pdf b.pdf:1-3,7 -o all.pdf\n"
+        "  kurdpdf pages rotate scan.pdf --pages 2,4 --angle 90\n"
+        "  kurdpdf pages delete book.pdf --pages 1,2 -o clean.pdf\n"
+        "  kurdpdf pages images book.pdf --pages 1-3 --dpi 200 --image-format jpg",
+    )
+    pg_sub = pg.add_subparsers(dest="pages_command", metavar="action", required=True)
+
+    def action(name, help_, example, *, pages="", output=True):
+        p = pg_sub.add_parser(
+            name, help=help_, description=help_[0].upper() + help_[1:] + ".", epilog=f"example:\n  {example}"
+        )
+        if name != "merge":
+            p.add_argument("input", help="PDF file. Example: book.pdf")
+        if pages:
+            p.add_argument(
+                "--pages",
+                type=_pages,
+                required=pages == "required",
+                help=f"pages, 1-based{' (default: all)' if pages == 'optional' else ''}. Example: --pages 1,3,5-7",
+            )
+        if output:
+            p.add_argument("--overwrite", action="store_true", help="replace existing files. Example: --overwrite")
+        p.add_argument(
+            "--password", help="password for a protected PDF (or KURDPDF_PASSWORD). Example: --password secret"
+        )
+        p.add_argument(
+            "--max-pages", type=int, metavar="N", help="refuse PDFs with more pages. Example: --max-pages 2000"
+        )
+        p.add_argument(
+            "--max-file-mb", type=float, metavar="MB", help="refuse larger files. Example: --max-file-mb 500"
+        )
+        return p
+
+    def converting(p):
+        p.add_argument(
+            "--format",
+            type=_formats,
+            help=f"also convert the written PDFs: {', '.join(FORMATS)} or all. Example: --format txt,docx",
+        )
+        p.add_argument(
+            "--text-out",
+            metavar="DIR",
+            help="folder for the converted files (default: next to the written PDFs). Example: --text-out text/",
+        )
+        p.add_argument("--ocr", choices=("auto", "always", "never"), help="OCR mode for --format. Example: --ocr never")
+        p.add_argument(
+            "--layer", choices=("best", "resolved", "raw"), help="text layer for --format. Example: --layer resolved"
+        )
+        p.add_argument(
+            "--font",
+            metavar="NAME",
+            help="Kurdish font named in the converted files (default Sahel). Example: --font Vazirmatn",
+        )
+
+    action(
+        "info",
+        "show each page's size, turn, images and whether it has a text layer",
+        "kurdpdf pages info book.pdf",
+        output=False,
+    )
+    ex = action(
+        "extract",
+        "write chosen pages to a new PDF",
+        "kurdpdf pages extract book.pdf --pages 5-20 --format txt",
+        pages="required",
+    )
+    ex.add_argument(
+        "-o", "--output", metavar="FILE", help="PDF to write (default: BOOK-pages-5-20.pdf). Example: -o part.pdf"
+    )
+    converting(ex)
+    sp = action(
+        "split",
+        "split a PDF into several PDFs",
+        "kurdpdf pages split book.pdf --every 10 --out parts/",
+        pages="optional",
+    )
+    how = sp.add_mutually_exclusive_group()
+    how.add_argument(
+        "--every", type=int, default=1, metavar="N", help="pages per part (default 1). Example: --every 10"
+    )
+    how.add_argument("--at", type=_pages, metavar="LIST", help="start a new part at these pages. Example: --at 30,90")
+    sp.add_argument(
+        "--out", metavar="DIR", help="folder for the parts (default: next to the PDF). Example: --out parts/"
+    )
+    converting(sp)
+    mg = action(
+        "merge", "join PDFs, or chosen pages of them, into one PDF", "kurdpdf pages merge a.pdf b.pdf:1-3 -o all.pdf"
+    )
+    mg.add_argument(
+        "inputs",
+        nargs="+",
+        metavar="FILE[:PAGES]",
+        help="PDFs in order, each optionally with a page list after a colon. Example: a.pdf b.pdf:1-3,7",
+    )
+    mg.add_argument("-o", "--output", required=True, metavar="FILE", help="PDF to write. Example: -o all.pdf")
+    rt = action(
+        "rotate", "turn pages clockwise", "kurdpdf pages rotate scan.pdf --pages 2,4 --angle 90", pages="optional"
+    )
+    rt.add_argument(
+        "--angle",
+        type=int,
+        choices=(90, 180, 270, -90),
+        default=90,
+        help="degrees clockwise (default 90). Example: --angle 180",
+    )
+    rt.add_argument(
+        "-o", "--output", metavar="FILE", help="PDF to write (default: BOOK-turned.pdf). Example: -o fixed.pdf"
+    )
+    dl = action("delete", "remove pages", "kurdpdf pages delete book.pdf --pages 1,2", pages="required")
+    dl.add_argument(
+        "-o", "--output", metavar="FILE", help="PDF to write (default: BOOK-edited.pdf). Example: -o clean.pdf"
+    )
+    im = action(
+        "images",
+        "save pages as PNG or JPG images",
+        "kurdpdf pages images book.pdf --pages 1 --dpi 200",
+        pages="optional",
+    )
+    im.add_argument("--dpi", type=int, default=150, help="resolution, 36-600 (default 150). Example: --dpi 300")
+    im.add_argument(
+        "--image-format",
+        choices=("png", "jpg"),
+        default="png",
+        help="image type (default png). Example: --image-format jpg",
+    )
+    im.add_argument(
+        "--out", metavar="DIR", help="folder for the images (default: next to the PDF). Example: --out img/"
+    )
+
+
+def _skill_parser(sub) -> None:
+    sk = sub.add_parser(
+        "skill",
+        help="install the KurdPDF skill for AI coding agents",
+        description="Install the ckb-pdf-to-text skill (how to diagnose and convert Kurdish PDFs with "
+        "kurdpdf) so Claude Code and other agents that read SKILL.md folders use it in any project.",
+        epilog="examples:\n  kurdpdf skill install                 # ~/.claude/skills (every project)\n"
+        "  kurdpdf skill install --project       # ./.claude/skills (this project)\n"
+        "  kurdpdf skill install --to ~/.codex/skills\n  kurdpdf skill show",
+    )
+    sk_sub = sk.add_subparsers(dest="skill_command", metavar="action", required=True)
+    si = sk_sub.add_parser(
+        "install",
+        help="copy the skill into a skills folder",
+        description="Copy the skill into a skills folder.",
+        epilog="example:\n  kurdpdf skill install --project",
+    )
+    where = si.add_mutually_exclusive_group()
+    where.add_argument("--project", action="store_true", help="install into ./.claude/skills. Example: --project")
+    where.add_argument("--to", metavar="DIR", help="skills folder to install into. Example: --to ~/.codex/skills")
+    si.add_argument("--overwrite", action="store_true", help="replace an installed copy. Example: --overwrite")
+    sk_sub.add_parser(
+        "show", help="print the skill", description="Print the skill.", epilog="example:\n  kurdpdf skill show"
+    )
+
+
+OVERVIEW = """quick start:
+  kurdpdf book.pdf                                # book.txt next to the PDF
+  kurdpdf book.pdf --format docx,md --out out/    # Word and Markdown in out/
+  kurdpdf convert library/ --recursive --format all
+  kurdpdf inspect book.pdf --fonts                # why does the text look broken?
+  kurdpdf pages extract book.pdf --pages 5-20 --format txt
+  kurdpdf web                                     # the same in your browser
+
+install:
+  uv tool install kurdpdf                         # or: pipx install kurdpdf
+  uv init my-project && cd my-project && uv add kurdpdf   # as a library
+  uv venv && uv pip install kurdpdf               # into a virtual environment
+
+more help:
+  kurdpdf help <command> [<action>]               # e.g. kurdpdf help pages split
+  kurdpdf manual                                  # the full manual
+  docs: https://github.com/0xdolan/kurdpdf/tree/main/docs
+
+"""
 
 GLOBAL_WITH_VALUE = ("--view", "--config")
 
@@ -426,9 +666,31 @@ def _run_command(args, cfg, out: Output) -> int:
         from .commands import web
 
         return web.run(args, cfg, out)
+    if args.command == "pages":
+        from .commands import pages
+
+        return pages.run(args, cfg, out)
+    if args.command == "skill":
+        from .commands import skill
+
+        return skill.run(args, cfg, out)
     from .commands import inspect
 
     return inspect.run(args, cfg, out)
+
+
+def _help(parser: argparse.ArgumentParser, topic: list[str]) -> int:
+    """Print the help of ``kurdpdf <topic...>``; 2 for an unknown topic."""
+    target = parser
+    for word in topic:
+        subs = next((a for a in target._actions if isinstance(a, argparse._SubParsersAction)), None)
+        if subs is None or word not in subs.choices:
+            names = ", ".join(subs.choices) if subs else "none"
+            sys.stderr.write(f"kurdpdf help: unknown topic {word!r}; choose from: {names}\n")
+            return 2
+        target = subs.choices[word]
+    target.print_help()
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -438,6 +700,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command is None:
         parser.print_help()
         return 2
+    if args.command == "help":
+        return _help(parser, args.topic)
 
     out = Output(raw=args.raw)
     try:

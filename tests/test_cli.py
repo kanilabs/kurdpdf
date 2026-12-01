@@ -11,7 +11,7 @@ def test_help_levels(capsys):
         main(["-h"])
     assert e.value.code == 0
     out = capsys.readouterr().out
-    assert "example:" in out and "exit codes:" in out
+    assert "quick start:" in out and "exit codes:" in out and "uv tool install kurdpdf" in out
     with pytest.raises(SystemExit):
         main(["convert", "-h"])
     assert "Example: --format" in " ".join(capsys.readouterr().out.split())
@@ -151,3 +151,87 @@ def test_progress_callback_counts_pages(latin_pdf):
     calls = []
     KurdPDF(latin_pdf).extract(progress=lambda done, total: calls.append((done, total)))
     assert calls == [(0, 2), (1, 2), (2, 2)]
+
+
+def _pdf(path, pages):
+    import pymupdf
+
+    with pymupdf.open() as doc:
+        for n in range(pages):
+            doc.new_page().insert_text((72, 72), f"Page {n + 1}", fontname="helv", fontsize=12)
+        doc.save(path)
+    return path
+
+
+def _texts(path):
+    import pymupdf
+
+    with pymupdf.open(path) as doc:
+        return [page.get_text().strip() for page in doc]
+
+
+def test_help_command_nested(capsys):
+    assert main(["help", "pages", "split"]) == 0
+    out = " ".join(capsys.readouterr().out.split())
+    assert "kurdpdf pages split" in out and "Example: --every 10" in out
+    assert main(["help", "pages", "nope"]) == 2
+    assert "choose from: info, extract, split" in capsys.readouterr().err
+    for words in (["pages"], ["skill", "install"], ["convert"], ["review", "scan"]):
+        assert main(["help", *words]) == 0
+        assert "example" in capsys.readouterr().out.lower()
+
+
+def test_pages_extract_split_merge(tmp_path):
+    src = _pdf(tmp_path / "book.pdf", 6)
+    assert main(["--raw", "pages", "extract", str(src), "--pages", "2-4"]) == 0
+    assert _texts(tmp_path / "book-pages-2-4.pdf") == ["Page 2", "Page 3", "Page 4"]
+    assert main(["--raw", "pages", "extract", str(src), "--pages", "2-4"]) == 5  # exists
+    assert main(["--raw", "pages", "extract", str(src), "--pages", "9"]) == 3
+    assert main(["--raw", "pages", "extract", str(src), "--pages", "1", "-o", str(src)]) == 5  # never the input
+    assert main(["--raw", "pages", "split", str(src), "--at", "3,5", "--out", str(tmp_path / "parts")]) == 0
+    assert sorted(f.name for f in (tmp_path / "parts").iterdir()) == ["book-1-2.pdf", "book-3-4.pdf", "book-5-6.pdf"]
+    assert main(["--raw", "pages", "split", str(src), "--every", "4", "--out", str(tmp_path / "e")]) == 0
+    assert _texts(tmp_path / "e" / "book-5-6.pdf") == ["Page 5", "Page 6"]
+    out = tmp_path / "m.pdf"
+    assert (
+        main(["--raw", "pages", "merge", str(tmp_path / "parts" / "book-5-6.pdf"), f"{src}:1,3", "-o", str(out)]) == 0
+    )
+    assert _texts(out) == ["Page 5", "Page 6", "Page 1", "Page 3"]
+
+
+def test_pages_rotate_delete_images_info(tmp_path, capsys):
+    import pymupdf
+
+    src = _pdf(tmp_path / "b.pdf", 3)
+    assert main(["--raw", "pages", "rotate", str(src), "--pages", "2", "--angle", "270"]) == 0
+    with pymupdf.open(tmp_path / "b-turned.pdf") as doc:
+        assert [p.rotation for p in doc] == [0, 270, 0]
+    assert main(["--raw", "pages", "delete", str(src), "--pages", "1,3"]) == 0
+    assert _texts(tmp_path / "b-edited.pdf") == ["Page 2"]
+    assert main(["--raw", "pages", "delete", str(src), "--pages", "1-3", "-o", str(tmp_path / "x.pdf")]) == 3
+    assert main(["--raw", "pages", "images", str(src), "--pages", "3", "--dpi", "50", "--image-format", "jpg"]) == 0
+    assert (tmp_path / "b-3.jpg").read_bytes()[:2] == b"\xff\xd8"
+    assert main(["--raw", "pages", "images", str(src), "--dpi", "1000"]) == 3
+    capsys.readouterr()
+    assert main(["--raw", "pages", "info", str(src)]) == 0
+    assert capsys.readouterr().out.splitlines()[1].split("\t")[:2] == ["1", "595 × 842"]  # A4
+
+
+def test_pages_extract_and_convert(tmp_path):
+    src = _pdf(tmp_path / "book.pdf", 3)
+    text = tmp_path / "text"
+    args = ["--raw", "pages", "extract", str(src), "--pages", "2", "--format", "txt,md", "--text-out", str(text)]
+    assert main([*args, "--ocr", "never"]) == 0
+    assert "Page 2" in (text / "book-pages-2.txt").read_text() and (text / "book-pages-2.md").exists()
+
+
+def test_skill_install(tmp_path, capsys):
+    dest = tmp_path / "skills"
+    assert main(["--raw", "skill", "install", "--to", str(dest)]) == 0
+    skill = (dest / "ckb-pdf-to-text" / "SKILL.md").read_text()
+    assert skill.startswith("---\nname: ckb-pdf-to-text") and "kurdpdf pages extract" in skill
+    assert main(["--raw", "skill", "install", "--to", str(dest)]) == 5
+    assert main(["--raw", "skill", "install", "--to", str(dest), "--overwrite"]) == 0
+    capsys.readouterr()
+    assert main(["--raw", "skill", "show"]) == 0
+    assert "name: ckb-pdf-to-text" in capsys.readouterr().out

@@ -1,9 +1,19 @@
 ---
 name: ckb-pdf-to-text
-description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown, DOCX or JSON with kurdpdf, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
+description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON with kurdpdf, cut or merge PDF pages, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
 ---
 
 # Converting Central Kurdish PDFs to text
+
+## 0. Install
+
+```sh
+uv tool install kurdpdf            # or: pipx install kurdpdf / pip install kurdpdf
+kurdpdf --version
+kurdpdf lexicon import zimankit-lexicon-*.tar.zst   # optional word list, settles look-alike letters
+```
+
+From a source checkout: `uv sync`, then prefix commands with `uv run`.
 
 ## 1. Diagnose first
 
@@ -22,7 +32,7 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 | Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
 | `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
 | `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Convert normally. Ali-K, Ali-A and Zanest are read through shipped legacy tables: `inspect` evidence says `legacy table ali-k v1 (by fingerprint)`. Evidence `no legacy table matched` (Mewlewi, Halabja) means the text stays unresolved with an `unresolved` warning; report the font names. |
-| `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode (rezman.pdf) still stay partial: the document-wide word-list choice for those glyphs is not done yet. |
+| `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode are settled with the imported word list (`wordlist-needed` warning without one). |
 | `font-c5` warning: MSTT31 or Type 3 font | C5 | Lines with many unresolved glyphs are read by OCR (method `mixed`, or `ocr` when most lines need it). Needs Tesseract and a Central Kurdish model. |
 | `font-c6` warning: font not embedded or not loadable | C6 | Low coverage pages are read by OCR when Tesseract is installed; otherwise the raw layer is kept. |
 | method `no-text` with warning `scanned` | C7 | Scanned page. Install Tesseract and a ckb model (`--tessdata DIR` or `~/.local/share/kurdpdf/tessdata`); the page then gets method `ocr`. `ocr-unavailable` means Tesseract or the model is missing; `ocr-model` means an Arabic/Persian fallback was used and ڕ ڵ ۆ ێ ە will be wrong. |
@@ -35,12 +45,30 @@ A PDF often mixes classes: body text C4, headings C1, page numbers latin. Judge 
 
 ```sh
 kurdpdf book.pdf                                   # book.txt next to the PDF
-kurdpdf convert a.pdf b.pdf library/ --recursive --format all --out out/   # txt, md, docx, json
+kurdpdf convert a.pdf b.pdf library/ --recursive --format all --out out/   # txt md docx odt rtf html tex epub json
 kurdpdf convert book.pdf --format md,docx --no-furniture   # without page numbers and running heads
 kurdpdf convert book.pdf --pages 1,3,5-7 --page-separators
 kurdpdf convert locked.pdf --password ...          # or KURDPDF_PASSWORD=...
 kurdpdf convert scans/ --ocr always --tessdata ~/tessdata   # OCR every page; --ocr never turns it off
 ```
+
+Fonts: Kurdish text is named Sahel and Latin text Manrope by default; `--font Vazirmatn` changes the Kurdish one. For a Word `.doc`, write RTF and save it from Word.
+
+## 3a. Cut, merge and turn pages (with or without converting)
+
+```sh
+kurdpdf pages info book.pdf                              # page sizes, turns, text layer or scan
+kurdpdf pages extract book.pdf --pages 5-20              # book-pages-5-20.pdf
+kurdpdf pages extract book.pdf --pages 5-20 --format txt,docx   # and convert those pages
+kurdpdf pages split book.pdf --every 10 --out parts/     # a PDF per 10 pages
+kurdpdf pages split book.pdf --at 30,90 --format md      # cut before pages 30 and 90, convert each part
+kurdpdf pages merge a.pdf b.pdf:1-3 -o all.pdf
+kurdpdf pages rotate scan.pdf --pages 2,4 --angle 90
+kurdpdf pages delete book.pdf --pages 1,2
+kurdpdf pages images book.pdf --pages 1 --dpi 200        # PNG per page
+```
+
+The input PDF is never changed. `kurdpdf web` does the same in a browser page, with the page images beside the text.
 
 Existing files are not replaced unless you pass `--overwrite`. Batches continue past failed files and exit with code 1.
 

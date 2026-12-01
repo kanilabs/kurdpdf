@@ -26,6 +26,9 @@ Build an atlas once before converting. Without one, only the PDF's own text laye
     kurdpdf lexicon import|list [...]    import or show the Sorani word list
     kurdpdf web [options]                convert in your browser (local page)
     kurdpdf review scan|serve|check      review glyphs KurdPDF could not read
+    kurdpdf pages ACTION FILE [options]  info, extract, split, merge, rotate, delete, images
+    kurdpdf skill install|show           the KurdPDF skill for AI coding agents
+    kurdpdf help COMMAND [ACTION]        help for one command, e.g. `kurdpdf help pages split`
     kurdpdf manual                       this text
 
 Global options (before the command): `--raw`, `--verbose`, `--view table|console|pprint`,
@@ -126,6 +129,36 @@ same browser cannot use it. One file is converted at a time; the results of the 
 in memory until you stop the server with Ctrl-C. Uploads are written to a private temporary folder
 and removed when their conversion ends. `--host 0.0.0.0` shares the page with your network:
 anyone who has the address and token can then convert files and read the results.
+
+### pages
+
+    kurdpdf pages info FILE.pdf
+    kurdpdf pages extract FILE.pdf --pages LIST [-o OUT.pdf] [--format LIST]
+    kurdpdf pages split FILE.pdf [--every N | --at LIST] [--pages LIST] [--out DIR] [--format LIST]
+    kurdpdf pages merge FILE.pdf[:PAGES]... -o OUT.pdf
+    kurdpdf pages rotate FILE.pdf [--pages LIST] [--angle 90|180|270|-90] [-o OUT.pdf]
+    kurdpdf pages delete FILE.pdf --pages LIST [-o OUT.pdf]
+    kurdpdf pages images FILE.pdf [--pages LIST] [--dpi 150] [--image-format png|jpg] [--out DIR]
+
+Works on pages without changing the input PDF; output names default to `BOOK-pages-5-20.pdf`,
+`BOOK-1-10.pdf` (split parts), `BOOK-turned.pdf`, `BOOK-edited.pdf` and `BOOK-007.png`, next to
+the input. Existing files are kept unless `--overwrite`, and an output never replaces an input.
+`extract` and `split` also convert the PDFs they write with `--format` (any of the `convert`
+formats, or `all`), into `--text-out DIR` or next to them, with `--ocr`, `--layer` and `--font`.
+`merge` takes a page list after a colon: `a.pdf b.pdf:1-3,7`.
+
+    kurdpdf pages extract book.pdf --pages 5-20 --format txt,docx
+    kurdpdf pages split book.pdf --every 10 --out parts/
+    kurdpdf pages split book.pdf --at 30,90 --format md --text-out text/
+
+### skill
+
+    kurdpdf skill install [--project | --to DIR] [--overwrite]
+    kurdpdf skill show
+
+Copies the ckb-pdf-to-text skill (how to diagnose and convert Kurdish PDFs with kurdpdf) into
+`~/.claude/skills` for every project, `./.claude/skills` with `--project`, or any skills folder an
+agent reads with `--to` (for example `~/.codex/skills`).
 
 ### review
 

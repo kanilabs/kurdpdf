@@ -18,6 +18,8 @@ from ..errors import (
 
 pymupdf.TOOLS.mupdf_display_errors(False)
 pymupdf.TOOLS.mupdf_display_warnings(False)
+if hasattr(pymupdf, "no_recommend_layout"):  # find_tables prints an advert to stdout otherwise
+    pymupdf.no_recommend_layout()
 
 HEADER_WINDOW = 1024  # the PDF header may follow some leading junk
 

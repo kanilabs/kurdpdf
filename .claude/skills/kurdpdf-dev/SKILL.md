@@ -40,6 +40,10 @@ uv run kurdpdf inspect temp/pdfs/<file>.pdf --fonts      # check against a real 
 
 Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are untrusted.
 
+## CLI
+
+Every parser uses `cli.HelpParser` with an epilog of examples (`RawDescriptionHelpFormatter`); add an example line when you add a command or option. Page tools live in `commands/pages.py` and never write over their input. The user-facing skill is `src/kurdpdf/data/skills/ckb-pdf-to-text` (shipped in the wheel; `.claude/skills/ckb-pdf-to-text` is a symlink to it).
+
 ## Phases
 
 1. Foundation: done.

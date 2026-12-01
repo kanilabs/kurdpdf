@@ -26,6 +26,25 @@ kurdpdf book.pdf --no-tables                   # ruled tables as plain lines, no
 
 Existing files are not replaced unless you pass `--overwrite` (exit code 5 otherwise).
 
+## Cut, merge and turn pages
+
+`kurdpdf pages` works on pages without changing the input file. `extract` and `split` can convert
+what they write in the same step.
+
+```sh
+kurdpdf pages info book.pdf                               # sizes, turns, text layer or scan
+kurdpdf pages extract book.pdf --pages 5-20               # book-pages-5-20.pdf
+kurdpdf pages extract book.pdf --pages 5-20 --format txt,docx --text-out text/
+kurdpdf pages split book.pdf --every 10 --out parts/      # book-1-10.pdf, book-11-20.pdf, ...
+kurdpdf pages split book.pdf --at 30,90 --format all      # three parts, each converted to every format
+kurdpdf pages merge cover.pdf book.pdf:3-200 -o clean.pdf
+kurdpdf pages rotate scan.pdf --pages 2,4 --angle 90
+kurdpdf pages delete book.pdf --pages 1,2
+kurdpdf pages images book.pdf --pages 1-3 --dpi 200 --image-format jpg
+```
+
+To convert only some pages without writing a PDF, use `kurdpdf convert book.pdf --pages 5-20`.
+
 ## Many files
 
 ```sh
@@ -53,6 +72,13 @@ PNG or JPG images at the DPI you choose. To text converts the same pages: look a
 Fonts and Warnings tabs before downloading TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON. The page can be
 installed as an app and works on phones. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
 config section.
+
+In the Text tab, turn on **Pages** to see each page image beside its text, and **Sync** to scroll
+both together; click a paragraph to mark it on the page, or a place on the page to jump to its
+text. **Fonts and text size…** (menu, or the Aa button) picks the right-to-left font (Sahel,
+Vazirmatn, Estedad, any installed Arabic font, or a font file you load) and the left-to-right font
+(Manrope); the choice and loaded files stay in your browser until you remove them or clear its
+site data. **Save as…** lists every format; for Word's old `.doc`, save RTF and open it in Word.
 
 ## Reviewing glyphs KurdPDF cannot read
 

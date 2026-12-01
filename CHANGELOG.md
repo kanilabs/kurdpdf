@@ -4,6 +4,10 @@
 
 First release.
 
+- `kurdpdf pages`: show, extract, split, merge, rotate, delete and render pages to PNG/JPG;
+  `extract` and `split` can convert what they write. `kurdpdf skill install` sets up the
+  ckb-pdf-to-text skill for AI coding agents. Coloured help with examples for every command and
+  subcommand, and `kurdpdf help <command> [<subcommand>]`; install notes for uv.
 - Web page reader: page images beside the text with synced scrolling, a click marks a block's
   region on its page; Save as… offers every format; fonts and text size for right-to-left text
   (Sahel by default, Vazirmatn, Estedad, installed fonts or a loaded file) and left-to-right text

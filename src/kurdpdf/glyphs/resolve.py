@@ -101,6 +101,7 @@ class FontContext:
     dots: dict[str, str] | None = None  # dot font: outline fingerprint of an unmapped body -> its dotless letter
     unread_marks: bool = False  # U+FFFD font the atlas reads: unread marks fold into letters by ink
     mark_pairs: dict[int, str] | None = None  # glyph id -> shadda + vowel read from its contours
+    map_letters: dict[int, tuple[str, str]] | None = None  # glyph id -> letter its map gives and the check passed
     _self_map: dict[int, tuple[str, str]] | None = None
     _dotted: dict[int, tuple[str, str] | None] = field(default_factory=dict)  # glyph id -> dotted sibling
 
@@ -342,7 +343,8 @@ class Resolver:
                 entry = self.atlas.lookup(outline_fingerprint(loaded.font, b, loaded.upem))
                 if entry is not None:
                     return None if entry.ambiguous else entry.choose()
-                return ctx.self_map().get(b)
+                # the font's own shaping, a map letter the joining-form check passed, the word list's letter
+                return ctx.self_map().get(b) or (ctx.map_letters or {}).get(b) or (ctx.choices or {}).get(b)
 
             ctx._dotted[gid] = dotted_letter(loaded, gid, reading)
         return ctx._dotted[gid]

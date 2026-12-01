@@ -27,6 +27,11 @@ DOTTED = {
     ("ح", "above", 1): "خ",
     ("ح", "below", 1): "ج",
     ("س", "above", 3): "ش",
+    ("س", "above", 2): "ش",  # two of the three dots drawn as one contour
+    ("ر", "above", 3): "ژ",
+    ("ر", "above", 2): "ژ",
+    ("ر", "below", 1): "ڕ",  # the Sorani v; not on و ی ى, where a mark above may be a hamza (ؤ ئ)
+    ("ل", "above", 1): "ڵ",  # or a dot on a dotless tooth (ن drawn from the ی body)
 }
 DOT_SIZE = 0.25 * EM  # a dot contour's width and height at most
 
@@ -70,18 +75,25 @@ def dotted_letter(
 ) -> tuple[str, str] | None:
     """(letter, form) of an unread glyph drawn as a read letter of its font plus dots, or None.
 
-    ``reading`` gives a glyph id's (letter, form) when the font's other glyphs are read without
-    doubt. The base must have the glyph's advance; readings that disagree give None.
+    ``reading`` gives a glyph id's (letter, form) when the font's other glyphs are read. The base
+    must have the glyph's advance; a glyph drawing exactly the base's contours is the base's letter
+    again (a font may keep one outline under two glyph ids). Readings that disagree give None.
     """
     cs = contours(loaded, gid)
-    if len(cs) < 2:
+    if not cs:
         return None
     advance = loaded.font.get_glyph_h_advance(gid)
+    same = Counter(cs)
     found = set()
     for b in range(loaded.face.glyph_count):
         if b == gid or loaded.font.get_glyph_h_advance(b) != advance:
             continue
-        if (dots := _dots(contours(loaded, b), cs)) is None:
+        base_cs = contours(loaded, b)
+        if base_cs and Counter(base_cs) == same:
+            if base := reading(b):
+                found.add(base)
+            continue
+        if len(cs) < 2 or (dots := _dots(base_cs, cs)) is None:
             continue
         base = reading(b)
         if base and (letter := DOTTED.get((base[0], *dots))):

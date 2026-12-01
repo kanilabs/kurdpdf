@@ -582,7 +582,7 @@ def test_groups_the_sample_barely_drew_get_a_second_sample(monkeypatch):
     monkeypatch.setattr(
         ex.KurdPDF, "_pages_for", staticmethod(lambda doc, scans, xrefs, skip: [50, 60] if 1 in xrefs else [])
     )
-    ctx = SimpleNamespace(map_check=None, choices=None)
+    ctx = SimpleNamespace(map_check=None, choices=None, _dotted={})
     resolver = SimpleNamespace(fonts={1: ctx}, resolve_page=lambda glyphs: None)
     kp = ex.KurdPDF.__new__(ex.KurdPDF)
     kp._lexicon = SimpleNamespace(source="user")

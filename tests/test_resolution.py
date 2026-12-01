@@ -216,6 +216,45 @@ def test_unread_glyph_drawn_as_a_read_letter_plus_dots_reads_the_dotted_letter(m
     assert dotted.dotted_letter(loaded, 2, {}.get) is None  # the base is unread
 
 
+def test_dotted_siblings_take_sorani_marks_merged_dots_and_identical_outlines(monkeypatch):
+    from types import SimpleNamespace
+
+    from kurdpdf.glyphs import dotted
+
+    reh = ((0, 0), (("L", (300, 0)), ("L", (300, 400)), ("L", (0, 400))))
+    seen = ((0, 0), (("L", (600, 0)), ("L", (600, 300)), ("L", (0, 300))))
+    dot = (("L", (80, 0)), ("L", (80, 80)), ("L", (0, 80)))
+    pair = (("L", (200, 0)), ("L", (200, 80)), ("L", (0, 80)))  # two dots drawn as one contour
+    yeh = ((0, 0), (("L", (500, 0)), ("L", (500, 200)), ("L", (0, 200))))
+    glyphs = {
+        1: [reh],  # ر (SakkalMajalla's, read by the word list)
+        2: [reh, ((100, -200), dot)],  # ڕ: the v below
+        3: [seen],  # س
+        4: [seen, ((200, 450), dot), ((150, 550), pair)],  # ش with its three dots in two contours
+        5: [yeh],  # ى, read
+        6: [yeh],  # the same outline under another glyph id
+        7: [yeh],  # read as another letter: 6 no longer has one reading
+    }
+    font = SimpleNamespace(get_glyph_h_advance=lambda gid: 700)
+    loaded = SimpleNamespace(font=font, face=SimpleNamespace(glyph_count=8))
+    monkeypatch.setattr(dotted, "contours", lambda _, gid: glyphs.get(gid, []))
+    reading = {1: ("ر", "fina"), 3: ("س", "init"), 5: ("ى", "fina")}.get
+    assert dotted.dotted_letter(loaded, 2, reading) == ("ڕ", "fina")
+    assert dotted.dotted_letter(loaded, 4, reading) == ("ش", "init")
+    assert dotted.dotted_letter(loaded, 6, reading) == ("ى", "fina")
+    both = {1: ("ر", "fina"), 5: ("ى", "fina"), 7: ("ي", "fina")}.get
+    assert dotted.dotted_letter(loaded, 6, both) is None
+
+
+def test_map_letters_keep_the_checked_arabic_letters():
+    from collections import Counter
+
+    from kurdpdf.extract import _map_letters
+
+    labels = {1: Counter({"د": 3}), 2: Counter({"ﻃ": 2}), 3: Counter({"1": 4}), 4: Counter({"ر": 1})}
+    assert _map_letters({1, 2, 3}, labels) == {1: ("د", ""), 2: ("ط", "init")}  # 4 failed the check
+
+
 # -- resolver ------------------------------------------------------------------------------
 
 

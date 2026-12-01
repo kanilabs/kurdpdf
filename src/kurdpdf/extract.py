@@ -21,7 +21,7 @@ import pymupdf
 
 from .errors import InputError
 from .glyphs.atlas import Atlas, default_atlas
-from .glyphs.charset import SORANI_LETTERS
+from .glyphs.charset import SORANI_LETTERS, is_arabic_letter
 from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font, unread_side
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache, outline_fingerprint
@@ -46,7 +46,7 @@ from .glyphs.legacy import (
 from .glyphs.markpairs import composed_marks
 from .glyphs.names import from_glyph_name
 from .glyphs.near import near_entries, outline, reference_loader
-from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels, draws_nothing
+from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels, draws_nothing, normalize_value
 from .glyphs.symbols import symbol_for
 from .glyphs.verify import Verifier
 from .layout.blocks import LineBox, line_boxes, structure
@@ -215,6 +215,17 @@ def _mark_pairs(
         for x in faces
     }
     return composed_marks(faces, {x: gids for x, gids in unread.items() if gids})
+
+
+def _map_letters(good: set[int], labels: dict[int, Counter]) -> dict[int, tuple[str, str]]:
+    """glyph id -> (letter, form) of the map values a demoted font's joining-form check passed."""
+    out = {}
+    for gid in good:
+        if gid in labels and labels[gid]:
+            value, form = normalize_value(clean_unicode(labels[gid].most_common(1)[0][0]))
+            if len(value) == 1 and is_arabic_letter(value):
+                out[gid] = (value, form)
+    return out
 
 
 def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]):
@@ -642,6 +653,8 @@ class KurdPDF:
         }
         for x, pairs in _mark_pairs(fonts, classes, gid_labels).items():
             contexts[x].mark_pairs = pairs
+        for x, check in checks.items():
+            contexts[x].map_letters = _map_letters(check.good, gid_labels.get(x, {}))
         resolver = Resolver(atlas, document_labels(label_counts, classes), contexts, self.review_labels)
         verifier = Verifier(atlas, {x: f.face for x, f in fonts.items()})
 
@@ -925,6 +938,7 @@ class KurdPDF:
                 ctx = resolver.fonts[x]
                 ctx.choices = ctx.choices or {}
                 ctx.choices[gid] = (var.candidates[0], form)
+                ctx._dotted.clear()  # dotted siblings may stand on the chosen letters
         ordered = []
         seen: Counter = Counter()  # variable -> glyphs drawn in the sample
         try:
@@ -948,6 +962,7 @@ class KurdPDF:
             chosen = {}
         for x in targets:
             resolver.fonts[x].choices = {}
+            resolver.fonts[x]._dotted.clear()
         for v, letter in chosen.items():
             for x, gid, form in members[v]:
                 resolver.fonts[x].choices[gid] = (letter, form)

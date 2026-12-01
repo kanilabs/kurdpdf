@@ -21,8 +21,9 @@ try { const t = localStorage.getItem("kurdpdf.theme"); if (t === "light" || t ==
   --canvas: #e4e7e1; --danger: #b3261e; --good: #1f7a3a; --warn: #9a5b00; --bad: #b3261e;
   --shadow: 0 1px 2px rgba(20,30,24,.08), 0 6px 20px rgba(20,30,24,.08);
   --paper-shadow: 0 1px 3px rgba(0,0,0,.18), 0 4px 14px rgba(0,0,0,.10);
-  --kurdish: "Vazirmatn", "Noto Naskh Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, sans-serif;
-  --top: 56px; --navw: 340px; --radius: 12px;
+  --ui-font: "KurdPDF LTR", "KurdPDF RTL", "Manrope", "Sahel", "Vazirmatn", "Noto Naskh Arabic", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --kurdish: var(--ui-font); --text-size: 18px; --hl: rgba(254, 189, 17, .32); --hl-line: #e0a200;
+  --top: 56px; --foot: 30px; --navw: 340px; --radius: 12px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
@@ -41,7 +42,7 @@ try { const t = localStorage.getItem("kurdpdf.theme"); if (t === "light" || t ==
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--ink); overflow: hidden;
-       font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+       font: 14px/1.45 var(--ui-font); -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
 button, input, select { font: inherit; color: inherit; }
 svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -76,7 +77,7 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .actions { display: flex; align-items: center; gap: 6px; flex: none; }
 
 /* app layout */
-.app { height: calc(100% - var(--top) - env(safe-area-inset-top)); display: grid; grid-template-columns: var(--navw) 6px 1fr; }
+.app { height: calc(100% - var(--top) - env(safe-area-inset-top) - var(--foot)); display: grid; grid-template-columns: var(--navw) 6px 1fr; }
 .nav { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); container-type: inline-size; }
 .resizer { cursor: col-resize; background: transparent; touch-action: none; }
 .resizer:hover, .resizer.on { background: var(--accent-soft); }
@@ -155,7 +156,53 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .canvas-inner { min-width: 100%; min-height: 100%; display: grid; place-items: center; padding: 24px; }
 .sheet { position: relative; flex: none; }
 .sheet .paper img { opacity: 1; }
-.textpane { flex: 1; overflow: auto; min-height: 0; padding: 16px; }
+.textpane { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 12px 16px 0; overflow: auto; }
+#result:not([hidden]) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#result > [data-subpanel] { flex: 1; min-height: 0; overflow: auto; padding-bottom: 16px; }
+#result > [data-subpanel="text"]:not([hidden]) { overflow: hidden; display: flex; padding-bottom: 12px; }
+
+/* reader: converted text by block, page images beside it */
+.reader { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.reader.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pagescol, .textcol { position: relative; overflow: auto; min-height: 0; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius); }
+.pagescol { display: none; background: var(--canvas); padding: 12px; }
+.reader.split .pagescol { display: block; }
+.textcol { background: var(--panel); padding: 4px 16px 24px; font-family: var(--kurdish); font-size: var(--text-size); line-height: 1.95; }
+.spage { margin: 0 auto 16px; max-width: 900px; }
+.spage .cap, .tpage .cap { font: 600 12px/1.4 var(--ui-font); color: var(--muted); margin: 0 0 6px; }
+.spaper { position: relative; width: 100%; background: #fff; box-shadow: var(--paper-shadow); cursor: crosshair; }
+.spaper img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.spaper.blank::after { content: "blank"; position: absolute; inset: 0; display: grid; place-items: center; color: #9aa39d; font-size: 12px; }
+.spaper .hl { position: absolute; background: var(--hl); outline: 2px solid var(--hl-line); border-radius: 3px; pointer-events: none; }
+.tpage { padding-top: 12px; }
+.tpage + .tpage { border-top: 1px dashed var(--line); margin-top: 8px; }
+.tblock { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0 0 .55em; padding: 2px 6px; border-radius: 6px; cursor: pointer; scroll-margin: 40px; }
+.tblock:hover { background: var(--panel2); }
+.tblock.on { background: var(--hl); box-shadow: inset 3px 0 0 var(--hl-line); }
+.tblock[dir="rtl"].on { box-shadow: inset -3px 0 0 var(--hl-line); }
+.tblock.k-heading { font-weight: 700; font-size: 1.15em; }
+.tblock.k-furniture { font-size: .8em; color: var(--muted); }
+.tblock.k-list { padding-inline-start: 1.2em; }
+.tblock table { font-size: .9em; }
+.tblock td { border: 1px solid var(--line); text-align: start; }
+.switch { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; white-space: nowrap; user-select: none; }
+.switch input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.switch:has(input:checked) { border-color: var(--sel); background: var(--accent-soft); }
+.switch:has(input:disabled) { opacity: .5; cursor: default; }
+
+/* footer */
+.foot { height: var(--foot); display: flex; align-items: center; gap: 8px; padding: 0 14px; font-size: 12px; color: var(--muted);
+        background: var(--panel); border-top: 1px solid var(--line); white-space: nowrap; overflow: hidden; }
+.foot a, .hero .links a { color: inherit; text-decoration: none; }
+.foot a:hover, .hero .links a:hover { color: var(--ink); text-decoration: underline; }
+.foot .heart { color: #d33a3a; }
+.foot .grow { flex: 1; }
+.foot .ver { font-variant-numeric: tabular-nums; }
+.hero .links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; margin-top: 18px; font-size: 13px; color: var(--muted); }
+.fontrow { display: flex; flex-wrap: wrap; gap: 8px; }
+.sample { margin: 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; background: var(--panel2); font-size: var(--text-size); line-height: 1.8; }
+.sample.rtl { font-family: "KurdPDF RTL", var(--ui-font); }
+.sample.ltr { font-family: "KurdPDF LTR", var(--ui-font); }
 
 /* empty state */
 .empty { grid-column: 1 / -1; display: grid; place-items: center; padding: 24px; overflow: auto; }
@@ -224,11 +271,11 @@ progress { width: 100%; height: 8px; accent-color: var(--accent); }
 .summary span { font-size: 12px; color: var(--muted); }
 .res-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-bottom: 12px; }
 .res-tools .field { min-width: 150px; }
+.res-tools .grow { flex: 1; }
+a.btn { color: inherit; text-decoration: none; }
 .subtabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 10px; flex-wrap: wrap; }
 .subtabs button { border: 0; background: transparent; padding: 8px 12px; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; }
 .subtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--sun); }
-pre.text { font-family: var(--kurdish); font-size: 18px; line-height: 2; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 16px;
-           background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .table-wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: start; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -247,6 +294,14 @@ td.n { font-variant-numeric: tabular-nums; }
   .brand span { display: none; }
   .app { grid-template-columns: 1fr; height: calc(100% - var(--top) - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom)); }
   .app.empty-state { height: calc(100% - var(--top) - env(safe-area-inset-top)); }
+  .foot { display: none; }
+  .summary { display: none; }
+  .textpane { padding: 8px 8px 0; }
+  .res-tools { gap: 6px; margin-bottom: 8px; }
+  .res-tools .field { min-width: 0; flex: 1 1 140px; }
+  .reader.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+  .pagescol { padding: 8px; }
+  .textcol { padding: 2px 10px 16px; }
   .resizer { display: none; }
   .nav { border-right: 0; }
   .view { position: fixed; inset: calc(var(--top) + env(safe-area-inset-top)) 0 calc(64px + env(safe-area-inset-bottom)) 0; z-index: 15; background: var(--bg); display: none; }
@@ -307,6 +362,9 @@ td.n { font-variant-numeric: tabular-nums; }
   <symbol id="i-page" viewBox="0 0 24 24"><path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M9 8h6M9 12h6M9 16h4"/></symbol>
   <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></symbol>
   <symbol id="i-theme" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4 1.2-4-2-6-2.5m12 4.5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1-.3-3.4 1.3a11.6 11.6 0 0 0-6 0C6.8 2.8 5.8 3.1 5.8 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4.4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5zM4 20.5A2.5 2.5 0 0 0 6.5 23H20v-5"/></symbol>
+  <symbol id="i-font" viewBox="0 0 24 24"><path d="M4 20 10 4h1l6 16M6.5 14h8M17 20h4"/></symbol>
   <symbol id="i-install" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7m-3-3 3 3 3-3M10 18h4"/></symbol>
 </svg>
 
@@ -323,6 +381,9 @@ td.n { font-variant-numeric: tabular-nums; }
     <button class="btn wide" id="b-export" title="Export pages as PDF or images (Ctrl+E)" data-need="doc"><svg class="i"><use href="#i-export"/></svg>Export</button>
     <button class="btn sun wide" id="b-convert" title="Convert pages to text (Ctrl+Shift+T)" data-need="doc"><svg class="i"><use href="#i-text"/></svg>To text</button>
     <button class="btn primary wide" id="b-save" title="Save as PDF (Ctrl+S)" data-need="doc"><svg class="i"><use href="#i-save"/></svg>Save PDF</button>
+    <span class="sep wide"></span>
+    <a class="btn icon ghost wide" href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer" title="KurdPDF on GitHub" aria-label="KurdPDF on GitHub"><svg class="i"><use href="#i-github"/></svg></a>
+    <a class="btn icon ghost wide" href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer" title="Documentation" aria-label="Documentation"><svg class="i"><use href="#i-book"/></svg></a>
     <button class="btn icon ghost" id="b-menu" title="More" aria-label="More" aria-haspopup="menu"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
 </header>
@@ -392,9 +453,11 @@ td.n { font-variant-numeric: tabular-nums; }
           </label>
           <button class="btn" id="b-copytext"><svg class="i"><use href="#i-copy"/></svg>Copy text</button>
           <button class="btn primary" data-format="txt"><svg class="i"><use href="#i-save"/></svg>TXT</button>
-          <button class="btn" data-format="md">Markdown</button>
-          <button class="btn" data-format="docx">DOCX</button>
-          <button class="btn" data-format="json">JSON</button>
+          <button class="btn" id="b-saveas" aria-haspopup="menu" title="Save as Word, LibreOffice, Markdown, HTML, LaTeX, EPUB or JSON"><svg class="i"><use href="#i-export"/></svg>Save as…</button>
+          <span class="grow"></span>
+          <label class="switch" title="Show the PDF pages beside the text"><input type="checkbox" id="o-pages">Pages</label>
+          <label class="switch" title="Scroll the pages and the text together"><input type="checkbox" id="o-sync">Sync</label>
+          <button class="btn icon ghost" id="b-fonts2" title="Fonts" aria-label="Fonts"><svg class="i"><use href="#i-font"/></svg></button>
         </div>
         <div class="subtabs" role="tablist">
           <button role="tab" data-sub="text" aria-selected="true">Text</button>
@@ -402,7 +465,7 @@ td.n { font-variant-numeric: tabular-nums; }
           <button role="tab" data-sub="fonts" aria-selected="false">Fonts</button>
           <button role="tab" data-sub="warnings" aria-selected="false">Warnings</button>
         </div>
-        <div data-subpanel="text"><pre class="text" id="text" dir="auto"></pre></div>
+        <div data-subpanel="text"><div class="reader" id="reader"><div class="pagescol" id="pagescol" aria-label="PDF pages"></div><div class="textcol" id="textcol" tabindex="0" aria-label="Converted text"></div></div></div>
         <div data-subpanel="pages" hidden><div class="table-wrap"><table id="pages-table"></table></div></div>
         <div data-subpanel="fonts" hidden><div class="table-wrap"><table id="fonts-table"></table></div></div>
         <div data-subpanel="warnings" hidden><div class="table-wrap"><table id="warnings-table"></table></div></div>
@@ -423,11 +486,30 @@ td.n { font-variant-numeric: tabular-nums; }
         <div><svg class="i"><use href="#i-grid"/></svg><span>Reorder, rotate, duplicate and delete pages by drag and drop</span></div>
         <div><svg class="i"><use href="#i-plus"/></svg><span>Insert pages from other PDFs anywhere</span></div>
         <div><svg class="i"><use href="#i-image"/></svg><span>Export a PDF, a PDF per page or images at any dpi</span></div>
-        <div><svg class="i"><use href="#i-text"/></svg><span>Convert any pages to TXT, Markdown, DOCX or JSON</span></div>
+        <div><svg class="i"><use href="#i-text"/></svg><span>Convert any pages to TXT, Markdown, Word, LibreOffice, RTF, HTML, LaTeX, EPUB or JSON</span></div>
       </div>
+      <nav class="links" aria-label="Project links">
+        <a href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
+        <a href="https://github.com/0xdolan/kurdpdf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">How to convert</a>
+        <a href="https://github.com/0xdolan/kurdpdf/blob/main/docs/kurdish-support.md" target="_blank" rel="noopener noreferrer">Kurdish rules</a>
+        <a href="https://github.com/0xdolan/kurdpdf/tree/main/.claude/skills" target="_blank" rel="noopener noreferrer">AI skills</a>
+        <a href="https://github.com/0xdolan/kurdpdf/issues" target="_blank" rel="noopener noreferrer">Report a problem</a>
+      </nav>
     </div>
   </section>
 </div>
+
+<footer class="foot" id="foot">
+  <span>Made with <span class="heart" aria-label="love">❤</span> by <a href="https://github.com/0xdolan" target="_blank" rel="noopener noreferrer">0xdolan</a></span>
+  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer">Source</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/kurdpdf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">Guide</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/zimankit" target="_blank" rel="noopener noreferrer">zimankit</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan" target="_blank" rel="noopener noreferrer">Site</a>
+  <span class="grow"></span>
+  <span class="ver" id="foot-ver"></span>
+</footer>
 
 <nav class="bottombar" id="bottombar" aria-label="Actions">
   <button id="m-add" data-need="doc"><svg class="i"><use href="#i-plus"/></svg><span>Add</span></button>
@@ -551,6 +633,28 @@ td.n { font-variant-numeric: tabular-nums; }
     <div class="df"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok">Select</button></div>
   </form>
 </dialog>
+
+<dialog id="d-fonts">
+  <form method="dialog">
+    <div class="dh"><h2>Fonts</h2><button class="btn icon ghost" value="cancel" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="db">
+      <label class="field"><span>Kurdish and Arabic text (right to left)</span><select id="f-rtl"></select></label>
+      <p class="sample rtl" dir="rtl" lang="ckb">کوردی بە پیتی ئارەبی ١٢٣ — ئەمە نموونەیە</p>
+      <label class="field"><span>Latin text (left to right)</span><select id="f-ltr"></select></label>
+      <p class="sample ltr" dir="ltr">KurdPDF converts Kurdish PDFs 123</p>
+      <label class="field"><span>Text size <output id="f-size-out"></output></span><input type="range" id="f-size" min="13" max="30" step="1" value="18"></label>
+      <div class="fontrow">
+        <button type="button" class="btn" id="f-load"><svg class="i"><use href="#i-open"/></svg>Load a font file…</button>
+        <button type="button" class="btn ghost danger" id="f-remove" disabled>Remove loaded font</button>
+        <button type="button" class="btn ghost" id="f-reset">Defaults</button>
+      </div>
+      <p class="hint">Sahel draws Kurdish text and Manrope Latin text unless you choose others. Fonts loaded from a file stay in this browser only, with your choices, until you clear the site's data. Exports name the Kurdish font you choose here.</p>
+      <p class="err" id="f-error" hidden></p>
+    </div>
+    <div class="df"><button class="btn primary" value="ok">Done</button></div>
+  </form>
+</dialog>
+<input type="file" id="fontfile" accept=".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2" hidden>
 
 <dialog id="d-keys">
   <form method="dialog">
@@ -739,16 +843,16 @@ function pump() {
   while (running < 4 && queue.length) {
     const job = queue.shift();
     running++;
-    api(`/api/sources/${job.src}/pages/${job.page}?width=${job.width}`)
+    api(`/api/sources/${job.src}/pages/${job.page}?width=${job.width}` + (job.rot ? `&rot=${job.rot}` : ""))
       .then((r) => r.blob()).then((b) => job.resolve(URL.createObjectURL(b)), job.reject)
       .finally(() => { running--; pump(); });
   }
 }
-function pageImage(src, page, width, urgent) {
-  const key = src + ":" + page + ":" + width;
+function pageImage(src, page, width, urgent, rot = 0) {
+  const key = src + ":" + page + ":" + width + (rot ? ":" + rot : "");
   if (!imgCache.has(key)) {
     imgCache.set(key, new Promise((resolve, reject) => {
-      const job = {src, page, width, resolve, reject};
+      const job = {src, page, width, rot, resolve, reject};
       if (urgent) queue.unshift(job); else queue.push(job);
       pump();
     }).catch((e) => { imgCache.delete(key); throw e; }));
@@ -1308,7 +1412,7 @@ $("cv-go").addEventListener("click", async () => {
   try {
     const res = await postJSON("/api/convert", {pages: list.map(ref), ocr, name: stemFor(list)});
     S.job = (await res.json()).id;
-    S.resultRefs = list.map((p) => ({label: indexOfKey(p.k) + 1, src: p.blank ? "blank" : (S.sources.get(p.src) || {}).name + " p. " + (p.page + 1)}));
+    S.resultRefs = list.map((p) => Object.assign(ref(p), {label: indexOfKey(p.k) + 1, name: p.blank ? "blank" : (S.sources.get(p.src) || {}).name + " p. " + (p.page + 1)}));
     $("d-convert").close();
     S.result = null;
     $("t-text").hidden = false;
@@ -1362,7 +1466,7 @@ function renderResult(res) {
     const div = document.createElement("div"); const b = document.createElement("b"); const s = document.createElement("span");
     b.textContent = String(v); s.textContent = k; div.append(b, s); summary.appendChild(div);
   }
-  const where = (n) => { const r = S.resultRefs[n - 1]; return r ? r.label + " (" + r.src + ")" : n; };
+  const where = (n) => { const r = S.resultRefs[n - 1]; return r ? r.label + " (" + r.name + ")" : n; };
   table($("pages-table"), ["Page", "Method", "Coverage", "Verification", "OCR confidence", "Warnings"],
     d.pages.map((p) => (tr) => {
       cell(tr, where(p.number), "n"); cell(tr, p.method);
@@ -1378,29 +1482,363 @@ function renderResult(res) {
   $("result").hidden = false;
   loadText();
 }
-async function loadText() {
-  if (!S.job || !S.result) return;
-  try {
-    const q = new URLSearchParams({format: "txt", layer: $("layer").value, furniture: $("furniture").value});
-    $("text").textContent = await (await api(`/api/jobs/${S.job}/export?` + q)).text();
-  } catch (e) { fail(e); }
+// ---------------------------------------------------------------- reader: text by block, pages beside it, synced scrolling
+const READER_KEY = "kurdpdf.reader.v1";
+const R = {pages: [], blocks: [], on: null, quiet: {text: 0, pages: 0}, frame: 0, observer: null};
+const readerOpts = (() => { try { return JSON.parse(localStorage.getItem(READER_KEY)) || {}; } catch (e) { return {}; } })();
+$("o-pages").checked = !!readerOpts.pages;
+$("o-sync").checked = !!readerOpts.sync;
+function saveReaderOpts() {
+  try { localStorage.setItem(READER_KEY, JSON.stringify({pages: $("o-pages").checked, sync: $("o-sync").checked})); } catch (e) { /* blocked */ }
 }
+function layerLines(p, layer) {
+  const pick = layer === "raw" ? p.raw : layer === "resolved" ? (p.resolved ?? p.raw) : (p.text ?? p.resolved ?? p.raw);
+  return pick ? pick.split("\n") : [];
+}
+function pageParts(p, layer, furniture) {  // as converters.page_parts
+  const lines = layerLines(p, layer);
+  const blocks = p.blocks || [];
+  if (layer === "raw" || !blocks.length || blocks[blocks.length - 1].end !== lines.length) return lines.length ? [{block: null, lines}] : [];
+  return blocks.filter((b) => furniture || b.kind !== "furniture").map((b) => ({block: b, lines: lines.slice(b.start, b.end)}));
+}
+function tableNode(b, lines) {
+  const grid = Array.from({length: b.rows}, () => Array(b.cols).fill(""));
+  for (const [row, col, start, end] of b.cells) {
+    const t = lines.slice(start - b.start, end - b.start).map((x) => x.trim()).filter(Boolean).join(" ");
+    grid[row][col] = (grid[row][col] + " " + t).trim();
+  }
+  const t = document.createElement("table"); const body = document.createElement("tbody");
+  for (const row of grid) { const tr = document.createElement("tr"); for (const c of row) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); } body.appendChild(tr); }
+  t.appendChild(body); return t;
+}
+const isRtl = (text) => { const m = text.match(/[֐-ࣿיִ-﷿ﹰ-﻿]|[A-Za-zÀ-ɏ]/g) || []; return m.filter((c) => c > "֏").length * 2 >= m.length && m.length > 0; };
+function renderReader() {
+  const res = S.result; if (!res) return;
+  const layer = $("layer").value, furniture = $("furniture").value === "1";
+  const tc = $("textcol"), pc = $("pagescol");
+  R.pages = []; R.blocks = []; R.on = null;
+  const tfrag = document.createDocumentFragment(), pfrag = document.createDocumentFragment();
+  res.document.pages.forEach((p, i) => {
+    const r = S.resultRefs[i] || {};
+    const cap = "Page " + (r.label || p.number) + (r.name ? " · " + r.name : "");
+    const tpage = document.createElement("section"); tpage.className = "tpage"; tpage.dataset.i = i;
+    const tcap = document.createElement("p"); tcap.className = "cap"; tcap.dir = "ltr"; tcap.textContent = cap; tpage.appendChild(tcap);
+    const parts = pageParts(p, layer, furniture);
+    if (!parts.length) { const e = document.createElement("p"); e.className = "cap"; e.dir = "ltr"; e.textContent = "(no text on this page)"; tpage.appendChild(e); }
+    for (const {block, lines} of parts) {
+      const div = document.createElement("div");
+      const text = lines.join("\n");
+      div.className = "tblock k-" + (block ? (block.kind === "furniture" ? "furniture" : block.kind) : "raw");
+      div.dir = block ? block.direction : (isRtl(text) ? "rtl" : "ltr");
+      if (div.dir === "rtl") div.lang = "ckb";
+      if (block && block.kind === "table" && block.cells && block.cells.length) div.appendChild(tableNode(block, lines));
+      else div.textContent = text;
+      div.dataset.i = i; div.dataset.b = R.blocks.length;
+      R.blocks.push({el: div, page: i, bbox: block && block.bbox && block.bbox[3] > block.bbox[1] ? block.bbox : null});
+      tpage.appendChild(div);
+    }
+    tfrag.appendChild(tpage);
+    const spage = document.createElement("div"); spage.className = "spage"; spage.dataset.i = i;
+    const scap = document.createElement("p"); scap.className = "cap"; scap.textContent = cap;
+    const paper = document.createElement("div"); paper.className = "spaper" + (r.blank ? " blank" : "");
+    paper.style.aspectRatio = (p.width || 595) + " / " + (p.height || 842);
+    spage.append(scap, paper); pfrag.appendChild(spage);
+    R.pages.push({t: tpage, s: spage, paper, w: p.width || 595, h: p.height || 842, ref: r, loaded: false});
+  });
+  tc.replaceChildren(tfrag); pc.replaceChildren(pfrag);
+  tc.scrollTop = 0; pc.scrollTop = 0;
+  layoutReader();
+}
+function layoutReader() {
+  const split = $("o-pages").checked;
+  $("reader").classList.toggle("split", split);
+  $("o-sync").disabled = !split;
+  if (R.observer) { R.observer.disconnect(); R.observer = null; }
+  if (!split) return;
+  R.observer = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) loadSheet(R.pages[+e.target.dataset.i]);
+  }, {root: $("pagescol"), rootMargin: "600px 0px"});
+  for (const pg of R.pages) R.observer.observe(pg.s);
+}
+function loadSheet(pg) {
+  if (!pg || pg.loaded || pg.ref.blank || pg.ref.src === undefined) return;
+  pg.loaded = true;
+  const width = bucket(pg.paper.clientWidth * (devicePixelRatio || 1), 200, 2000);
+  pageImage(pg.ref.src, pg.ref.page, width, false, pg.ref.rot || 0).then((url) => {
+    const img = document.createElement("img"); img.alt = ""; img.src = url; pg.paper.prepend(img);
+  }).catch(() => { pg.loaded = false; pg.paper.classList.add("blank"); });
+}
+function selectBlock(n, from) {
+  const b = R.blocks[n]; if (!b) return;
+  if (R.on !== null && R.blocks[R.on]) R.blocks[R.on].el.classList.remove("on");
+  for (const old of qsa(".spaper .hl", $("pagescol"))) old.remove();
+  R.on = n; b.el.classList.add("on");
+  const pg = R.pages[b.page];
+  if (b.bbox && pg) {
+    const hl = document.createElement("div"); hl.className = "hl";
+    const [x0, y0, x1, y1] = b.bbox, pad = 2;
+    hl.style.left = Math.max(0, (x0 - pad) / pg.w * 100) + "%"; hl.style.top = Math.max(0, (y0 - pad) / pg.h * 100) + "%";
+    hl.style.width = Math.min(100, (x1 - x0 + 2 * pad) / pg.w * 100) + "%"; hl.style.height = Math.min(100, (y1 - y0 + 2 * pad) / pg.h * 100) + "%";
+    pg.paper.appendChild(hl);
+  }
+  if (!$("o-pages").checked) return;
+  if (from === "text") reveal($("pagescol"), "pages", pageY(b), 0.3);
+  else reveal($("textcol"), "text", b.el.offsetTop, 0.3);
+}
+function pageY(b) {  // the block's top in the pages column, in pixels
+  const pg = R.pages[b.page];
+  const top = pg.s.offsetTop + pg.paper.offsetTop;
+  return top + (b.bbox ? b.bbox[1] / pg.h * pg.paper.offsetHeight : 0);
+}
+function reveal(col, name, y, at) {
+  const target = Math.max(0, y - col.clientHeight * at);
+  if (Math.abs(col.scrollTop - target) < 2) return;
+  R.quiet[name] = performance.now() + 150;
+  col.scrollTop = target;
+}
+function topOf(col, els) {  // index of the first element reaching below the column's top edge
+  const y = col.scrollTop + 4;
+  let lo = 0, hi = els.length - 1, found = els.length - 1;
+  while (lo <= hi) { const mid = (lo + hi) >> 1; const el = els[mid]; if (el.offsetTop + el.offsetHeight > y) { found = mid; hi = mid - 1; } else lo = mid + 1; }
+  return found;
+}
+function syncFromText() {
+  const tc = $("textcol"); if (!R.blocks.length) return;
+  const n = topOf(tc, R.blocks.map((b) => b.el));
+  const b = R.blocks[n], pg = R.pages[b.page];
+  const t = Math.min(1, Math.max(0, (tc.scrollTop - b.el.offsetTop) / Math.max(1, b.el.offsetHeight)));
+  let y;
+  if (b.bbox) y = pg.s.offsetTop + pg.paper.offsetTop + (b.bbox[1] + t * (b.bbox[3] - b.bbox[1])) / pg.h * pg.paper.offsetHeight;
+  else { const f = (tc.scrollTop - pg.t.offsetTop) / Math.max(1, pg.t.offsetHeight); y = pg.s.offsetTop + Math.min(1, Math.max(0, f)) * pg.s.offsetHeight; }
+  const off = tc.scrollTop - (b.el.offsetTop + t * b.el.offsetHeight);
+  reveal($("pagescol"), "pages", y - off, 0);
+}
+function blockAt(i, yPts) {  // the block of page i under (or next below) a height on the page, with the share into it
+  let best = null;
+  for (let n = 0; n < R.blocks.length; n++) {
+    const b = R.blocks[n]; if (b.page !== i || !b.bbox) continue;
+    if (yPts >= b.bbox[1] && yPts <= b.bbox[3]) return [n, (yPts - b.bbox[1]) / Math.max(1, b.bbox[3] - b.bbox[1])];
+    if (b.bbox[1] > yPts && (!best || b.bbox[1] < R.blocks[best[0]].bbox[1])) best = [n, 0];
+  }
+  return best;
+}
+function syncFromPages() {
+  const pc = $("pagescol"), tc = $("textcol"); if (!R.pages.length) return;
+  const i = topOf(pc, R.pages.map((pg) => pg.s));
+  const pg = R.pages[i];
+  const f = (pc.scrollTop - pg.s.offsetTop - pg.paper.offsetTop) / Math.max(1, pg.paper.offsetHeight);
+  const hit = blockAt(i, Math.min(1, Math.max(0, f)) * pg.h);
+  let y;
+  if (hit) { const el = R.blocks[hit[0]].el; y = el.offsetTop + hit[1] * el.offsetHeight; }
+  else y = pg.t.offsetTop + Math.min(1, Math.max(0, f)) * pg.t.offsetHeight;
+  reveal(tc, "text", y, 0);
+}
+function onReaderScroll(name) {
+  if (!$("o-sync").checked || !$("o-pages").checked || performance.now() < R.quiet[name]) return;
+  cancelAnimationFrame(R.frame);
+  R.frame = requestAnimationFrame(name === "text" ? syncFromText : syncFromPages);
+}
+$("textcol").addEventListener("scroll", () => onReaderScroll("text"), {passive: true});
+$("pagescol").addEventListener("scroll", () => onReaderScroll("pages"), {passive: true});
+$("textcol").addEventListener("click", (e) => {
+  if (getSelection && String(getSelection()).length) return;  // selecting text, not picking a block
+  const el = e.target.closest(".tblock"); if (el) selectBlock(+el.dataset.b, "text");
+});
+$("pagescol").addEventListener("click", (e) => {
+  const paper = e.target.closest(".spaper"); if (!paper) return;
+  const i = +paper.parentElement.dataset.i, pg = R.pages[i], box = paper.getBoundingClientRect();
+  const x = (e.clientX - box.left) / box.width * pg.w, y = (e.clientY - box.top) / box.height * pg.h;
+  let pick = null, area = Infinity;
+  R.blocks.forEach((b, n) => {
+    if (b.page !== i || !b.bbox) return;
+    const [x0, y0, x1, y1] = b.bbox;
+    if (x >= x0 - 3 && x <= x1 + 3 && y >= y0 - 3 && y <= y1 + 3 && (x1 - x0) * (y1 - y0) < area) { pick = n; area = (x1 - x0) * (y1 - y0); }
+  });
+  if (pick === null) { const hit = blockAt(i, y); if (hit) pick = hit[0]; }
+  if (pick !== null) selectBlock(pick, "pages");
+});
+$("o-pages").addEventListener("change", () => {
+  if (!$("o-pages").checked) $("o-sync").checked = false;
+  saveReaderOpts(); layoutReader();
+  if (R.on !== null) selectBlock(R.on, "text");
+});
+$("o-sync").addEventListener("change", () => { saveReaderOpts(); if ($("o-sync").checked) syncFromText(); });
+addEventListener("resize", () => { if (S.result && $("o-pages").checked && $("o-sync").checked) syncFromText(); });
+function loadText() { renderReader(); }
 $("layer").addEventListener("change", loadText);
 $("furniture").addEventListener("change", loadText);
-for (const b of qsa("button[data-format]")) {
-  b.addEventListener("click", async () => {
-    if (!S.job) return;
-    busy(true);
-    try {
-      const q = new URLSearchParams({format: b.dataset.format, layer: $("layer").value, furniture: $("furniture").value});
-      const res = await api(`/api/jobs/${S.job}/export?` + q);
-      await saveBlob(await res.blob(), filenameOf(res, "document." + b.dataset.format));
-    } catch (e) { fail(e); } finally { busy(false); }
+
+// ---------------------------------------------------------------- saving the converted text
+const SAVE_FORMATS = [
+  ["txt", "Plain text (.txt)", "lines as on the page, UTF-8"],
+  ["md", "Markdown (.md)", "headings, lists, pipe tables"],
+  ["docx", "Word (.docx)", "right-to-left paragraphs and tables"],
+  ["odt", "LibreOffice Writer (.odt)", "OpenDocument Text"],
+  ["rtf", "Rich Text (.rtf)", "Word opens it and can save it as .doc"],
+  ["html", "Web page (.html)", "a section per PDF page"],
+  ["tex", "LaTeX (.tex)", "for LuaLaTeX or XeLaTeX with polyglossia"],
+  ["epub", "E-book (.epub)", "EPUB 3, a chapter per PDF page"],
+  ["json", "JSON (.json)", "pages, lines, blocks, fonts, warnings"],
+];
+const FONT_RE = /^[\p{L}\p{N}_][\p{L}\p{N}_ .+-]{0,63}$/u;
+async function saveText(fmt) {
+  if (!S.job) return;
+  busy(true);
+  try {
+    const q = new URLSearchParams({format: fmt, layer: $("layer").value, furniture: $("furniture").value});
+    const font = exportFont(); if (font) q.set("font", font);
+    const res = await api(`/api/jobs/${S.job}/export?` + q);
+    await saveBlob(await res.blob(), filenameOf(res, "document." + fmt));
+  } catch (e) { fail(e); } finally { busy(false); }
+}
+for (const b of qsa("button[data-format]")) b.addEventListener("click", () => saveText(b.dataset.format));
+$("b-saveas").addEventListener("click", (e) => menu(e.currentTarget, [
+  {label: "Save the converted text as"},
+  ...SAVE_FORMATS.map(([fmt, name, about]) => ({text: name + " — " + about, run: () => saveText(fmt)})),
+  "-",
+  {label: "Documents use the Kurdish font " + (exportFont() || "Sahel") + "; change it in Fonts"},
+]));
+$("b-copytext").addEventListener("click", async () => {
+  try {
+    const q = new URLSearchParams({format: "txt", layer: $("layer").value, furniture: $("furniture").value});
+    const text = await (await api(`/api/jobs/${S.job}/export?` + q)).text();
+    await navigator.clipboard.writeText(text); toast("Text copied");
+  } catch (e) { toast("Copying is blocked here; select the text instead"); }
+});
+
+// ---------------------------------------------------------------- fonts (kept in this browser)
+const FONT_KEY = "kurdpdf.fonts.v1";
+const RANGES = {
+  ltr: "U+0000-024F, U+0300-036F, U+1E00-1EFF, U+2000-200B, U+2010-206F, U+20A0-20CF, U+2100-22FF",
+  rtl: "U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F",
+};
+const FONT_DEFAULTS = {rtl: "preset:sahel", ltr: "preset:manrope", size: 18};
+const F = {listing: null, faces: {}, names: {}, cfg: Object.assign({}, FONT_DEFAULTS)};
+try { Object.assign(F.cfg, JSON.parse(localStorage.getItem(FONT_KEY)) || {}); } catch (e) { /* none kept */ }
+function saveFontCfg() { try { localStorage.setItem(FONT_KEY, JSON.stringify(F.cfg)); } catch (e) { /* blocked */ } }
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    let open;
+    try { open = indexedDB.open("kurdpdf-fonts", 1); } catch (e) { reject(e); return; }
+    open.onupgradeneeded = () => open.result.createObjectStore("files");
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result, tx = db.transaction("files", mode), req = fn(tx.objectStore("files"));
+      tx.oncomplete = () => { db.close(); resolve(req && req.result); };
+      tx.onerror = () => { db.close(); reject(tx.error); };
+    };
   });
 }
-$("b-copytext").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText($("text").textContent); toast("Text copied"); } catch (e) { toast("Copying is blocked here; select the text instead"); }
+const fileFonts = () => idb("readonly", (st) => st.getAll()).catch(() => []);
+const presetName = (side, id) => {
+  for (const s of ["rtl", "ltr"]) { const p = F.listing && F.listing[s].presets.find((x) => x.id === id); if (p) return p.name; }
+  return {sahel: "Sahel", vazirmatn: "Vazirmatn", estedad: "Estedad", manrope: "Manrope"}[id] || id;
+};
+async function fontSource(choice) {
+  const i = choice.indexOf(":"), kind = choice.slice(0, i), value = choice.slice(i + 1);
+  if (kind === "file") {
+    const rec = await idb("readonly", (st) => st.get(value));
+    if (!rec) throw new Error("that font file is no longer in this browser");
+    return {src: rec.data, name: rec.name};
+  }
+  const name = kind === "preset" ? presetName(null, value) : value;
+  try {
+    const res = await api(`/api/fonts/${kind}?name=` + encodeURIComponent(value));
+    return {src: await res.arrayBuffer(), name};
+  } catch (e) {
+    if (FONT_RE.test(name)) return {src: `local("${name}")`, name};  // not installed here: the browser may still know it
+    throw e;
+  }
+}
+async function applyFont(side) {
+  const choice = F.cfg[side] || FONT_DEFAULTS[side];
+  try {
+    const {src, name} = await fontSource(choice);
+    const face = new FontFace("KurdPDF " + side.toUpperCase(), src, {unicodeRange: RANGES[side], display: "swap"});
+    await face.load();
+    if (F.faces[side]) document.fonts.delete(F.faces[side]);
+    document.fonts.add(face); F.faces[side] = face; F.names[side] = name;
+  } catch (e) {
+    if (F.faces[side]) { document.fonts.delete(F.faces[side]); delete F.faces[side]; }
+    F.names[side] = choice === FONT_DEFAULTS[side] ? presetName(side, choice.split(":")[1]) : null;
+    if (choice !== FONT_DEFAULTS[side]) throw e;  // the default may simply be missing: the stack falls back
+  }
+}
+function applySize() { document.documentElement.style.setProperty("--text-size", (+F.cfg.size || 18) + "px"); $("f-size").value = F.cfg.size; $("f-size-out").textContent = F.cfg.size + " px"; }
+function exportFont() { const n = F.names.rtl; return n && FONT_RE.test(n) ? n : null; }
+applySize();
+for (const side of ["rtl", "ltr"]) applyFont(side).catch((e) => console.warn("font", side, e));
+async function fillFontSelect(side) {
+  const sel = $("f-" + side); sel.replaceChildren();
+  const group = (label) => { const g = document.createElement("optgroup"); g.label = label; sel.appendChild(g); return g; };
+  const opt = (g, value, text) => { const o = document.createElement("option"); o.value = value; o.textContent = text; g.appendChild(o); };
+  const L = F.listing ? F.listing[side] : {presets: [], system: []};
+  const pg = group("Presets");
+  const presets = side === "rtl" ? L.presets : L.presets.concat(F.listing ? F.listing.rtl.presets : []);
+  for (const p of presets) opt(pg, "preset:" + p.id, p.name + (p.available ? "" : " (not installed)"));
+  const files = await fileFonts();
+  if (files.length) { const fg = group("Loaded in this browser"); for (const f of files) opt(fg, "file:" + f.id, f.name); }
+  if (L.system.length) { const sg = group("On this computer"); for (const n of L.system) opt(sg, "system:" + n, n); }
+  const lg = group("Your own"); opt(lg, "load", "Load a font file…");
+  sel.value = F.cfg[side];
+  if (sel.value !== F.cfg[side]) sel.value = FONT_DEFAULTS[side];
+  $("f-remove").disabled = !(String(F.cfg.rtl).startsWith("file:") || String(F.cfg.ltr).startsWith("file:"));
+}
+let fontLoadSide = "rtl";
+async function openFonts() {
+  showErr($("f-error"), "");
+  if (!F.listing) { try { F.listing = await (await api("/api/fonts")).json(); } catch (e) { showErr($("f-error"), e.message); } }
+  await Promise.all([fillFontSelect("rtl"), fillFontSelect("ltr")]);
+  $("d-fonts").showModal();
+}
+async function chooseFont(side, value) {
+  const before = F.cfg[side];
+  F.cfg[side] = value;
+  try { await applyFont(side); saveFontCfg(); showErr($("f-error"), ""); }
+  catch (e) { F.cfg[side] = before; await applyFont(side).catch(() => {}); showErr($("f-error"), "This font cannot be used: " + (e.message || e)); }
+  await fillFontSelect(side);
+}
+for (const side of ["rtl", "ltr"]) {
+  $("f-" + side).addEventListener("change", (e) => {
+    if (e.target.value === "load") { fontLoadSide = side; e.target.value = F.cfg[side]; $("fontfile").value = ""; $("fontfile").click(); return; }
+    chooseFont(side, e.target.value);
+  });
+}
+const FONT_MAGIC = [[0, 1, 0, 0], [0x4F, 0x54, 0x54, 0x4F], [0x74, 0x72, 0x75, 0x65], [0x77, 0x4F, 0x46, 0x46], [0x77, 0x4F, 0x46, 0x32]];
+$("fontfile").addEventListener("change", async () => {
+  const file = $("fontfile").files[0]; if (!file) return;
+  try {
+    if (file.size > 20 * 1024 * 1024) throw new Error("the file is larger than 20 MB");
+    const data = await file.arrayBuffer();
+    const head = Array.from(new Uint8Array(data, 0, Math.min(4, data.byteLength)));
+    if (!FONT_MAGIC.some((m) => m.every((x, k) => head[k] === x))) throw new Error("this is not a TTF, OTF, WOFF or WOFF2 font");
+    await new FontFace("KurdPDF probe", data).load();
+    const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const name = file.name.replace(/\.(ttf|otf|woff2?)$/i, "").slice(0, 64) || "font";
+    await idb("readwrite", (st) => st.put({id, name, data, type: file.type}, id));
+    await chooseFont(fontLoadSide, "file:" + id);
+    const other = fontLoadSide === "rtl" ? "ltr" : "rtl"; await fillFontSelect(other);
+    toast("Font kept in this browser");
+  } catch (e) { showErr($("f-error"), "This font cannot be loaded: " + (e.message || e)); }
 });
+$("f-load").addEventListener("click", () => { fontLoadSide = "rtl"; $("fontfile").value = ""; $("fontfile").click(); });
+$("f-remove").addEventListener("click", async () => {
+  for (const side of ["rtl", "ltr"]) {
+    const c = String(F.cfg[side]);
+    if (!c.startsWith("file:")) continue;
+    await idb("readwrite", (st) => st.delete(c.slice(5))).catch(() => {});
+    F.cfg[side] = FONT_DEFAULTS[side]; await applyFont(side).catch(() => {});
+  }
+  saveFontCfg(); await Promise.all([fillFontSelect("rtl"), fillFontSelect("ltr")]);
+});
+$("f-reset").addEventListener("click", async () => {
+  F.cfg = Object.assign({}, FONT_DEFAULTS); saveFontCfg(); applySize();
+  await Promise.all([applyFont("rtl").catch(() => {}), applyFont("ltr").catch(() => {})]);
+  await Promise.all([fillFontSelect("rtl"), fillFontSelect("ltr")]);
+});
+$("f-size").addEventListener("input", () => { F.cfg.size = +$("f-size").value; applySize(); saveFontCfg(); });
+$("b-fonts2").addEventListener("click", openFonts);
+$("foot-ver").textContent = "v" + VERSION;
 for (const b of qsa("[data-sub]")) {
   b.addEventListener("click", () => {
     for (const x of qsa("[data-sub]")) x.setAttribute("aria-selected", String(x === b));
@@ -1520,6 +1958,7 @@ $("b-menu").addEventListener("click", (e) => {
     {text: "Convert to text…", icon: "text", run: openConvert, disabled: !has},
     "-",
     {text: S.view === "grid" ? "List view" : "Grid view", icon: S.view === "grid" ? "list" : "grid", run: () => setView(S.view === "grid" ? "list" : "grid"), disabled: !has},
+    {text: "Fonts and text size…", icon: "font", run: openFonts},
     {label: "Theme"},
     {text: "System", icon: "theme", checked: t === "system", run: () => setTheme("system")},
     {text: "Light", checked: t === "light", run: () => setTheme("light")},
@@ -1527,6 +1966,9 @@ $("b-menu").addEventListener("click", (e) => {
     "-",
     ...(installPrompt ? [{text: "Install the app", icon: "install", run: async () => { installPrompt.prompt(); installPrompt = null; }}] : []),
     {text: "Keyboard shortcuts", icon: "keys", key: "?", run: () => $("d-keys").showModal()},
+    {text: "KurdPDF on GitHub", icon: "github", run: () => window.open("https://github.com/0xdolan/kurdpdf", "_blank", "noopener")},
+    {text: "Documentation and guides", icon: "book", run: () => window.open("https://github.com/0xdolan/kurdpdf/tree/main/docs", "_blank", "noopener")},
+    {text: "Report a problem", run: () => window.open("https://github.com/0xdolan/kurdpdf/issues", "_blank", "noopener")},
     {text: "Close all files", icon: "x", danger: true, run: closeAll, disabled: !has && !S.sources.size},
     {label: "KurdPDF " + VERSION + " · runs on this computer only"},
   ]);

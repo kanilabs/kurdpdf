@@ -4,9 +4,9 @@ python-docx has no high-level switch for bidi text, so the WordprocessingML is s
 
 * ``w:bidi`` on the paragraph makes it right to left (start is on the right, so no ``w:jc``);
 * each run is split by script: Arabic-script runs get ``w:rtl``, ``w:cs`` and a complex-script
-  font (``w:rFonts/@w:cs``) plus ``w:lang/@w:bidi``; Latin runs are left as they are;
-* the styles and document defaults name the same complex-script font instead of a theme font
-  (``w:cstheme`` would win over it);
+  font (``w:rFonts/@w:cs``) plus ``w:lang/@w:bidi``; Latin runs take the styles' Latin font;
+* the styles and document defaults name Manrope for Latin text and the same complex-script font
+  instead of the template's theme fonts (a theme attribute would win over the named font);
 * ``w:bidi`` on the section when most paragraphs are right to left.
 """
 
@@ -23,7 +23,9 @@ from . import _bullet, join_lines, page_parts, table_grid
 from .flow import direction as _direction
 from .flow import script_runs
 
-DEFAULT_FONT = "Noto Naskh Arabic"
+DEFAULT_FONT = "Sahel"
+LATIN_FONT = "Manrope"
+THEME_FONTS = ("w:asciiTheme", "w:hAnsiTheme", "w:eastAsiaTheme", "w:cstheme")
 LANG = "ku-Arab-IQ"  # Central Kurdish (Iraq), as Office names it
 PPR_AFTER_BIDI = (
     "w:adjustRightInd",
@@ -87,12 +89,19 @@ def _complex(rpr, font: str) -> None:
 
 
 def _style_fonts(out, font: str) -> None:
-    """Set the complex-script font in the document defaults and in every style that names one."""
+    """Name the Latin font and the complex-script font in the document defaults and in every style
+    that names a font, in place of the template's theme fonts (Calibri and Cambria headings)."""
     styles = out.styles.element
     for rfonts in styles.iter(qn("w:rFonts")):
-        rfonts.attrib.pop(qn("w:cstheme"), None)
+        for theme in THEME_FONTS:
+            rfonts.attrib.pop(qn(theme), None)
+        for slot in ("w:ascii", "w:hAnsi"):
+            rfonts.set(qn(slot), LATIN_FONT)
         rfonts.set(qn("w:cs"), font)
-    _complex(out.styles["Normal"].element.get_or_add_rPr(), font)
+    normal = out.styles["Normal"].element.get_or_add_rPr()
+    _complex(normal, font)
+    for slot in ("w:ascii", "w:hAnsi"):
+        normal.get_or_add_rFonts().set(qn(slot), LATIN_FONT)
 
 
 def _fill(paragraph, text: str, rtl: bool, font: str) -> None:

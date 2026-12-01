@@ -12,7 +12,7 @@ from .. import __version__
 from ..model import Document
 from .flow import Item, items, script_runs
 
-DEFAULT_FONT = "Noto Naskh Arabic"
+DEFAULT_FONT = "Sahel"
 LATIN_FONT = "Manrope"
 LCID = 1170  # ckb-IQ
 TABLE_WIDTH = 9360  # twips, 6.5 in

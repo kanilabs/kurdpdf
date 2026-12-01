@@ -206,7 +206,14 @@ def test_docx_rtl_paragraphs_runs_and_fonts():
     assert ("PDF ", False) in flags and any(rtl and "ئەم" in t for t, rtl in flags)
     assert paras[4].text == "٧" and paras[4]._p.pPr.find(qn("w:bidi")) is not None  # digits follow the page
     assert "<w:bidi/>" in _xml(data, "word/document.xml").split("<w:sectPr")[1]
-    assert "cstheme" not in _xml(data, "word/styles.xml")
+    styles = _xml(data, "word/styles.xml")
+    assert "Theme=" not in styles and "cstheme" not in styles  # no Calibri/Cambria theme fonts
+    for name in ("Normal", "Heading 1", "Title"):
+        fonts = d.styles[name].element.rPr.rFonts
+        assert fonts.get(qn("w:ascii")) == fonts.get(qn("w:hAnsi")) == "Manrope"
+        assert fonts.get(qn("w:cs")) == FONT
+    default = docx.Document(io.BytesIO(to_docx(_doc()))).styles["Heading 1"].element.rPr.rFonts
+    assert default.get(qn("w:cs")) == "Sahel"
     assert d.core_properties.title == "نموونە" and d.core_properties.comments == ""
     assert "٧" not in [p.text for p in docx.Document(io.BytesIO(to_docx(_doc(), furniture=False))).paragraphs]
 

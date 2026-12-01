@@ -8,7 +8,7 @@ Manual checks that automated tests cannot make. The automated DOCX tests read th
 What to check in each application:
 
 1. Kurdish paragraphs start on the right, and their lines are aligned to the right.
-2. Letters join, and the text uses the named complex-script font (default Noto Naskh Arabic).
+2. Letters join, and the text uses the named complex-script font (default Sahel); Latin text uses Manrope, headings too.
 3. Headings use the heading style in the same font, in bold.
 4. In a mixed paragraph, English words read left to right in place, and numbers are not reversed.
 5. Bullet lists have the bullet on the right. Numbered items keep the number from the PDF.

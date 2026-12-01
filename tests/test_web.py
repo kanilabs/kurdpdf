@@ -320,6 +320,57 @@ def test_editor_page_markup(server):
     assert ' style="' not in html and " onclick=" not in html  # the CSP blocks inline styles and handlers
 
 
+def test_pages_render_turned(server, three_pages):
+    import pymupdf
+
+    src = json.loads(open_source(server, three_pages)[1])["id"]
+    res, data = request(server, "GET", f"/api/sources/{src}/pages/0?width=200&rot=90")
+    assert res.status == 200
+    pix = pymupdf.Pixmap(data)
+    assert pix.width == 200 and pix.height < pix.width  # a portrait page turned to landscape
+    assert request(server, "GET", f"/api/sources/{src}/pages/0?width=200&rot=45")[0].status == 400
+    assert request(server, "GET", f"/api/sources/{src}/pages/0?width=200&rot=x")[0].status == 400
+
+
+def test_fonts_listing_and_files(server, monkeypatch, tmp_path):
+    from kurdpdf.web import fonts
+
+    font = tmp_path / "Sahel.ttf"
+    font.write_bytes(b"\x00\x01\x00\x00fake")
+    monkeypatch.setattr(fonts, "installed", lambda name: font if name == "Sahel" else None)
+    monkeypatch.setattr(
+        fonts, "families", lambda side: ("Sahel", "Noto Naskh Arabic") if side == "rtl" else ("DejaVu Sans",)
+    )
+    res, data = request(server, "GET", "/api/fonts")
+    listing = json.loads(data)
+    assert res.status == 200 and listing["rtl"]["default"] == "sahel" and listing["ltr"]["default"] == "manrope"
+    assert {p["id"]: p["available"] for p in listing["rtl"]["presets"]} == {
+        "sahel": True,
+        "vazirmatn": False,
+        "estedad": False,
+    }
+    assert listing["rtl"]["system"] == ["Sahel", "Noto Naskh Arabic"]
+    res, data = request(server, "GET", "/api/fonts/preset?name=sahel")
+    assert res.status == 200 and data == font.read_bytes() and "private" in res.getheader("Cache-Control")
+    assert request(server, "GET", "/api/fonts/preset?name=manrope")[0].status == 404  # not installed
+    assert request(server, "GET", "/api/fonts/preset?name=../etc")[0].status == 404
+    assert request(server, "GET", "/api/fonts/system?name=Sahel")[0].status == 200
+    assert request(server, "GET", "/api/fonts/system?name=Arial")[0].status == 404  # not in the listing
+    assert request(server, "GET", "/api/fonts/preset?name=sahel", token=None)[0].status == 403
+
+
+def test_page_offers_every_format_and_fonts(server):
+    from kurdpdf.converters import FORMATS
+
+    res, data = request(server, "GET", "/?token=test-token", token=None)
+    assert "font-src 'self' data: blob:" in res.getheader("Content-Security-Policy")
+    html = data.decode()
+    for fmt in FORMATS:
+        assert f'["{fmt}", ' in html, fmt
+    for needed in ('id="o-sync"', 'id="d-fonts"', '"preset:sahel"', '"preset:manrope"', "github.com/0xdolan/kurdpdf"):
+        assert needed in html, needed
+
+
 def test_safe_stem():
     from kurdpdf.web import safe_stem
 

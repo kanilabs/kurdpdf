@@ -4,6 +4,12 @@
 
 First release.
 
+- Web page reader: page images beside the text with synced scrolling, a click marks a block's
+  region on its page; Save as… offers every format; fonts and text size for right-to-left text
+  (Sahel by default, Vazirmatn, Estedad, installed fonts or a loaded file) and left-to-right text
+  (Manrope), kept in the browser; header and footer links to the source, docs and guides.
+- DOCX, ODT and RTF name Sahel for Kurdish text by default and Manrope for Latin text; DOCX
+  headings and titles no longer fall back to the template's Calibri/Cambria theme fonts.
 - Font census: every font gets a class (C1–C6, latin, unused) from its map, its program and its
   glyph outlines. ToUnicode maps that disagree with the font's own joining forms are caught.
 - Glyph atlas built locally from Unicode reference fonts (`kurdpdf atlas build`); glyphs are

@@ -192,8 +192,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--docx-font",
         dest="docx_font",
         metavar="NAME",
-        help="font named for Kurdish text in DOCX, ODT, RTF, HTML, LaTeX and EPUB (default: Noto Naskh Arabic "
-        "in DOCX, ODT and RTF; Sahel in HTML, LaTeX and EPUB). Example: --font Vazirmatn",
+        help="font named for Kurdish text in DOCX, ODT, RTF, HTML, LaTeX and EPUB (default: Sahel); "
+        "Latin text takes Manrope. Example: --font Vazirmatn",
     )
     conv.add_argument(
         "--mark-unresolved",
@@ -309,8 +309,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--docx-font",
         dest="docx_font",
         metavar="NAME",
-        help="font named for Kurdish text in DOCX, ODT, RTF, HTML, LaTeX and EPUB (default: Noto Naskh Arabic "
-        "in DOCX, ODT and RTF; Sahel in HTML, LaTeX and EPUB). Example: --font Vazirmatn",
+        help="font named for Kurdish text in DOCX, ODT, RTF, HTML, LaTeX and EPUB (default: Sahel); "
+        "Latin text takes Manrope. Example: --font Vazirmatn",
     )
     _common(web, per_file=False)
     rv = sub.add_parser(

@@ -16,7 +16,7 @@ from .. import __version__
 from ..model import Document
 from .flow import Item, items
 
-DEFAULT_FONT = "Noto Naskh Arabic"
+DEFAULT_FONT = "Sahel"
 LATIN_FONT = "Manrope"
 MIME = "application/vnd.oasis.opendocument.text"
 

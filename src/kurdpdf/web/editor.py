@@ -104,18 +104,24 @@ class Workspace:
 
     # -- rendering ------------------------------------------------------------------------------
 
-    def render(self, source_id: str, index: int, width: int) -> bytes:
-        """Page ``index`` (from 0) of a source as a JPEG ``width`` pixels wide, its own rotation applied."""
+    def render(self, source_id: str, index: int, width: int, rot: int = 0) -> bytes:
+        """Page ``index`` (from 0) of a source as a JPEG ``width`` pixels wide, its own rotation applied
+        and then turned ``rot`` degrees clockwise (a multiple of 90)."""
         width = min(max(width, THUMB_RANGE[0]), THUMB_RANGE[1])
+        if rot % 90:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "rot must be a multiple of 90")
+        rot %= 360
         with self.lock:
             doc = self._source(source_id).doc
             if not 0 <= index < doc.page_count:
                 raise RequestError(HTTPStatus.NOT_FOUND, "no such page")
             page = doc[index]
-            zoom = width / max(page.rect.width, 1)
-            if page.rect.height * zoom > THUMB_RANGE[1] * 2:  # very tall pages: cap the height too
-                zoom = THUMB_RANGE[1] * 2 / page.rect.height
-            pix = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False, annots=True)
+            w, h = (page.rect.height, page.rect.width) if rot in (90, 270) else (page.rect.width, page.rect.height)
+            zoom = width / max(w, 1)
+            if h * zoom > THUMB_RANGE[1] * 2:  # very tall pages: cap the height too
+                zoom = THUMB_RANGE[1] * 2 / h
+            matrix = pymupdf.Matrix(zoom, zoom).prerotate(rot)
+            pix = page.get_pixmap(matrix=matrix, alpha=False, annots=True)
             return pix.tobytes("jpg", jpg_quality=82)
 
     # -- building -------------------------------------------------------------------------------

@@ -48,7 +48,7 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--layer best\|resolved\|raw` | text written to every format except JSON: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer (no paragraphs or headings) |
 | `--no-furniture` | leave out page numbers, running headers and footers, and lines repeated on most pages |
 | `--no-tables` | read ruled tables as ordinary lines instead of table cells |
-| `--font NAME` (`--docx-font`) | font named for Kurdish text (default: Noto Naskh Arabic in DOCX, ODT and RTF; Sahel in HTML, LaTeX and EPUB); Latin text takes Manrope |
+| `--font NAME` (`--docx-font`) | font named for Kurdish text (default: Sahel); Latin text takes Manrope |
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
 | `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
 | `--lexicon FILE` | use this word list instead of the imported one (also for `inspect`) |
@@ -105,9 +105,20 @@ shows the list in use.
 Starts a web page on this computer and opens it in your browser. Choose or drop a PDF, set the
 pages, OCR mode and password if needed, and press Convert. The page shows each page's method,
 coverage, verification score and OCR confidence, the fonts and their classes, the warnings, and
-the text in the layer you choose. Downloads: TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB and JSON. The extraction options
+the text in the layer you choose. Downloads: TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB
+and JSON (Save as… lists them all; for a Word .doc, save RTF and Word keeps it as .doc). The
+extraction options
 of `convert` (`--atlas`, `--lexicon`, `--ocr`, `--rules`, `--no-orthography`, `--min-verification`,
 `--max-pages`, `--max-file-mb`, `--ocr-*`, `--font`) apply to every file.
+
+The text view is a reader: each paragraph, heading, list and table is a block. Turn on Pages to
+see the page images beside the text (stacked on a phone), and Sync to scroll both together by the
+same text; clicking a block marks its region on the page, and clicking a page shows its text.
+Fonts and text size… sets the font of right-to-left (Arabic-script) text, Sahel by default, with
+Vazirmatn, Estedad, any Arabic font installed on this computer, or a font file you load (TTF,
+OTF, WOFF, WOFF2, up to 20 MB), and of left-to-right text, Manrope by default. Loaded files and
+settings stay in this browser (IndexedDB and local storage) until you remove them or clear the
+site data; they never reach the server. Downloads name the chosen right-to-left font.
 
 The server listens on 127.0.0.1 only and prints an address with an access token; every request
 needs that token, and requests naming another host are refused, so other web sites open in the
@@ -352,7 +363,7 @@ Unknown keys are an error.
     overwrite = false
     page_separators = false
     furniture = true
-    docx_font = "Noto Naskh Arabic"
+    docx_font = "Vazirmatn"
     compact = false
 
     [console]

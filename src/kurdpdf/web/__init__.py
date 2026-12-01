@@ -33,7 +33,7 @@ from ..converters import FONT_NAME, FORMATS, MEDIA_TYPES, export, to_dict
 from ..errors import KurdPDFError
 from ..extract import OCR_MODES, KurdPDF
 from ..model import Document
-from . import pwa
+from . import fonts, pwa
 from .editor import Workspace
 from .errors import RequestError
 
@@ -210,11 +210,12 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        extra = dict(extra or {})
+        self.send_header("Cache-Control", extra.pop("Cache-Control", "no-store"))
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Frame-Options", "DENY")
-        for k, v in (extra or {}).items():
+        for k, v in extra.items():
             self.send_header(k, v)
         self.end_headers()
         if self.command != "HEAD":
@@ -300,7 +301,8 @@ class Handler(BaseHTTPRequestHandler):
             nonce = secrets.token_urlsafe(16)
             csp = (
                 f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                "connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; "
+                "connect-src 'self'; img-src 'self' data: blob:; font-src 'self' data: blob:; "
+                "manifest-src 'self'; worker-src 'self'; "
                 "base-uri 'none'; form-action 'none'; "
                 "frame-ancestors 'none'"
             )
@@ -321,14 +323,23 @@ class Handler(BaseHTTPRequestHandler):
             furniture = (query.get("furniture") or ["1"])[0] != "0"
             font = (query.get("font") or [None])[0]
             self._attachment(*self.server.app.export(parts[2], fmt, layer, furniture, font))
+        elif parts == ["api", "fonts"]:
+            self._json(HTTPStatus.OK, fonts.listing())
+        elif len(parts) == 3 and parts[:2] == ["api", "fonts"] and parts[2] in ("preset", "system"):
+            found = fonts.font_file(parts[2], (query.get("name") or [""])[0])
+            if found is None:
+                raise RequestError(HTTPStatus.NOT_FOUND, "that font is not installed on this computer")
+            self._send(HTTPStatus.OK, found[0], found[1], {"Cache-Control": "private, max-age=86400"})
         elif parts == ["api", "sources"]:
             self._json(HTTPStatus.OK, {"sources": self.server.app.workspace.list()})
         elif len(parts) == 5 and parts[:2] == ["api", "sources"] and parts[3] == "pages" and parts[4].isdigit():
             try:
                 width = int((query.get("width") or ["240"])[0])
+                rot = int((query.get("rot") or ["0"])[0])
             except ValueError:
-                raise RequestError(HTTPStatus.BAD_REQUEST, "width must be a whole number") from None
-            self._send(HTTPStatus.OK, self.server.app.workspace.render(parts[2], int(parts[4]), width), "image/jpeg")
+                raise RequestError(HTTPStatus.BAD_REQUEST, "width and rot must be whole numbers") from None
+            image = self.server.app.workspace.render(parts[2], int(parts[4]), width, rot)
+            self._send(HTTPStatus.OK, image, "image/jpeg")
         else:
             raise RequestError(HTTPStatus.NOT_FOUND, "not found")
 

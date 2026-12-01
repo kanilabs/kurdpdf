@@ -67,6 +67,7 @@ HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from 
 # 0xE4: the low v over ی teeth; 0xEA: a second v below, a little higher than 0xF8 in some designs
 MARKS = {"ali-k": {0xF8: "below", 0xEA: "below", 0xF2: "above", 0xE4: "above"}}
 DOUBLED_SHARE = 0.8  # of each ink: a leftover mark over a composed mark of its side is that mark typed twice
+BESIDE_GAP = 0.2  # font sizes: a leftover mark this close beside a composed mark of its side is typed twice too
 CHAIN_GAP = 0.05  # font sizes between kashidas that still join (_taker_beside)
 TAKER_GAP = 0.3  # font sizes between a mark's ink and a letter beside it that takes it (_taker_beside)
 # Readings that override the votes. Brackets are the drawn shapes (the ordering step mirrors them);
@@ -517,7 +518,9 @@ def compose_marks(
     the mark in the content stream wins, and a letter another mark already composed (ێ from the
     other copy's v) is skipped when nothing in it is left to change. A mark left over whose ink
     covers a mark of the same side composed in this call (``DOUBLED_SHARE`` of each ink) is that
-    mark typed twice (028 draws the v of ڕ in two glyphs at one place) and becomes a part too.
+    mark typed twice (028 draws the v of ڕ in two glyphs at one place) and becomes a part too; so
+    does one of its height and size within ``BESIDE_GAP`` beside it (the key struck again at the
+    next pen: 005's دەبەست□ێت).
     A mark on the other side of a letter that takes a v on one side only, drawn over its ink, is a
     slip of the typist (``WRONG_SIDE``: پڒ, بەڵام with the v under لا in 026).
 
@@ -587,6 +590,7 @@ def _doubled(mark: Glyph, kind: str, composed: list[tuple[Glyph, str, Glyph]], i
     if a is None:
         return None
     area_a = (a[2] - a[0]) * (a[3] - a[1])
+    beside, beside_gap = None, BESIDE_GAP * max(mark.size, 1.0)
     for other, side, letter in composed:
         if side != kind or other.font_xref != mark.font_xref or (b := ink(other)) is None:
             continue
@@ -594,7 +598,14 @@ def _doubled(mark: Glyph, kind: str, composed: list[tuple[Glyph, str, Glyph]], i
         area_b = (b[2] - b[0]) * (b[3] - b[1])
         if w > 0 and h > 0 and w * h >= DOUBLED_SHARE * max(area_a, area_b):
             return letter
-    return None
+        # the same key struck again lands at the next pen: same height and size, just beside it
+        if (
+            h >= DOUBLED_SHARE * max(a[3] - a[1], b[3] - b[1])
+            and min(area_a, area_b) >= DOUBLED_SHARE * max(area_a, area_b)
+            and -w <= beside_gap
+        ):
+            beside, beside_gap = letter, -w
+    return beside
 
 
 def _taker_beside(mark: Glyph, table: dict, glyphs: list[Glyph], ink: Callable, taken: set[int]) -> Glyph | None:

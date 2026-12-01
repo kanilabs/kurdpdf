@@ -361,10 +361,32 @@ def test_mark_typed_twice_over_a_composed_mark_is_part_of_its_letter():
     inks[id(second)] = (274.8, 260.3, 277.1, 262.4)
     left = compose_marks([(first, "below"), (second, "below")], [reh, first, second], lambda g: inks.get(id(g)))
     assert left == 0 and reh.chars == "ڕ" and second.source == "legacy" and second.form == "part"
-    # a second mark elsewhere (a v below beside the composed one) stays unread
+    # a second mark further off (a letter's width past the composed one) stays unread
     reh2, a, b = _legacy("ر", 274.4, "isol"), _legacy("", 274.4, "mark"), _legacy("", 274.4, "mark")
-    inks = {id(reh2): inks[id(reh)], id(a): inks[id(first)], id(b): (279.0, 260.3, 281.3, 262.4)}
+    inks = {id(reh2): inks[id(reh)], id(a): inks[id(first)], id(b): (285.0, 260.3, 287.3, 262.4)}
     assert compose_marks([(a, "below"), (b, "below")], [reh2, a, b], lambda g: inks.get(id(g))) == 1
+
+
+def test_mark_typed_twice_at_the_next_pen_is_part_of_the_composed_letter():
+    # 005's Ali_K_Sahifa دەبەستێت: the v of ێ struck twice, the second at the pen of the ت before it
+    yeh, teh = _legacy("ی", 83.8, "medi"), _legacy("ت", 88.0, "medi")
+    first, second = _legacy("", 83.8, "mark"), _legacy("", 88.0, "mark")
+    for g in (yeh, teh, first, second):
+        g.size = 15.0
+    inks = {id(yeh): (83.6, 407.5, 88.1, 414.1), id(teh): (87.9, 404.7, 92.4, 411.1)}
+    inks |= {id(first): (83.8, 404.3, 86.5, 406.9), id(second): (88.0, 404.3, 90.7, 406.9)}
+    glyphs = [yeh, first, teh, second]
+    assert compose_marks([(first, "above"), (second, "above")], glyphs, lambda g: inks.get(id(g))) == 0
+    assert (yeh.chars, teh.chars, second.form) == ("ێ", "ت", "part")
+    look = lambda g: inks.get(id(g))  # noqa: E731
+    # a smaller mark there (another sign) or one on another height is not the same key struck again
+    for box in ((88.0, 404.3, 89.4, 405.6), (88.0, 400.0, 90.7, 402.6)):
+        yeh.chars, teh.chars = "ی", "ت"
+        first, second = _legacy("", 83.8, "mark"), _legacy("", 88.0, "mark")
+        first.size = second.size = 15.0
+        inks |= {id(first): (83.8, 404.3, 86.5, 406.9), id(second): box}
+        glyphs = [yeh, first, teh, second]
+        assert compose_marks([(first, "above"), (second, "above")], glyphs, look) == 1
 
 
 def test_v_typed_on_the_wrong_side_of_a_one_sided_letter():

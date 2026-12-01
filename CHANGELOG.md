@@ -132,6 +132,8 @@ First release.
   which draw other letters, are left out. Traditional Arabic,Bold's ط no longer reads گ.
 - Ali-A fonts read the لي بي تي ني نح في لى ligatures and the brackets, which the Ali-A table left
   empty although every Ali-A design draws them as Ali-K does.
+- An Ali-K v typed twice, the second drawn just beside the first at the next letter, no longer
+  stays as an unread glyph (دەبەستێت, کوڕ, بۆ).
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.

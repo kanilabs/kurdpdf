@@ -159,6 +159,7 @@ src/kurdpdf/
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)
 tests/                   pytest; fixtures generated at runtime
 scripts/kurdpdf-review   start/stop the review dashboard as a systemd user service
+scripts/brand-images.py  renders docs/assets/ (logo, banner, social card, posts; Sahel and Manrope)
 contrib/systemd/         unit templates the script fills in
 temp/                    local research workspace (gitignored): fonts/, spikes/, data/, README.md
 ```

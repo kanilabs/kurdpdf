@@ -4,6 +4,10 @@
 
 First release.
 
+- Brand and launch kit: logo files, README banner, social card, square post and a before/after
+  image rendered by `scripts/brand-images.py` (the before line is real Ali-K encoding);
+  `docs/brand.md` (colours, type, voice) and `docs/launch.md` (story, posts in English and
+  Kurdish, steps); README rewritten.
 - `kurdpdf pages`: show, extract, split, merge, rotate, delete and render pages to PNG/JPG;
   `extract` and `split` can convert what they write. `kurdpdf skill install` sets up the
   ckb-pdf-to-text skill for AI coding agents. Coloured help with examples for every command and

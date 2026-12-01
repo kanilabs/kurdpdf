@@ -1,40 +1,42 @@
+<p align="center"><img src="docs/assets/banner.png" alt="KurdPDF: correct Central Kurdish text from any PDF" width="800"></p>
+
+<p align="center">
+<a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1D4A2E"></a>
+<img alt="Python 3.14+" src="https://img.shields.io/badge/python-3.14%2B-1D4A2E">
+<img alt="Runs offline" src="https://img.shields.io/badge/runs-offline-FEBD11">
+</p>
+
 # KurdPDF
 
-Get correct Central Kurdish (Sorani, `ckb`) text out of PDFs.
+Get correct Central Kurdish (Sorani, `ckb`) text out of PDFs. · دەقی کوردی بە دروستی لە PDF دەربهێنە.
 
-Copying text from many Kurdish PDFs gives Latin gibberish, reversed or disconnected letters, or empty boxes. The cause is the fonts: legacy Latin-mapped fonts (Ali-K, Ali-A and others), presentation-form text, broken ToUnicode maps, opaque Type 3 fonts, and scanned pages. KurdPDF inspects every font in the PDF, identifies glyphs by their outlines with HarfBuzz, and picks the right way to recover each one.
+Copying text from many Kurdish PDFs gives Latin gibberish (`†òÔð ØíŠ†ñ` instead of `دەقی کوردی`), reversed or disconnected letters, or empty boxes. The cause is the fonts: legacy Latin-mapped fonts (Ali-K, Ali-A and others), presentation-form text, broken ToUnicode maps, opaque Type 3 fonts, and scanned pages. KurdPDF inspects every font in the PDF, identifies glyphs by their outlines with HarfBuzz, and picks the right way to recover each one. Everything runs on your computer.
 
-## Status
+<p align="center"><img src="docs/assets/before-after.png" alt="Copied from the PDF: Latin gibberish. Read by KurdPDF: دەقی کوردی دروست" width="600"></p>
 
-Phase 8 (local web page). What works now:
+## Features
 
-- Validation of the input PDF.
-- A font census that assigns each font a class (C1–C6, latin). It also catches ToUnicode maps that disagree with the font's own joining forms.
-- A glyph atlas built from Unicode reference fonts you supply (`kurdpdf atlas build`). Glyphs are matched by outline. ToUnicode values are checked against the atlas and corrected when they name a different letter.
-- Reading order rebuilt from glyph positions: lines, word spaces, ZWNJ, mixed right-to-left and left-to-right text, numbers and brackets.
-- Shape-back verification: the recovered text is shaped again with HarfBuzz and compared with the glyphs drawn on the page. Each page gets a score.
-- Look-alike letters (ک/ك, ی/ي, ە/ه) settled with a Sorani word list you import (`kurdpdf lexicon import`). The same list recovers the letters of ToUnicode maps written in glyph order. No word list is shipped.
-- A separate orthography layer made with zimankit's Sorani rules, only on lines identified as Central Kurdish. Digits, URLs, e-mail addresses, emoji, harakat, tatweel and ZWNJ are kept. Each rule can be turned off.
-- Warnings for lines that fail shape-back verification, and `--strict` to fail the run (exit code 6).
-- Legacy Kurdish fonts (Ali-K, Ali-A, Zanest) read through shipped glyph tables. The font is identified by its glyph outlines, not its name. Separate accent marks (ڕ ڵ ۆ ێ) are joined to their letters. Glyphs the tables do not cover are left unresolved and reported, never guessed.
-- Pages turned with `/Rotate` (landscape books) are read in the right order.
-- Page structure: paragraphs, headings, list items, and furniture (page numbers, running headers and footers, repeated lines), which `--no-furniture` leaves out. Two book pages on one sheet, and two justified prose columns on the same baselines, are read right column first; verse set in two halves stays whole.
-- Ruled tables keep their cells: Markdown pipe tables, DOCX tables (first column on the right), tab-separated rows in TXT and cell lists in JSON. `--no-tables` reads them as plain lines.
-- Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag), ODT (LibreOffice), RTF (Word, WordPad; save as .doc from Word), HTML, LaTeX (polyglossia, Sorani), EPUB and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
-
-- OCR with Tesseract, when it is installed: scanned pages, pages where too few glyphs could be identified, and single lines with many unidentified glyphs (opaque C5 fonts). The OCR text goes through the same orthography layer and page structure; the PDF's own text layer is kept. Accuracy is measured in [docs/ocr.md](docs/ocr.md). Without Tesseract you get a warning with install steps.
-- Batch conversion of files, folders and globs with a progress bar. A file that fails, for any reason, does not stop the others.
-- A local web page (`kurdpdf web`): drop a PDF, see each page's method, coverage and warnings, read the text and download any of the formats. It runs on your computer only.
+- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family: Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin), wrong or missing ToUnicode maps, private-use and glyph-order maps, presentation forms in visual order, separate dot and mark glyphs, Windows printer-driver fonts, and scanned pages (OCR with Tesseract). Fonts are identified by glyph outlines, never by name.
+- **Checked, not guessed**: each page is shaped again with HarfBuzz and compared with the glyphs drawn; look-alike letters (ک/ك, ی/ي, ە/ه) are settled with a Sorani word list you import; glyphs nothing can read are reported, never invented.
+- **Nine formats**: TXT, Markdown, DOCX (Word), ODT (LibreOffice), RTF, HTML, LaTeX (polyglossia, Sorani), EPUB and JSON (with a JSON Schema). Right-to-left paragraphs, Sahel for Kurdish and Manrope for Latin text by default (`--font` picks another).
+- **Page structure**: paragraphs, headings, lists and ruled tables kept; page numbers and running heads left out on request; two-column and two-page spreads read in order.
+- **Faithful layers**: the raw and resolved text stay as the PDF draws it; a separate orthography layer (zimankit's Sorani rules) normalizes only Kurdish lines, and every rule can be turned off.
+- **Page tools**: `kurdpdf pages` shows, extracts, splits, merges, turns, deletes and renders pages, and can convert what it cuts.
+- **A local web page** (`kurdpdf web`): a PDF page editor, a reader with page images beside the text and synced scrolling, fonts you choose (kept in your browser), and Save as… in every format. Installable as an app.
+- **Batch conversion** of files, folders and globs with progress; a failing file never stops the others.
+- **For AI coding agents**: `kurdpdf skill install` adds a skill that teaches Claude Code and similar agents to convert and diagnose Kurdish PDFs.
 
 ## Install
 
+With [uv](https://docs.astral.sh/uv/) (Python 3.14+):
+
 ```sh
-pipx install kurdpdf      # or: uv tool install kurdpdf (Python 3.14+)
+uv tool install kurdpdf          # the kurdpdf command, in its own environment
+uvx kurdpdf book.pdf             # or run it once without installing
+uv add kurdpdf                   # as a library in a uv project (after uv init)
 ```
 
-From source: `uv sync`, then `uv run kurdpdf --help`. See [docs/install.md](docs/install.md).
-
-For OCR, install Tesseract 5 (`apt install tesseract-ocr`, `brew install tesseract`) and put a Central Kurdish model (`ckb.traineddata`) in `~/.local/share/kurdpdf/tessdata` or a folder named with `--tessdata`. See [docs/ocr.md](docs/ocr.md).
+`pipx install kurdpdf` works too. From source: `uv sync`, then `uv run kurdpdf --help`. See [docs/install.md](docs/install.md) for plain virtual environments, the fonts for exported files, and OCR (Tesseract 5 with a Central Kurdish model).
 
 ## Use
 
@@ -43,8 +45,12 @@ kurdpdf atlas build --font ~/fonts/kurdish   # once: reference fonts for glyph r
 kurdpdf lexicon import words.tsv         # optional: a Sorani word list for look-alike letters
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
+kurdpdf book.pdf --format docx,odt,md --out out/   # Word, LibreOffice and Markdown
 kurdpdf convert books/ --recursive --format all --out out/   # every format
-kurdpdf scan.pdf --ocr always --tessdata ~/tessdata   # OCR every page
+kurdpdf pages extract book.pdf --pages 5-20 --format docx    # cut pages and convert them
+kurdpdf pages merge cover.pdf book.pdf:3-200 -o clean.pdf
+kurdpdf web                              # the page editor and reader in your browser
+kurdpdf help pages split                 # help with examples for any command
 kurdpdf manual                           # full manual
 ```
 
@@ -84,7 +90,7 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 
 ## Documentation
 
-[Install](docs/install.md) · [Usage](docs/usage.md) · [Fonts and atlas](docs/fonts-and-atlas.md) · [OCR](docs/ocr.md) · [Architecture](docs/architecture.md) · [Kurdish support checks](docs/kurdish-support.md) · [Development](docs/development.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md). The full manual: `kurdpdf manual`.
+[Install](docs/install.md) · [Usage](docs/usage.md) · [Brand](docs/brand.md) · [Launch kit](docs/launch.md) · [Fonts and atlas](docs/fonts-and-atlas.md) · [OCR](docs/ocr.md) · [Architecture](docs/architecture.md) · [Kurdish support checks](docs/kurdish-support.md) · [Development](docs/development.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md). The full manual: `kurdpdf manual`.
 
 ## Development
 
@@ -95,6 +101,10 @@ uv run ruff format --check .
 ```
 
 Test PDFs are generated at test time. Real sample PDFs and fonts are kept locally and never committed. See [AGENTS.md](AGENTS.md).
+
+## Related
+
+- [zimankit](https://github.com/0xdolan/zimankit): Kurdish normalization, orthography and word list, used by KurdPDF's text layer.
 
 ## License
 

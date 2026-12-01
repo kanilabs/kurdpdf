@@ -99,7 +99,18 @@ ALI_SHARED = {
     0xEE: ("\u0651\u064b", "mark"),
     0xEF: ("\u0651\u064c", "mark"),
     0xF0: ("\u0651\u0650", "mark"),
+    # after the letter at 0xF1 (Ali-K گ, Ali-A ط) the run 0xE4-0xF0 is drawn again; the Traditional
+    # designs draw other shadda pairs at 0xFA-0xFD, but typists used the keys (005: الَّذِينَ, تَخُطُّهُ)
     0xF3: ("\u064f", "mark"),
+    0xF5: ("\u064b", "mark"),
+    0xF6: ("\u064c", "mark"),
+    0xF7: ("\u0651", "mark"),
+    0xF9: ("\u064d", "mark"),
+    0xFA: ("\u0651\u064e", "mark"),
+    0xFB: ("\u0651\u064f", "mark"),
+    0xFC: ("\u0651\u064b", "mark"),
+    0xFD: ("\u0651\u064c", "mark"),
+    0xFE: ("\u0651\u0650", "mark"),
 }
 # Ali-A also has fatha, sukun and kasra where Ali-K draws its v marks and ع
 ALI_A_MARKS = {
@@ -107,6 +118,8 @@ ALI_A_MARKS = {
     0xE6: ("\u0652", "mark"),
     0xEA: ("\u0650", "mark"),
     0xF2: ("\u064e", "mark"),
+    0xF4: ("\u0652", "mark"),
+    0xF8: ("\u0650", "mark"),
 }
 EXTRA = {
     "ali-k": {

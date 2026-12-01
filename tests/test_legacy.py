@@ -233,6 +233,20 @@ def test_shipped_ali_vowel_mark_slots():
     assert 0xE4 not in k.slots and 0xEA not in k.slots  # Ali-K draws its v marks there
 
 
+def test_shipped_ali_second_vowel_mark_run():
+    # after the letter at 0xF1 (Ali-K گ, Ali-A ط) every design draws 0xE4-0xF0 again (005's Ali-A
+    # sukun, kasra and shadda pairs at glyph IDs 242-252 were unread)
+    t = load_tables()
+    a, k = t["ali-a"], t["ali-k"]
+    for s in range(0xF2, 0xFF):
+        for table in (a, k):
+            if s in table.slots:
+                assert table.slots[s] == table.slots[s - 14], (table.family, hex(s))
+    assert a.slots[0xF4] == ("ْ", "mark") and a.slots[0xF8] == ("ِ", "mark")
+    assert a.slots[0xFE] == k.slots[0xFE] == ("ِّ", "mark")
+    assert k.marks[0xF2] == "above" and k.marks[0xF8] == "below"
+
+
 def test_identify_by_fingerprint_then_name():
     a = LegacyTable("a", 1, fingerprints={f"a{i}": i for i in range(5)} | {"shared": 9})
     b = LegacyTable("b", 1, fingerprints={"b0": 0, "shared": 9})

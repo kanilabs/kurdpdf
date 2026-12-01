@@ -122,7 +122,8 @@ First release.
   same outline by being above or below the shadda.
 - Ali-A and Ali-K vowel marks are in the tables: Ali-A's fatha, damma, kasra, sukun, tanween,
   shadda and shadda pairs at 0xE4–0xF3 (spacing glyphs typed after the letter), and the ones
-  Ali-K shares at the same codes.
+  Ali-K shares at the same codes. The second run of the same marks at 0xF2–0xFE is read too, by the
+  key typed, even where a design draws another shadda pair there (وَالَّذِينَ, تَخُطُّــهُ).
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.

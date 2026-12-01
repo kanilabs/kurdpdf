@@ -443,6 +443,27 @@ def test_vowel_marks_of_ali_a_and_shadda_ligatures_are_read():
     assert "کَفَرُوا" in doc.pages[0].text
 
 
+def test_second_vowel_mark_run_of_ali_a_reads_the_keys():
+    # corpus/005: Ali-A-Traditional and Ali-A-Sahifa harakat at slots 0xF4-0xFE (glyph IDs 242-252)
+    # were unread; Traditional draws other shadda pairs at 0xFA/0xFB, but the words follow the key
+    path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/005 is not available")
+    doc = KurdPDF(path, ocr="never").extract(keep_glyphs=True, pages=[4, 428])
+    names = {f.xref: f.name for f in doc.fonts}
+    marks = [
+        g
+        for pg in doc.pages
+        for g in pg.glyphs or []
+        if names.get(g.font_xref, "").startswith("Ali-A") and 242 <= g.gid <= 252 and g.fingerprint
+    ]
+    assert len(marks) >= 10 and all(g.source == "legacy" and g.form == "mark" for g in marks)
+    # shadda before the vowel, as drawn
+    assert "\u0648\u064e\u0627\u0644\u0651\u064e\u0630\u0650\u064a\u0646\u064e" in doc.pages[0].resolved
+    assert "\u0625\u0650\u0644\u0651\u064e\u0640\u0627" in doc.pages[0].resolved
+    assert "\u062a\u064e\u062e\u064f\u0637\u0651\u064f\u0640\u0640\u0647\u064f" in doc.pages[1].resolved
+
+
 def test_shadda_pairs_are_read_from_the_fonts_own_marks():
     # corpus/004: UniSIRWAN subsets draw shadda+vowel as one zero-advance glyph mapped to U+FFFD
     path = next((REAL_PDFS / "corpus").glob("004_*.pdf"), None)

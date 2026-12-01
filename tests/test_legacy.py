@@ -417,6 +417,17 @@ def test_shipped_ali_teh_reh_and_teh_meem_ligatures():
     assert compose_marks([(v, "below")], [tr, v]) == 0 and tr.chars == "تڕ"
 
 
+def test_shipped_ali_a_reads_the_ligature_and_bracket_slots_ali_k_reads():
+    # 005's Ali-A-Sahifa/Sharif draw بي ني تي (أمتي) and Ali-A-Traditional في لى and brackets in
+    # slots the derived Ali-A table left empty; every Ali-A design draws them as Ali-K does
+    t = load_tables()
+    a, k = t["ali-a"], t["ali-k"]
+    for slot in (0x1C, 0x1D, 0x1E, 0x1F, 0x28, 0x29, 0x8D, 0x9F):
+        assert a.slots[slot] == k.slots[slot]
+    assert a.slots[0x95] == ("لى", "liga")
+    assert sum(s in (0x1D, 0x1E, 0x1F, 0x95, 0x9F) for s in a.fingerprints.values()) >= 5 * 15
+
+
 def test_mark_without_letter_stays_unresolved():
     alef = _legacy("ا", 10, "fina")
     far, wrong = _legacy("", 40, "mark"), _legacy("", 10, "mark")

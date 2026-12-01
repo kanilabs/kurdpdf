@@ -130,7 +130,22 @@ EXTRA = {
         0xDE: ("ڵ", "isol"),
         0xDF: ("ڵ", "fina"),
     },
-    "ali-a": {**ALI_SHARED, **ALI_A_MARKS, 0x03: ("تم", "liga"), 0x04: ("ثم", "liga")},
+    "ali-a": {
+        **ALI_SHARED,
+        **ALI_A_MARKS,
+        0x03: ("تم", "liga"),
+        0x04: ("ثم", "liga"),
+        # every Ali-A design draws these as Ali-K does (the votes left them empty); 0x95 has a dotless ى
+        0x1C: ("لي", "liga"),
+        0x1D: ("بي", "liga"),
+        0x1E: ("تي", "liga"),
+        0x1F: ("ني", "liga"),
+        0x28: ("(", ""),
+        0x29: (")", ""),
+        0x8D: ("نح", "liga"),
+        0x95: ("لى", "liga"),
+        0x9F: ("في", "liga"),
+    },
 }
 PREFER_KURDISH = {"ali-k": True, "ali-a": False, "zanest": True}  # Ali-A is the Arabic layout
 COMPOSE = {

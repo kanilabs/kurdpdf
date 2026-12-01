@@ -443,6 +443,24 @@ def test_vowel_marks_of_ali_a_and_shadda_ligatures_are_read():
     assert "کَفَرُوا" in doc.pages[0].text
 
 
+def test_lam_alef_ligatures_with_hamza_are_read_by_self_shaping():
+    # corpus/005: Traditional Arabic,Bold (glyph-order map) draws لأ لإ as one glyph each (gids 523-525);
+    # its subset keeps a cmap, but self-shaping skipped two-letter strings
+    path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/005 is not available")
+    doc = KurdPDF(path, ocr="never").extract(keep_glyphs=True, pages=[18, 31])
+    names = {f.xref: f.name for f in doc.fonts}
+    ligs = [
+        g
+        for pg in doc.pages
+        for g in pg.glyphs or []
+        if names.get(g.font_xref, "").endswith("Traditional Arabic,Bold") and 523 <= g.gid <= 525
+    ]
+    assert ligs and all(g.source == "self" and g.form == "liga" for g in ligs)
+    assert {g.chars for g in ligs} <= {"\u0644\u0623", "\u0644\u0625"}
+
+
 def test_second_vowel_mark_run_of_ali_a_reads_the_keys():
     # corpus/005: Ali-A-Traditional and Ali-A-Sahifa harakat at slots 0xF4-0xFE (glyph IDs 242-252)
     # were unread; Traditional draws other shadda pairs at 0xFA/0xFB, but the words follow the key

@@ -334,7 +334,12 @@ def self_shape_map(loaded: LoadedFace) -> dict[int, tuple[str, str]]:
     font = loaded.font
     for text, start, end, form in _strings():
         target = text[start:end]
-        if "+" in form or any(ord(c) not in cmap for c in target):
+        if any(ord(c) not in cmap for c in target):
+            continue
+        if "+" in form:  # a pair counts only when the font draws it as one glyph (005's لأ, لإ, لآ)
+            gids = [gid for gid, cluster in shape(font, text, "rtl") if gid and start <= cluster < end]
+            if len(gids) == 1 and gids[0] not in result:
+                result[gids[0]] = (target, "liga")
             continue
         if form == "word":  # one glyph for the whole word, or nothing
             gid = word_glyph(font, target)

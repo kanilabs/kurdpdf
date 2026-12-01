@@ -123,6 +123,26 @@ def test_shadda_with_a_vowel_is_one_mark_in_the_atlas_and_the_self_shape_map(ref
     assert self_shape_map(face)[drawn[0]] == ("\u0651\u064e", "mark")
 
 
+def test_self_shape_map_reads_two_letter_ligatures(sorani_font):
+    # 005's Traditional Arabic,Bold subset draws lam-alef with hamza as one glyph; it stayed unread
+    from kurdpdf.glyphs.faces import load_face
+
+    face = load_face(sorani_font.read_bytes())
+    table = self_shape_map(face)
+    found = 0
+    for pair in ("\u0644\u0627", "\u0644\u0623", "\u0644\u0625", "\u0644\u0622"):
+        if any(not face.font.get_nominal_glyph(ord(c)) for c in pair):
+            continue
+        drawn = [gid for gid, _ in shape(face.font, pair) if gid]
+        if len(drawn) == 1:
+            assert table[drawn[0]] == (pair, "liga"), pair
+            found += 1
+    if not found:
+        pytest.skip("the test font draws no lam-alef ligature")
+    one = face.font.get_nominal_glyph(ord("\u0628"))
+    assert table[one][0] == "\u0628"  # single letters keep their reading
+
+
 def test_shadda_pair_glyph_is_read_from_the_shadda_and_vowel_contours():
     from kurdpdf.glyphs.markpairs import Mark, _group, read_pair
 

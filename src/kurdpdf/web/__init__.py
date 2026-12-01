@@ -33,6 +33,9 @@ from ..converters import FORMATS, to_dict, to_docx, to_json, to_markdown, to_txt
 from ..errors import KurdPDFError
 from ..extract import OCR_MODES, KurdPDF
 from ..model import Document
+from . import pwa
+from .editor import Workspace
+from .errors import RequestError
 
 MAX_JOBS = 8  # finished results kept in memory; older ones are dropped
 DEFAULT_MAX_UPLOAD_MB = 200
@@ -45,12 +48,8 @@ TYPES = {
     "json": "application/json; charset=utf-8",
 }
 LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
-
-
-class RequestError(Exception):
-    def __init__(self, status: HTTPStatus, message: str) -> None:
-        super().__init__(message)
-        self.status = status
+MAX_JSON = 4 * 1024 * 1024  # a page list or other JSON request body
+EXPORTS = ("pdf", "split", "png", "jpg")
 
 
 @dataclass
@@ -101,6 +100,7 @@ class App:
         self.jobs: OrderedDict[str, Job] = OrderedDict()
         self.lock = threading.Lock()
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kurdpdf-job")
+        self.workspace = Workspace(max(self.max_upload * 4, 512 * 1024 * 1024))
 
     def submit(self, name: str, data: bytes, *, pages: list[int] | None, ocr: str, password: str | None) -> Job:
         if ocr not in OCR_MODES:
@@ -169,8 +169,33 @@ class App:
             body = to_json(doc).encode()
         return body, TYPES[fmt], f"{Path(job.name).stem}.{fmt}"
 
+    def convert(self, name: str, pages, ocr: str) -> Job:
+        """A conversion job over a page list of the editor (pages of open PDFs, turned as shown)."""
+        if ocr not in OCR_MODES:
+            raise RequestError(HTTPStatus.BAD_REQUEST, f"ocr must be one of {', '.join(OCR_MODES)}")
+        return self.submit(name, self.workspace.pdf(pages), pages=None, ocr=ocr, password=None)
+
+    def build(self, pages, fmt: str, name: str, dpi=150, metadata: dict | None = None) -> tuple[bytes, str, str]:
+        """A page list as a PDF, a ZIP with a PDF per page, or page images: (body, content type, file name)."""
+        stem = safe_stem(name)
+        if fmt == "pdf":
+            return self.workspace.pdf(pages, metadata), "application/pdf", f"{stem}.pdf"
+        if fmt == "split":
+            return self.workspace.split(pages, stem), "application/zip", f"{stem}-pages.zip"
+        if fmt in ("png", "jpg"):
+            return self.workspace.images(pages, fmt, dpi, stem)
+        raise RequestError(HTTPStatus.BAD_REQUEST, f"format must be one of {', '.join(EXPORTS)}")
+
     def close(self) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)
+        self.workspace.close_all()
+
+
+def safe_stem(name) -> str:
+    """A file name stem without folders or characters file systems refuse."""
+    stem = Path(str(name or "")).stem if isinstance(name, str) else ""
+    stem = "".join(c for c in stem if c.isprintable() and c not in '<>:"/\\|?*').strip(" .")
+    return stem[:120] or "document"
 
 
 def page_html(token: str, nonce: str) -> bytes:
@@ -234,14 +259,56 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         self._handle(self._post)
 
+    def _read_body(self, limit: int, what: str) -> bytes:
+        try:
+            length = int(self.headers.get("Content-Length") or "")
+        except ValueError:
+            raise RequestError(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required") from None
+        if length > limit:
+            self.close_connection = True
+            # Read (and drop) the body first, so the client gets the message, not a broken pipe.
+            left = length if length <= DRAIN_LIMIT else 0
+            while left > 0 and (chunk := self.rfile.read(min(left, 1 << 16))):
+                left -= len(chunk)
+            raise RequestError(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"the {what} is larger than {limit // (1024 * 1024)} MB"
+            )
+        return self.rfile.read(length)
+
+    def _read_json(self) -> dict:
+        try:
+            data = json.loads(self._read_body(MAX_JSON, "request"))
+        except ValueError:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "the request body must be JSON") from None
+        if not isinstance(data, dict):
+            raise RequestError(HTTPStatus.BAD_REQUEST, "the request body must be a JSON object")
+        return data
+
+    def _attachment(self, body: bytes, ctype: str, filename: str) -> None:
+        quoted = urllib.parse.quote(filename)
+        self._send(HTTPStatus.OK, body, ctype, {"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"})
+
     def _get(self, url) -> None:
         query = urllib.parse.parse_qs(url.query)
+        icon = pwa.static(url.path)
+        if icon is not None:  # icons hold no data: no token, so the browser can fetch them for the manifest
+            self._send(HTTPStatus.OK, icon[0], icon[1], {"Cache-Control": "public, max-age=86400"})
+            return
+        if url.path == "/manifest.webmanifest":
+            self._check_token((query.get("token") or [None])[0])
+            self._send(HTTPStatus.OK, pwa.manifest(self.server.token), "application/manifest+json")
+            return
+        if url.path == "/sw.js":
+            self._check_token((query.get("token") or [None])[0])
+            self._send(HTTPStatus.OK, pwa.service_worker(), "text/javascript; charset=utf-8")
+            return
         if url.path == "/":
             self._check_token((query.get("token") or [None])[0])
             nonce = secrets.token_urlsafe(16)
             csp = (
                 f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; "
-                "connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; "
+                "connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; "
+                "base-uri 'none'; form-action 'none'; "
                 "frame-ancestors 'none'"
             )
             self._send(
@@ -259,32 +326,48 @@ class Handler(BaseHTTPRequestHandler):
             fmt = (query.get("format") or ["txt"])[0]
             layer = (query.get("layer") or ["best"])[0]
             furniture = (query.get("furniture") or ["1"])[0] != "0"
-            body, ctype, filename = self.server.app.export(parts[2], fmt, layer, furniture)
-            quoted = urllib.parse.quote(filename)
-            self._send(HTTPStatus.OK, body, ctype, {"Content-Disposition": f"attachment; filename*=UTF-8''{quoted}"})
+            self._attachment(*self.server.app.export(parts[2], fmt, layer, furniture))
+        elif parts == ["api", "sources"]:
+            self._json(HTTPStatus.OK, {"sources": self.server.app.workspace.list()})
+        elif len(parts) == 5 and parts[:2] == ["api", "sources"] and parts[3] == "pages" and parts[4].isdigit():
+            try:
+                width = int((query.get("width") or ["240"])[0])
+            except ValueError:
+                raise RequestError(HTTPStatus.BAD_REQUEST, "width must be a whole number") from None
+            self._send(HTTPStatus.OK, self.server.app.workspace.render(parts[2], int(parts[4]), width), "image/jpeg")
         else:
             raise RequestError(HTTPStatus.NOT_FOUND, "not found")
 
     def _post(self, url) -> None:
         self._check_token(self.headers.get("X-KurdPDF-Token"))
-        if url.path != "/api/jobs":
-            raise RequestError(HTTPStatus.NOT_FOUND, "not found")
-        try:
-            length = int(self.headers.get("Content-Length") or "")
-        except ValueError:
-            raise RequestError(HTTPStatus.LENGTH_REQUIRED, "Content-Length is required") from None
-        if length > self.server.app.max_upload:
-            self.close_connection = True
-            # Read (and drop) the body first, so the client gets the message, not a broken pipe.
-            left = length if length <= DRAIN_LIMIT else 0
-            while left > 0 and (chunk := self.rfile.read(min(left, 1 << 16))):
-                left -= len(chunk)
-            limit = self.server.app.max_upload // (1024 * 1024)
-            raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, f"the file is larger than {limit} MB")
-        data = self.rfile.read(length)
-        query = urllib.parse.parse_qs(url.query)
+        app = self.server.app
+        parts = url.path.strip("/").split("/")
         name = urllib.parse.unquote(self.headers.get("X-Filename") or "document.pdf")
         password = urllib.parse.unquote(self.headers.get("X-Password") or "") or None  # never logged
+        if parts == ["api", "sources"]:
+            data = self._read_body(app.max_upload, "file")
+            self._json(HTTPStatus.CREATED, app.workspace.open(name, data, password))
+            return
+        if len(parts) == 4 and parts[:2] == ["api", "sources"] and parts[3] == "close":
+            app.workspace.close(parts[2])
+            self._json(HTTPStatus.OK, {"closed": parts[2]})
+            return
+        if parts == ["api", "export"]:
+            req = self._read_json()
+            meta = req.get("metadata") if isinstance(req.get("metadata"), dict) else None
+            fmt = req.get("format", "pdf")
+            self._attachment(*app.build(req.get("pages"), fmt, req.get("name"), req.get("dpi", 150), meta))
+            return
+        if parts == ["api", "convert"]:
+            req = self._read_json()
+            ocr = req.get("ocr", app.options.get("ocr", "auto"))
+            job = app.convert(safe_stem(req.get("name")) + ".pdf", req.get("pages"), ocr)
+            self._json(HTTPStatus.ACCEPTED, {"id": job.id})
+            return
+        if url.path != "/api/jobs":
+            raise RequestError(HTTPStatus.NOT_FOUND, "not found")
+        data = self._read_body(app.max_upload, "file")
+        query = urllib.parse.parse_qs(url.query)
         job = self.server.app.submit(
             name,
             data,

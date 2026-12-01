@@ -181,6 +181,30 @@ def test_untrusted_map_settles_an_outline_shared_by_punctuation():
     assert tooth.alternatives  # an untrusted map does not pick between letters
 
 
+def test_readable_map_names_outlines_nothing_else_knows():
+    # 033's UnikurdWeb: C2 for its U+FFFD values, the rest of its map right where the atlas misses
+    atlas = Atlas()
+    atlas.glyphs["fp-beh"] = Entry({"ب": {"isol"}}, {0})
+    readable = Resolver(atlas, {}, {1: FontContext(1, FontClass.C2, None, map_readable=True)})
+    reh = glyph("", 10, source=None, fp="fp-reh", unicode="ڕ")
+    yeh = glyph("", 20, source=None, fp="fp-yeh", unicode="ﯿ")  # presentation form
+    lost = glyph("", 30, source=None, fp="fp-lost", unicode="�")
+    blank = glyph("", 40, source=None, fp="fp-ink", unicode=" ")
+    beh = glyph("", 50, source=None, fp="fp-beh", unicode="ت")
+    readable.resolve_page([reh, yeh, lost, blank, beh])
+    assert [(g.chars, g.source) for g in (reh, yeh, lost, blank, beh)] == [
+        ("ڕ", "tounicode"),
+        ("ی", "tounicode"),
+        ("", None),  # U+FFFD stays unread
+        ("", None),  # a space value on an inked glyph is no reading
+        ("ب", "atlas"),  # the atlas still comes first
+    ]
+    assert yeh.form == "medi"
+    plain = glyph("", 10, source=None, fp="fp-reh", unicode="ڕ")
+    _resolver(FontClass.C2).resolve_page([plain])
+    assert plain.source is None  # without the flag a C2 map is not read
+
+
 def test_symbol_font_glyphs_read_by_outline():
     # Symbol's bullet (U+F0B7) and Wingdings' box (U+FFFD map): signs, never a word-list letter
     ctx = FontContext(1, FontClass.C2, None)

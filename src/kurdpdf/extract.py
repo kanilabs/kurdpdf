@@ -236,6 +236,20 @@ def _check_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: di
     return checks
 
 
+def _readable_maps(fonts: dict[int, PdfFont], infos: list[FontInfo], gid_labels: dict[int, dict[int, Counter]]):
+    """C2 fonts distrusted only for their U+FFFD and private-use values, whose other values pass the
+    joining-form check (or give it too little to check): those values name the glyphs drawn."""
+    readable = set()
+    for fi in infos:
+        font = fonts[fi.xref]
+        if fi.font_class != FontClass.C2 or font.face is None:
+            continue
+        check = check_font(font.face, [], gid_labels[fi.xref]) if fi.xref in gid_labels else None
+        if check is None or not check.wrong:
+            readable.add(fi.xref)
+    return readable
+
+
 def _near_atlas(atlas: Atlas, fonts: dict[int, PdfFont], classes: dict[int, FontClass], cache: FingerprintCache):
     """The atlas plus near matches for glyphs of Arabic-script fonts whose outlines were re-encoded
     (``glyphs/near.py``)."""
@@ -608,6 +622,7 @@ class KurdPDF:
         fonts, scans, label_counts, gid_labels, dot_counts = self._census(doc, numbers, cache)
         infos = [_font_info(f) for f in fonts.values()]
         checks = _check_maps(fonts, infos, gid_labels)
+        readable = _readable_maps(fonts, infos, gid_labels) - checks.keys()
         legacy = _legacy_tables(fonts, infos, label_counts, gid_labels, lambda: self.lexicon)
         classes = {fi.xref: fi.font_class for fi in infos}
         atlas = _near_atlas(self.atlas, fonts, classes, cache)
@@ -619,6 +634,7 @@ class KurdPDF:
                 classes[x],
                 f.face,
                 map_check=checks.get(x),
+                map_readable=x in readable,
                 legacy=legacy.get(x),
                 dots=bodies,
             )

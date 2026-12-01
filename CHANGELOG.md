@@ -27,6 +27,13 @@ First release.
   resolved text and read ڕ in the text layer; ل with the v below reads ڵ (بەڵام).
 - Letters chosen with the word list: a rare glyph the first 40 sample pages barely show gets a
   second sample of pages that use its fonts (004's ڵ in نەقڵ, باتڵ, ئەصڵ).
+- The local web page is a PDF page editor: a page navigator in grid or list view; select one,
+  several or all pages; drag to reorder; rotate, duplicate, delete, extract, reverse; add pages
+  from other PDFs or blank pages anywhere; undo and redo. Export as PDF, one PDF per page, or
+  PNG/JPG at a chosen DPI, and convert any pages to text. New logo; installable app that works
+  on phones; `kurdpdf web --keep-token`.
+- Fonts whose map is broken only by U+FFFD and private-use codes: where no known outline reads a
+  glyph, its other map values are used (033's UnikurdWeb, 046's Nastaliq heading).
   Marks that a font draws by raising their origin (KFGQPC KSA) join their letter's line instead of
   making a line of their own, and a mark glyph that the PDF's map names as a letter (KFGQPC's
   fatha written as ا, shadda with fatha as ه) reads as the mark the font itself draws with it.

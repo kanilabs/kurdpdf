@@ -79,7 +79,11 @@ command line on top of it. `web/` is the local web page (`kurdpdf web`): a stand
 server on 127.0.0.1 that runs the same class in one worker thread and reuses the converters for
 downloads. Every request needs the per-run token, the Host header must be the local address, and
 the page is one self-contained HTML file under a strict Content Security Policy that renders PDF
-text only as text.
+text only as text. The page is also a page editor: `web/editor.py` keeps opened PDFs in memory
+and renders thumbnails, the page list (source page or blank page, turn) lives in the browser, and
+the server builds PDFs, per-page ZIPs or images from a list, or converts it to text through the
+same job. `web/pwa.py` and `web/sw.js` make it installable (logo, manifest, a worker that caches
+only the page and icons).
 `review/` is the glyph review (`kurdpdf review`): `scan.py` records unresolved and word-list
 glyphs per PDF (outline as SVG, font, page, position, line context, a crop, suggestions) in a
 store (`store.py`, default `temp/review/`: `scans/`, `crops/`, append-only `reviews.jsonl`,

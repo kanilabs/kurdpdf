@@ -40,10 +40,17 @@ the exit code is 1 when any failed. Use `--max-pages` and `--max-file-mb` to ski
 ```sh
 kurdpdf web                 # opens a local page; Ctrl-C stops it
 kurdpdf web --port 0 --no-browser
+kurdpdf web --keep-token     # same address every run, for a bookmark or the installed app
 ```
 
-Drop a PDF on the page, press Convert, and look at the Pages, Fonts and Warnings tabs before
-downloading. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
+The page is a PDF page editor. Open or drop one or more PDFs; the navigator on the left shows
+the pages in a grid or a list. Select one page, several (Ctrl or Shift click, long press on a
+phone) or all, then rotate, duplicate, delete, extract, move or reorder them by dragging. Add
+pages from other PDFs or blank pages at the start, the end or after any page. Every change can
+be undone. Export the whole document, the selection or a range as a PDF, one PDF per page, or
+PNG or JPG images at the DPI you choose. To text converts the same pages: look at the Pages,
+Fonts and Warnings tabs before downloading TXT, Markdown, DOCX or JSON. The page can be
+installed as an app and works on phones. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
 config section.
 
 ## Reviewing glyphs KurdPDF cannot read

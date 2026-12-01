@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import webbrowser
 
+from ..config import user_data_dir
 from ..errors import ConfigError, InputError
 from ..output import Output
 from ..web import LOCAL_NAMES, App, Server
 from . import extractor_options
+from .review import kept_token
 
 
 def run(args, cfg, out: Output) -> int:
@@ -19,8 +21,9 @@ def run(args, cfg, out: Output) -> int:
     if max_mb <= 0:
         raise InputError(f"--max-upload-mb must be above 0, not {max_mb}")
     app = App(extractor_options(args, cfg), max_upload_mb=max_mb, docx_font=args.docx_font or cfg.output.docx_font)
+    token = kept_token(user_data_dir() / "web-token") if getattr(args, "keep_token", False) else None
     try:
-        server = Server(app, host, port)
+        server = Server(app, host, port, token)
     except OSError as exc:
         app.close()
         raise InputError(

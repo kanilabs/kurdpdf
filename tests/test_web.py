@@ -169,3 +169,177 @@ def test_web_config_and_cli_errors(tmp_path):
     assert main(["--config", str(cfg_file), "web", "--no-browser"]) == 4
     assert main(["web", "--port", "70000", "--no-browser"]) == 4
     assert main(["web", "--max-upload-mb", "-1", "--no-browser"]) == 3
+
+
+# -- page editor ------------------------------------------------------------------------------------
+
+
+def open_source(srv, data, name="book.pdf", password=None):
+    h = {"X-Filename": urllib.parse.quote(name), "Content-Type": "application/pdf"}
+    if password:
+        h["X-Password"] = urllib.parse.quote(password)
+    return request(srv, "POST", "/api/sources", body=data, headers=h)
+
+
+def post_json(srv, path, body):
+    return request(srv, "POST", path, body=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+
+
+@pytest.fixture
+def three_pages():
+    import pymupdf
+
+    doc = pymupdf.open()
+    for n, (w, h) in enumerate(((595, 842), (842, 595), (420, 595)), 1):
+        doc.new_page(width=w, height=h).insert_text((40, 60), f"Page {n}", fontname="helv", fontsize=14)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+def test_sources_open_list_render_and_close(server, three_pages):
+    res, data = open_source(server, three_pages, "three.pdf")
+    assert res.status == 201, data
+    src = json.loads(data)
+    assert src["name"] == "three.pdf" and [p["w"] for p in src["pages"]] == [595, 842, 420]
+    res, data = request(server, "GET", "/api/sources")
+    assert [s["id"] for s in json.loads(data)["sources"]] == [src["id"]]
+    res, data = request(server, "GET", f"/api/sources/{src['id']}/pages/1?width=200")
+    assert res.status == 200 and res.getheader("Content-Type") == "image/jpeg" and data[:2] == b"\xff\xd8"
+    assert request(server, "GET", f"/api/sources/{src['id']}/pages/3")[0].status == 404
+    assert request(server, "GET", f"/api/sources/{src['id']}/pages/0?width=x")[0].status == 400
+    assert request(server, "GET", f"/api/sources/{src['id']}/pages/0", token=None)[0].status == 403
+    assert request(server, "POST", f"/api/sources/{src['id']}/close")[0].status == 200
+    assert json.loads(request(server, "GET", "/api/sources")[1])["sources"] == []
+    assert request(server, "POST", f"/api/sources/{src['id']}/close")[0].status == 404
+
+
+def test_sources_refuse_bad_files_and_ask_for_passwords(server, encrypted_pdf):
+    assert open_source(server, b"not a pdf")[0].status == 422
+    assert open_source(server, b"")[0].status == 400
+    data = encrypted_pdf.read_bytes()
+    res, body = open_source(server, data, "locked.pdf")
+    assert res.status == 401 and "password" in json.loads(body)["error"]
+    assert open_source(server, data, password="wrong")[0].status == 401
+    res, body = open_source(server, data, password="pw123")
+    assert res.status == 201 and b"pw123" not in body
+
+
+def test_export_pdf_in_order_with_turns_and_blank_pages(server, three_pages):
+    import pymupdf
+
+    src = json.loads(open_source(server, three_pages)[1])["id"]
+    pages = [
+        {"src": src, "page": 2, "rot": 0},
+        {"blank": True, "w": 300, "h": 400, "rot": 0},
+        {"src": src, "page": 0, "rot": 90},
+        {"src": src, "page": 0, "rot": 0},
+    ]
+    res, data = post_json(
+        server, "/api/export", {"pages": pages, "format": "pdf", "name": "out/../نوێ", "metadata": {"title": "T"}}
+    )
+    assert res.status == 200, data
+    assert "filename*=UTF-8''" + urllib.parse.quote("نوێ.pdf") in res.getheader("Content-Disposition")
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        assert doc.page_count == 4 and doc.metadata["title"] == "T"
+        assert "Page 3" in doc[0].get_text() and doc[1].get_text() == "" and "Page 1" in doc[3].get_text()
+        assert [p.rotation for p in doc] == [0, 0, 90, 0]
+        assert (doc[1].rect.width, doc[1].rect.height) == (300, 400)
+
+
+def test_export_split_and_images(server, three_pages):
+    src = json.loads(open_source(server, three_pages)[1])["id"]
+    pages = [{"src": src, "page": i, "rot": 0} for i in range(3)]
+    res, data = post_json(server, "/api/export", {"pages": pages, "format": "split", "name": "book"})
+    assert res.status == 200 and res.getheader("Content-Type") == "application/zip"
+    assert zipfile.ZipFile(io.BytesIO(data)).namelist() == ["book-1.pdf", "book-2.pdf", "book-3.pdf"]
+    res, data = post_json(server, "/api/export", {"pages": pages[:1], "format": "png", "dpi": 72, "name": "one"})
+    assert res.status == 200 and res.getheader("Content-Type") == "image/png" and data[:4] == b"\x89PNG"
+    assert "one.png" in res.getheader("Content-Disposition")
+    res, data = post_json(server, "/api/export", {"pages": pages[:2], "format": "jpg", "dpi": 100, "name": "b"})
+    assert res.status == 200 and "b-jpg-100dpi.zip" in res.getheader("Content-Disposition")
+    zf = zipfile.ZipFile(io.BytesIO(data))
+    assert zf.namelist() == ["b-1.jpg", "b-2.jpg"] and zf.read("b-1.jpg")[:2] == b"\xff\xd8"
+
+
+def test_export_refuses_bad_page_lists(server, three_pages):
+    src = json.loads(open_source(server, three_pages)[1])["id"]
+    ok = {"src": src, "page": 0, "rot": 0}
+    for body in (
+        {"pages": [], "format": "pdf"},
+        {"pages": [{**ok, "rot": 45}], "format": "pdf"},
+        {"pages": [{**ok, "page": 9}], "format": "pdf"},
+        {"pages": [{**ok, "page": True}], "format": "pdf"},
+        {"pages": [{"blank": True, "w": 5, "h": 400}], "format": "pdf"},
+        {"pages": [ok], "format": "tiff"},
+        {"pages": [ok], "format": "png", "dpi": 1000},
+        {"pages": [ok], "format": "png", "dpi": "150"},
+        {"pages": [{"blank": True, "w": 14400, "h": 14400}], "format": "png", "dpi": 600},  # too many pixels
+    ):
+        res, data = post_json(server, "/api/export", body)
+        assert res.status == 400, (body, data)
+    assert post_json(server, "/api/export", {"pages": [{**ok, "src": "gone"}]})[0].status == 404
+    res, _ = request(server, "POST", "/api/export", body=b"[1]", headers={"Content-Type": "application/json"})
+    assert res.status == 400
+    assert (
+        request(server, "POST", "/api/export", body=b"{", headers={"Content-Type": "application/json"})[0].status == 400
+    )
+
+
+def test_convert_a_page_list(server, latin_pdf):
+    src = json.loads(open_source(server, latin_pdf.read_bytes())[1])["id"]
+    res, data = post_json(server, "/api/convert", {"pages": [{"src": src, "page": 1, "rot": 0}], "ocr": "never"})
+    assert res.status == 202, data
+    job = wait(server, json.loads(data)["id"])
+    assert job["state"] == "done", job
+    _, text = request(server, "GET", f"/api/jobs/{json.loads(data)['id']}/export?format=txt")
+    assert "Second page" in text.decode() and "Hello" not in text.decode()
+    assert post_json(server, "/api/convert", {"pages": [{"src": src, "page": 0}], "ocr": "maybe"})[0].status == 400
+
+
+def test_icons_are_public_and_manifest_and_worker_need_the_token(server):
+    for path in ("/icon.svg", "/favicon.ico", "/icon-192.png", "/icon-maskable-512.png"):
+        res, data = request(server, "GET", path, token=None)
+        assert res.status == 200 and data, path
+    assert request(server, "GET", "/icon-999.png", token=None)[0].status == 403
+    assert request(server, "GET", "/manifest.webmanifest", token=None)[0].status == 403
+    res, data = request(server, "GET", "/manifest.webmanifest?token=test-token", token=None)
+    manifest = json.loads(data)
+    assert manifest["start_url"] == "/?token=test-token" and manifest["file_handlers"]
+    assert request(server, "GET", "/sw.js", token=None)[0].status == 403
+    res, data = request(server, "GET", "/sw.js?token=test-token", token=None)
+    assert res.status == 200 and b"caches" in data
+
+
+def test_editor_page_markup(server):
+    res, data = request(server, "GET", "/?token=test-token", token=None)
+    csp = res.getheader("Content-Security-Policy")
+    assert "img-src 'self' data: blob:" in csp and "worker-src 'self'" in csp
+    html = data.decode()
+    assert "/manifest.webmanifest?token=test-token" in html and "__VERSION__" not in html
+    assert ' style="' not in html and " onclick=" not in html  # the CSP blocks inline styles and handlers
+
+
+def test_safe_stem():
+    from kurdpdf.web import safe_stem
+
+    assert safe_stem("../a/b:c?.pdf") == "bc"
+    assert safe_stem("کتێب.pdf") == "کتێب"
+    assert safe_stem(None) == safe_stem("...") == safe_stem(5) == "document"
+    assert len(safe_stem("x" * 500)) == 120
+
+
+def test_web_keep_token(tmp_path, monkeypatch):
+    from kurdpdf.commands import web as web_command
+
+    monkeypatch.setattr(web_command, "user_data_dir", lambda: tmp_path)
+    seen = []
+
+    class Stop(Server):
+        def serve_forever(self, poll_interval=0.5):
+            seen.append(self.token)
+
+    monkeypatch.setattr(web_command, "Server", Stop)
+    for _ in range(2):
+        assert main(["web", "--port", "0", "--no-browser", "--keep-token"]) == 0
+    assert seen[0] == seen[1] == (tmp_path / "web-token").read_text().strip()

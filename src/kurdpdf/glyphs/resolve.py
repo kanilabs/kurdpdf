@@ -93,6 +93,7 @@ class FontContext:
     face: LoadedFace | None
     groups: dict[int, int] | None = None  # glyph id -> nominal glyph id from GSUB, when known
     map_check: MapCheck | None = None  # joining-form check that demoted the font to C2
+    map_readable: bool = False  # C2 only for U+FFFD/private-use values: its other values may be read
     legacy: LegacyTable | None = None  # family table of a legacy font (FR-37)
     choices: dict[int, tuple[str, str]] | None = None  # glyph id -> (letter, form) the word list chose
     dots: dict[str, str] | None = None  # dot font: outline fingerprint of an unmapped body -> its dotless letter
@@ -309,6 +310,9 @@ class Resolver:
             if chars and clean_unicode(chars):
                 self._set(g, chars, "name", 0.7, form)
                 return
+        if value.strip() and ctx is not None and ctx.map_readable:  # an unknown outline the map names
+            self._set(g, value, "tounicode", 0.6, value_form)
+            return
         if ctx is not None and ctx.mark_pairs and g.gid in ctx.mark_pairs:  # the font's own shadda and vowel
             self._set(g, ctx.mark_pairs[g.gid], "self", 0.8, "mark")
             return

@@ -279,16 +279,25 @@ def build_parser() -> argparse.ArgumentParser:
     web = sub.add_parser(
         "web",
         help="convert PDFs in your browser (local web page)",
-        description="Start a local web page for converting PDFs: upload a PDF, see each page's method, "
-        "coverage and warnings, preview the text and download TXT, Markdown, DOCX or JSON. It listens on "
+        description="Start a local web page for PDFs: open one or more PDFs, see their pages in a navigator "
+        "(list or grid), reorder, rotate, insert, duplicate, delete and extract pages, save the result as a "
+        "PDF, a PDF per page or page images at a chosen dpi, and convert any pages to TXT, Markdown, DOCX or "
+        "JSON with each page's method, coverage and warnings. It can be installed as an app. It listens on "
         "127.0.0.1 only and every request needs the access token in the printed address. Nothing is sent "
         "to the internet. Stop it with Ctrl-C.",
-        epilog="examples:\n  kurdpdf web\n  kurdpdf web --port 9000 --no-browser\n  kurdpdf web --ocr never",
+        epilog="examples:\n  kurdpdf web\n  kurdpdf web --port 9000 --no-browser\n  kurdpdf web --keep-token"
+        "\n  kurdpdf web --ocr never",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     web.add_argument("--host", help="address to listen on (default 127.0.0.1). Example: --host 127.0.0.1")
     web.add_argument("--port", type=int, help="port (default 8765; 0 picks a free one). Example: --port 9000")
     web.add_argument("--no-browser", action="store_true", help="do not open a browser. Example: --no-browser")
+    web.add_argument(
+        "--keep-token",
+        action="store_true",
+        help="keep the token in the user data folder (web-token) so the address stays the same between runs, "
+        "for a bookmark or the installed app. Delete the file for a new one. Example: --keep-token",
+    )
     web.add_argument(
         "--max-upload-mb", type=float, metavar="MB", help="largest upload (default 200). Example: --max-upload-mb 500"
     )

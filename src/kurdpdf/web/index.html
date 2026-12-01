@@ -184,6 +184,23 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .tblock.k-furniture { font-size: .8em; color: var(--muted); }
 .tblock.k-list { padding-inline-start: 1.2em; }
 .tblock table { font-size: .9em; }
+.fixbar { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 6px 8px; margin: 0 0 8px; border: 1px solid var(--line);
+          border-radius: var(--radius); background: var(--accent-soft); }
+.fixnav, .fixacts { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.fixcount { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.fixnow { font-family: var(--kurdish); font-size: 1.05em; min-width: 7em; padding: 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#fx-before { text-decoration: line-through; color: var(--bad); }
+#fx-after { color: var(--good); font-weight: 600; }
+mark.fix { background: transparent; color: inherit; border-bottom: 2px dotted var(--warn); border-radius: 3px; cursor: pointer; }
+mark.fix.on { border-bottom: 2px solid var(--good); }
+mark.fix.cur { outline: 2px solid var(--accent); outline-offset: 1px; background: var(--accent-soft); }
+mark.fix:empty::after { content: "‸"; color: var(--warn); }
+@media (max-width: 860px) {
+  .fixnav, .fixacts { flex: 1 1 100%; }
+  .fixnow { flex: 1; text-align: start; }
+  .fixacts .btn:not(.icon) { flex: 1 1 auto; padding-inline: 8px; }
+  .fixacts .btn:not(.icon) svg, .fixacts .sep { display: none; }
+}
 .tblock td { border: 1px solid var(--line); text-align: start; }
 .switch { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); cursor: pointer; white-space: nowrap; user-select: none; }
 .switch input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
@@ -446,7 +463,7 @@ td.n { font-variant-numeric: tabular-nums; }
         <div class="summary" id="summary"></div>
         <div class="res-tools">
           <label class="field"><span>Layer</span>
-            <select id="layer"><option value="best">best (orthography)</option><option value="resolved">resolved (from glyphs)</option><option value="raw">raw (PDF text layer)</option></select>
+            <select id="layer"><option value="best">zimankit: all fixes</option><option value="review">zimankit: check fixes one by one</option><option value="resolved">no fixes (as read from the glyphs)</option><option value="raw">raw (PDF text layer)</option></select>
           </label>
           <label class="field"><span>Page numbers, headers</span>
             <select id="furniture"><option value="1">keep</option><option value="0">leave out</option></select>
@@ -458,6 +475,23 @@ td.n { font-variant-numeric: tabular-nums; }
           <label class="switch" title="Show the PDF pages beside the text"><input type="checkbox" id="o-pages">Pages</label>
           <label class="switch" title="Scroll the pages and the text together"><input type="checkbox" id="o-sync">Sync</label>
           <button class="btn icon ghost" id="b-fonts2" title="Fonts" aria-label="Fonts"><svg class="i"><use href="#i-font"/></svg></button>
+        </div>
+        <div class="fixbar" id="fixbar" hidden>
+          <div class="fixnav">
+            <span class="fixcount" id="fx-count"></span>
+            <button class="btn icon ghost" id="fx-prev" title="Previous fix (P)" aria-label="Previous fix"><svg class="i"><use href="#i-left"/></svg></button>
+            <button class="btn icon ghost" id="fx-next" title="Next fix (N)" aria-label="Next fix"><svg class="i"><use href="#i-right"/></svg></button>
+            <span class="fixnow" dir="rtl" lang="ckb" title="as read from the glyphs ← with the zimankit fix"><bdi id="fx-before"></bdi> <span class="muted">←</span> <bdi id="fx-after"></bdi></span>
+          </div>
+          <div class="fixacts">
+            <button class="btn primary" id="fx-apply" title="Apply this fix and go to the next (A)"><svg class="i"><use href="#i-check"/></svg>Apply</button>
+            <button class="btn" id="fx-keep" title="Keep the original here and go to the next (K)"><svg class="i"><use href="#i-x"/></svg>Keep original</button>
+            <span class="sep"></span>
+            <button class="btn" id="fx-all" title="Apply every fix">Fix all</button>
+            <button class="btn" id="fx-reset" title="Take every fix back out">Reset all</button>
+            <button class="btn icon ghost" id="fx-undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="i"><use href="#i-undo"/></svg></button>
+            <button class="btn icon ghost" id="fx-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="i"><use href="#i-redo"/></svg></button>
+          </div>
         </div>
         <div class="subtabs" role="tablist">
           <button role="tab" data-sub="text" aria-selected="true">Text</button>
@@ -675,6 +709,8 @@ td.n { font-variant-numeric: tabular-nums; }
         <dt><kbd>Del</kbd></dt><dd>Delete</dd>
         <dt><kbd>PageUp</kbd> <kbd>PageDown</kbd></dt><dd>Previous / next page</dd>
         <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Zoom in · out · fit</dd>
+        <dt><kbd>N</kbd> · <kbd>P</kbd></dt><dd>Checking zimankit fixes: next · previous fix</dd>
+        <dt><kbd>A</kbd> · <kbd>K</kbd></dt><dd>Checking zimankit fixes: apply · keep the original (then the next fix)</dd>
         <dt><kbd>?</kbd></dt><dd>This list</dd>
       </dl>
       <p class="hint">On a touch screen, press and hold a page to select it, drag the ⋮⋮ handle to move pages.</p>
@@ -1430,7 +1466,7 @@ async function pollJob(id) {
     for (;;) {
       if (S.job !== id) return;
       const job = await (await api("/api/jobs/" + id)).json();
-      if (job.state === "done") { $("job-progress").hidden = true; renderResult(job.result); return; }
+      if (job.state === "done") { $("job-progress").hidden = true; setFixes(job.fixes); renderResult(job.result); return; }
       if (job.state === "failed") throw new Error(job.error + (job.hint ? "\nfix: " + job.hint : ""));
       if (job.total) { bar.max = job.total; bar.value = job.done; $("job-status").textContent = "Page " + job.done + " of " + job.total; }
       else $("job-status").textContent = job.state === "queued" ? "Waiting for the previous conversion…" : "Reading fonts…";
@@ -1492,7 +1528,7 @@ function saveReaderOpts() {
   try { localStorage.setItem(READER_KEY, JSON.stringify({pages: $("o-pages").checked, sync: $("o-sync").checked})); } catch (e) { /* blocked */ }
 }
 function layerLines(p, layer) {
-  const pick = layer === "raw" ? p.raw : layer === "resolved" ? (p.resolved ?? p.raw) : (p.text ?? p.resolved ?? p.raw);
+  const pick = layer === "raw" ? p.raw : layer === "resolved" || layer === "review" ? (p.resolved ?? p.raw) : (p.text ?? p.resolved ?? p.raw);
   return pick ? pick.split("\n") : [];
 }
 function pageParts(p, layer, furniture) {  // as converters.page_parts
@@ -1515,6 +1551,9 @@ const isRtl = (text) => { const m = text.match(/[֐-ࣿיִ-﷿ﹰ-﻿]|[A-Za-zÀ
 function renderReader() {
   const res = S.result; if (!res) return;
   const layer = $("layer").value, furniture = $("furniture").value === "1";
+  const review = layer === "review";
+  $("fixbar").hidden = !review;
+  X.marks = new Map();
   const tc = $("textcol"), pc = $("pagescol");
   R.pages = []; R.blocks = []; R.on = null;
   const tfrag = document.createDocumentFragment(), pfrag = document.createDocumentFragment();
@@ -1531,7 +1570,9 @@ function renderReader() {
       div.className = "tblock k-" + (block ? (block.kind === "furniture" ? "furniture" : block.kind) : "raw");
       div.dir = block ? block.direction : (isRtl(text) ? "rtl" : "ltr");
       if (div.dir === "rtl") div.lang = "ckb";
-      if (block && block.kind === "table" && block.cells && block.cells.length) div.appendChild(tableNode(block, lines));
+      const first = block ? block.start : 0;
+      if (block && block.kind === "table" && block.cells && block.cells.length) div.appendChild(tableNode(block, review ? lines.map((l, n) => fixedLine(i, first + n, l)) : lines));
+      else if (review) fixNodes(div, i, first, lines);
       else div.textContent = text;
       div.dataset.i = i; div.dataset.b = R.blocks.length;
       R.blocks.push({el: div, page: i, bbox: block && block.bbox && block.bbox[3] > block.bbox[1] ? block.bbox : null});
@@ -1548,6 +1589,114 @@ function renderReader() {
   tc.replaceChildren(tfrag); pc.replaceChildren(pfrag);
   tc.scrollTop = 0; pc.scrollTop = 0;
   layoutReader();
+  if (review) updateFixes();
+}
+
+// ---------------------------------------------------------------- zimankit fixes, one by one
+// The server gives the orthography's changes as fixes (page, line, UTF-16 offsets into the
+// resolved line). Applied fixes live here; exports send their numbers, so the file holds exactly
+// what is shown. Undo and redo step through every change, Fix all and Reset all included.
+const X = {fixes: [], byLine: new Map(), on: new Set(), cur: -1, undo: [], redo: [], marks: new Map()};
+function setFixes(list) {
+  X.fixes = list || []; X.on = new Set(); X.cur = X.fixes.length ? 0 : -1; X.undo = []; X.redo = []; X.byLine = new Map();
+  X.fixes.forEach((f, n) => { const k = f.page + ":" + f.line; if (!X.byLine.has(k)) X.byLine.set(k, []); X.byLine.get(k).push(n); });
+  const opt = $("layer").querySelector("option[value=review]");
+  opt.disabled = !X.fixes.length;
+  opt.textContent = "zimankit: check fixes one by one" + (X.fixes.length ? " (" + X.fixes.length + ")" : " (none)");
+  if (!X.fixes.length && $("layer").value === "review") $("layer").value = "best";
+}
+function fixedLine(page, line, text) {  // the line with the applied fixes, as plain text
+  const list = X.byLine.get(page + ":" + line); if (!list) return text;
+  let out = "", pos = 0;
+  for (const n of list) { const f = X.fixes[n]; out += text.slice(pos, f.start) + (X.on.has(n) ? f.after : f.before); pos = f.end; }
+  return out + text.slice(pos);
+}
+function fixNodes(div, page, first, lines) {  // lines with each fix as a mark that can be clicked
+  lines.forEach((text, k) => {
+    if (k) div.appendChild(document.createTextNode("\n"));
+    const list = X.byLine.get(page + ":" + (first + k));
+    if (!list) { div.appendChild(document.createTextNode(text)); return; }
+    let pos = 0;
+    for (const n of list) {
+      const f = X.fixes[n];
+      if (f.start > pos) div.appendChild(document.createTextNode(text.slice(pos, f.start)));
+      const m = document.createElement("mark"); m.className = "fix"; m.dataset.f = n;
+      X.marks.set(n, m); paintMark(n); div.appendChild(m); pos = f.end;
+    }
+    if (pos < text.length) div.appendChild(document.createTextNode(text.slice(pos)));
+  });
+}
+function paintMark(n) {
+  const m = X.marks.get(n); if (!m) return;
+  const f = X.fixes[n], on = X.on.has(n);
+  m.textContent = on ? f.after : f.before;
+  m.classList.toggle("on", on); m.classList.toggle("cur", n === X.cur);
+  m.title = (on ? "applied: " : "zimankit: ") + (f.before || "∅") + " → " + (f.after || "∅") + (on ? " (click to keep the original)" : " (click to apply)");
+}
+function updateFixes(scroll) {
+  const total = X.fixes.length, f = X.fixes[X.cur];
+  $("fx-count").textContent = total ? (X.cur + 1) + " of " + total + " · " + X.on.size + " applied" : "no fixes";
+  $("fx-before").textContent = f ? f.before || "∅" : ""; $("fx-after").textContent = f ? f.after || "∅" : "";
+  $("fx-prev").disabled = X.cur <= 0; $("fx-next").disabled = X.cur < 0 || X.cur >= total - 1;
+  $("fx-apply").disabled = !f || X.on.has(X.cur); $("fx-keep").disabled = !f || !X.on.has(X.cur);
+  $("fx-all").disabled = X.on.size === total; $("fx-reset").disabled = !X.on.size;
+  $("fx-undo").disabled = !X.undo.length; $("fx-redo").disabled = !X.redo.length;
+  if (scroll && f) {
+    const m = X.marks.get(X.cur);
+    const el = m || (R.pages[f.page] && R.pages[f.page].t);  // furniture left out or a table cell: its page
+    if (el) el.scrollIntoView({block: "center", behavior: "smooth"});
+  }
+}
+function fixState(next, label) {  // one undoable step
+  X.undo.push(X.on); X.redo = []; if (X.undo.length > 500) X.undo.shift();
+  setApplied(next); toast(label, "Undo", undoFix);
+}
+function setApplied(next) {
+  const old = X.on; X.on = next;
+  if (X.marks.size && old.size + next.size > 2000) { renderReaderKeep(); return; }
+  for (const n of new Set([...old, ...next])) if (old.has(n) !== next.has(n)) paintMark(n);
+  if (hasTableFixes(old, next)) renderReaderKeep(); else updateFixes();
+}
+function hasTableFixes(a, b) {  // fixes in table cells are drawn as plain text: redraw then
+  for (const n of new Set([...a, ...b])) if (a.has(n) !== b.has(n) && !X.marks.has(n)) return true;
+  return false;
+}
+function renderReaderKeep() { const tc = $("textcol"), top = tc.scrollTop; renderReader(); tc.scrollTop = top; }
+function goFix(n) {
+  if (n < 0 || n >= X.fixes.length) return;
+  const old = X.cur; X.cur = n; paintMark(old); paintMark(n); updateFixes(true);
+}
+function setFix(n, on) {
+  if (n < 0 || X.on.has(n) === on) return;
+  const next = new Set(X.on); if (on) next.add(n); else next.delete(n);
+  X.undo.push(X.on); X.redo = []; setApplied(next);
+}
+function undoFix() { if (!X.undo.length) return; X.redo.push(X.on); setApplied(X.undo.pop()); }
+function redoFix() { if (!X.redo.length) return; X.undo.push(X.on); setApplied(X.redo.pop()); }
+$("fx-prev").addEventListener("click", () => goFix(X.cur - 1));
+$("fx-next").addEventListener("click", () => goFix(X.cur + 1));
+$("fx-apply").addEventListener("click", () => { setFix(X.cur, true); goFix(Math.min(X.cur + 1, X.fixes.length - 1)); });
+$("fx-keep").addEventListener("click", () => { setFix(X.cur, false); goFix(Math.min(X.cur + 1, X.fixes.length - 1)); });
+$("fx-all").addEventListener("click", () => fixState(new Set(X.fixes.keys()), "Applied all " + X.fixes.length + " fixes; Undo takes them back"));
+$("fx-reset").addEventListener("click", () => fixState(new Set(), "All fixes taken out; Undo puts them back"));
+$("fx-undo").addEventListener("click", undoFix);
+$("fx-redo").addEventListener("click", redoFix);
+$("textcol").addEventListener("click", (e) => {
+  const m = e.target.closest("mark.fix"); if (!m) return;
+  e.stopPropagation();
+  const n = +m.dataset.f; goFix(n); setFix(n, !X.on.has(n));
+}, true);
+function reviewing() { return !!S.result && $("layer").value === "review" && !$("result").hidden && !$("textpane").hidden; }
+function fixKey(e) {  // -> true when the key was a review key
+  const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
+  if (mod && k === "z") { if (e.shiftKey) redoFix(); else undoFix(); return true; }
+  if (mod && k === "y") { redoFix(); return true; }
+  if (mod || e.altKey) return false;
+  if (k === "n") { goFix(X.cur + 1); return true; }
+  if (k === "p") { goFix(X.cur - 1); return true; }
+  if (k === "a") { if (!$("fx-apply").disabled) $("fx-apply").click(); else goFix(X.cur + 1); return true; }
+  if (k === "k") { if (!$("fx-keep").disabled) $("fx-keep").click(); else goFix(X.cur + 1); return true; }
+  return false;
 }
 function layoutReader() {
   const split = $("o-pages").checked;
@@ -1681,13 +1830,22 @@ const SAVE_FORMATS = [
   ["json", "JSON (.json)", "pages, lines, blocks, fonts, warnings"],
 ];
 const FONT_RE = /^[\p{L}\p{N}_][\p{L}\p{N}_ .+-]{0,63}$/u;
+function exportText(fmt) {  // the response for the text as shown (review: with the applied fixes only)
+  const font = fmt === "txt" ? null : exportFont();
+  if ($("layer").value === "review") {
+    const body = {format: fmt, layer: "best", furniture: $("furniture").value === "1", accepted: [...X.on].sort((a, b) => a - b)};
+    if (font) body.font = font;
+    return postJSON(`/api/jobs/${S.job}/export`, body);
+  }
+  const q = new URLSearchParams({format: fmt, layer: $("layer").value, furniture: $("furniture").value});
+  if (font) q.set("font", font);
+  return api(`/api/jobs/${S.job}/export?` + q);
+}
 async function saveText(fmt) {
   if (!S.job) return;
   busy(true);
   try {
-    const q = new URLSearchParams({format: fmt, layer: $("layer").value, furniture: $("furniture").value});
-    const font = exportFont(); if (font) q.set("font", font);
-    const res = await api(`/api/jobs/${S.job}/export?` + q);
+    const res = await exportText(fmt);
     await saveBlob(await res.blob(), filenameOf(res, "document." + fmt));
   } catch (e) { fail(e); } finally { busy(false); }
 }
@@ -1700,8 +1858,7 @@ $("b-saveas").addEventListener("click", (e) => menu(e.currentTarget, [
 ]));
 $("b-copytext").addEventListener("click", async () => {
   try {
-    const q = new URLSearchParams({format: "txt", layer: $("layer").value, furniture: $("furniture").value});
-    const text = await (await api(`/api/jobs/${S.job}/export?` + q)).text();
+    const text = await (await exportText("txt")).text();
     await navigator.clipboard.writeText(text); toast("Text copied");
   } catch (e) { toast("Copying is blocked here; select the text instead"); }
 });
@@ -2179,6 +2336,7 @@ addEventListener("keydown", (e) => {
   const k = e.key;
   if (mod && k.toLowerCase() === "o") { e.preventDefault(); chooseFiles("open"); return; }
   if (k === "?") { $("d-keys").showModal(); return; }
+  if (reviewing() && fixKey(e)) { e.preventDefault(); return; }
   if (!S.pages.length) return;
   if (mod && k.toLowerCase() === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
   if (mod && k.toLowerCase() === "y") { e.preventDefault(); redo(); return; }

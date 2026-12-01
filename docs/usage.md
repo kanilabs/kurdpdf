@@ -80,6 +80,16 @@ Vazirmatn, Estedad, any installed Arabic font, or a font file you load) and the 
 (Manrope); the choice and loaded files stay in your browser until you remove them or clear its
 site data. **Save as…** lists every format; for Word's old `.doc`, save RTF and open it in Word.
 
+The **Layer** menu picks what is shown and saved: **zimankit: all fixes** (the orthography layer),
+**no fixes** (the text as read from the glyphs), **raw** (the PDF's own text layer), or
+**zimankit: check fixes one by one**. That last one starts from the text with no fixes and
+underlines every word zimankit would change. Step through them with the arrows (or N and P),
+then press **Apply** (A) or **Keep original** (K), which moves to the next fix. You can also click a word
+to switch it. **Fix all** applies every fix, **Reset all** takes them all out, and Undo/Redo
+(Ctrl+Z, Ctrl+Shift+Z) step back through every change, a Fix all or Reset all included. Copy
+text, TXT and Save as… write exactly what is shown. Fixes inside table cells are counted
+and saved, but are not underlined.
+
 ## Reviewing glyphs KurdPDF cannot read
 
 ```sh

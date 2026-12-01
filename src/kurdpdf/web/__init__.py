@@ -33,6 +33,7 @@ from ..converters import FONT_NAME, FORMATS, MEDIA_TYPES, export, to_dict
 from ..errors import KurdPDFError
 from ..extract import OCR_MODES, KurdPDF
 from ..model import Document
+from ..text.fixes import Fix, apply_fixes, find_fixes, fixes_json
 from . import fonts, pwa
 from .editor import Workspace
 from .errors import RequestError
@@ -57,6 +58,7 @@ class Job:
     error: str = ""
     hint: str = ""
     doc: Document | None = field(default=None, repr=False)
+    fixes: list[Fix] = field(default_factory=list, repr=False)  # the orthography's changes, one by one
 
     def status(self) -> dict:
         out = {"id": self.id, "name": self.name, "state": self.state, "done": self.done, "total": self.total}
@@ -64,6 +66,7 @@ class Job:
             out |= {"error": self.error, "hint": self.hint}
         if self.doc is not None:
             out["result"] = to_dict(self.doc)
+            out["fixes"] = fixes_json(self.doc, self.fixes)
         return out
 
 
@@ -127,6 +130,7 @@ class App:
             options = self.options | {"ocr": ocr}
             job.doc = KurdPDF(path, password, **options).extract(pages=pages, progress=progress)
             job.doc.path = job.name  # the client's file name, not the temporary path
+            job.fixes = find_fixes(job.doc)
             job.state = "done"
         except KurdPDFError as exc:
             job.error, job.hint, job.state = str(exc).replace(str(folder / "upload.pdf"), job.name), exc.hint, "failed"
@@ -146,8 +150,16 @@ class App:
         return job
 
     def export(
-        self, job_id: str, fmt: str, layer: str, furniture: bool, font: str | None = None
+        self,
+        job_id: str,
+        fmt: str,
+        layer: str,
+        furniture: bool,
+        font: str | None = None,
+        accepted: list | None = None,
     ) -> tuple[bytes, str, str]:
+        """The job's text in ``fmt``. With ``accepted`` (indexes into the job's fixes), the text
+        layer holds only those orthography fixes and ``layer`` must be ``best`` or ``text``."""
         job = self.get(job_id)
         if job.doc is None:
             raise RequestError(HTTPStatus.CONFLICT, "the job has no result")
@@ -157,7 +169,14 @@ class App:
             raise RequestError(HTTPStatus.BAD_REQUEST, f"layer must be one of {', '.join(LAYERS)}")
         if font is not None and not FONT_NAME.fullmatch(font):
             raise RequestError(HTTPStatus.BAD_REQUEST, "font must be a font family name")
-        body = export(job.doc, fmt, layer=layer, furniture=furniture, font=font or self.docx_font)
+        doc = job.doc
+        if accepted is not None:
+            if layer not in ("best", "text"):
+                raise RequestError(HTTPStatus.BAD_REQUEST, "chosen fixes apply to the best or text layer")
+            if not isinstance(accepted, list) or not all(type(n) is int and 0 <= n < len(job.fixes) for n in accepted):
+                raise RequestError(HTTPStatus.BAD_REQUEST, "accepted must list fix numbers of this job")
+            doc = apply_fixes(doc, job.fixes, set(accepted))
+        body = export(doc, fmt, layer=layer, furniture=furniture, font=font or self.docx_font)
         if isinstance(body, str):
             body = body.encode()
         return body, TYPES[fmt], f"{Path(job.name).stem}.{fmt}"
@@ -363,6 +382,20 @@ class Handler(BaseHTTPRequestHandler):
             fmt = req.get("format", "pdf")
             self._attachment(*app.build(req.get("pages"), fmt, req.get("name"), req.get("dpi", 150), meta))
             return
+        if len(parts) == 4 and parts[:2] == ["api", "jobs"] and parts[3] == "export":
+            req = self._read_json()
+            font = req.get("font")
+            self._attachment(
+                *app.export(
+                    parts[2],
+                    req.get("format", "txt"),
+                    req.get("layer", "best"),
+                    req.get("furniture", True) is not False,
+                    font if isinstance(font, str) else None,
+                    req.get("accepted"),
+                )
+            )
+            return
         if parts == ["api", "convert"]:
             req = self._read_json()
             ocr = req.get("ocr", app.options.get("ocr", "auto"))
@@ -408,6 +441,7 @@ class Server(ThreadingHTTPServer):
         idle_timeout: float | None = None,
         tls: ssl.SSLContext | None = None,
     ) -> None:
+        self.app = app  # before binding: a failed bind calls server_close, which closes the app
         if listen_socket is None:
             super().__init__((host, port), handler)
         else:
@@ -421,7 +455,6 @@ class Server(ThreadingHTTPServer):
         self.tls = tls
         if tls is not None:  # the handshake runs in the request's thread, not in accept()
             self.socket = tls.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
-        self.app = app
         self.token = token or secrets.token_urlsafe(24)
         self.port = self.server_address[1]
         self.any_host = host in ("0.0.0.0", "::", "")

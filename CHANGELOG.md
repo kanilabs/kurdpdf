@@ -4,6 +4,11 @@
 
 First release.
 
+- Web page: check the zimankit fixes one by one. A new layer choice underlines every word the
+  orthography changes (`text/fixes.py`: resolved and text layers compared word by word). Apply or
+  keep the original fix by fix, by click or keyboard; Fix all and Reset all; undo and redo
+  every step. Exports and Copy text hold the applied fixes only (`POST /api/jobs/<id>/export`
+  with `accepted`). A busy port now reports the bind error instead of an `AttributeError`.
 - Brand and launch kit: logo files, README banner, social card, square post and a before/after
   image rendered by `scripts/brand-images.py` (the before line is real Ali-K encoding);
   `docs/brand.md` (colours, type, voice) and `docs/launch.md` (story, posts in English and

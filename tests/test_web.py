@@ -371,6 +371,12 @@ def test_page_offers_every_format_and_fonts(server):
         assert needed in html, needed
 
 
+def test_busy_port_reports_the_bind_error(server):
+    with pytest.raises(OSError) as err:
+        Server(App({"ocr": "never"}), "127.0.0.1", server.port)
+    assert not isinstance(err.value, AttributeError)
+
+
 def test_safe_stem():
     from kurdpdf.web import safe_stem
 

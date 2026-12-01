@@ -57,6 +57,7 @@ RULES: dict[str, tuple[bool, str]] = {
         "words with the Arabic article or an inner hamza seat and no Sorani-only letter keep ة, أ, إ and final ه",
     ),
     "final-hamza": (True, "a word-final ء stays ء (ضیاء, شیء, quoted Arabic), not ئ"),
+    "persian-letters": (True, "Arabic ي ى ك to Persian ی ک in Persian lines (their ه and ZWNJ stay)"),
     "swap-brackets": (False, "turn ( ) [ ] { } round in right-to-left lines (books set them the other way)"),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
     "strip-tatweel": (False, "remove tatweel (kashida)"),
@@ -87,6 +88,7 @@ MIN_STAND_IN_WORDS = 3  # words that show the stand-ins before a page is read as
 MIN_EVIDENCE_LETTERS = 3  # shorter words show the stand-ins only with a mark (ثى, ثن of Arabic show nothing)
 _HARAKAT = re.compile("[\u064b-\u0652]")
 _KURDISH_LETTER = re.compile("[ێۆڕڵەڤپچژگ]")  # letters Arabic does not write
+_PERSIAN = str.maketrans("يىك", "ییک")  # Persian writes Farsi yeh and keheh
 _SORANI_LETTER = re.compile("[ەێۆڕڵڤ]")  # letters neither Arabic nor Persian writes
 _SEAT = re.compile(r"^[^\u0621-\u06ff]*([اأإآ])")  # a word that begins with an alef Kurdish writes as ئا ئە ئی
 _SEAT_SPELLING = {"آ": "ئا", "أ": "ئە", "إ": "ئی"}  # zimankit's reading of the Arabic hamza seats
@@ -172,7 +174,7 @@ class Orthography:
         if self.rules["legacy-arabic-letters"]:
             text = self._stand_ins(text, lexicon)
         lines = text.split("\n")
-        found = [_identify(line) if len(line.split()) >= MIN_LID_WORDS else "" for line in lines]
+        found = _not_sorani([_identify(line) if len(line.split()) >= MIN_LID_WORDS else "" for line in lines], lines)
         page_lang = _commonest(found) or _identify(text)
         # short or undecided lines take the page language
         found = [
@@ -200,6 +202,8 @@ class Orthography:
                 line = self.line(line, options, arabic)
                 if words is not None:
                     line = _KASHIDA_WORD.sub(lambda m: self._medial_kashida(m.group(), words), line)
+            elif lang == "fas" and self.rules["persian-letters"]:
+                line = line.translate(_PERSIAN)
             out.append(line)
         text = "\n".join(out)
         if self.rules["swap-brackets"]:
@@ -416,6 +420,38 @@ def _commonest(langs: list[str]) -> str:
         if lang:
             counts[lang] = counts.get(lang, 0) + 1
     return max(counts, key=counts.get) if counts else ""
+
+
+def _not_sorani(found: list[str], lines: list[str]) -> list[str]:
+    """Line languages with Persian lines that read as Sorani only after the letter mapping put back.
+
+    Identification runs on normalized text, where Persian ه+ZWNJ+ی (نوشته‌ی) becomes Sorani ەی. A
+    line identified as Sorani that holds no letter only Sorani writes and as written reads as Persian
+    stays Sorani only when the page's other lines are mostly Sorani (a legacy-encoded page); else it
+    is Persian (KURDISH.pdf, a Persian book). Lines that read as Arabic as written are left alone:
+    Kurdish typed on an Arabic keyboard (ة ث for ە پ) does (032, 052). A line identified as Hawrami
+    without those letters (Hawrami writes them too) is Persian on a page whose other lines are.
+    """
+    doubtful = set()
+    for i, (line, lang) in enumerate(zip(lines, found, strict=True)):
+        if lang in ("ckb", "hac") and not _SORANI_LETTER.search(line):
+            if lang == "hac" or _identify_written(line) == "fas":
+                doubtful.add(i)
+    if not doubtful:
+        return found
+    others = [lang for i, lang in enumerate(found) if lang and i not in doubtful]
+    if not others or max(set(others), key=others.count) != "fas" or others.count("ckb") >= others.count("fas"):
+        return found
+    return ["fas" if i in doubtful else lang for i, lang in enumerate(found)]
+
+
+def _identify_written(text: str) -> str:
+    """zimankit's language ID on the text as written, "" when undecided."""
+    try:
+        result = zimankit.identify(_PROTECTED.sub(" ", text))
+    except Exception:  # a gate, never a reason to fail a page
+        return ""
+    return "" if result.lang in ("und", "", None) else result.lang
 
 
 def _identify(text: str) -> str:

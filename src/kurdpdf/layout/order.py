@@ -117,9 +117,13 @@ def drop_overdrawn(glyphs: list[Glyph]) -> list[Glyph]:
         if not keys:
             kept.append(g)
             continue
-        # a fraction of the size, and well under the glyph's own width so a row of tatweels survives
-        near = min(DUPLICATE_SHIFT * max(g.size, 1.0), 0.25 * (g.bbox[2] - g.bbox[0]))
+        # a fraction of the size, and well under the glyph's own width so a row of tatweels survives;
+        # marks and glyphs with no advance have no width to bound the shift (KURDISH.pdf's 4× fake-bold
+        # damma, and an unread zero-advance mark whose four copies sent its line to OCR)
         width = g.bbox[2] - g.bbox[0]
+        near = DUPLICATE_SHIFT * max(g.size, 1.0)
+        if width > 0 and not (g.chars and is_mark(g.chars)):
+            near = min(near, 0.25 * width)
         if any(
             abs(t.origin[0] - g.origin[0]) <= near
             and abs(t.origin[1] - g.origin[1]) <= near

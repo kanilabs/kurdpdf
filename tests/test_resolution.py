@@ -388,6 +388,12 @@ def test_overdrawn_glyphs_are_dropped():
     assert len(lines) == 1 and len(lines[0]) == 2
     tatweels = [glyph("ـ", 10 + 4 * i, w=4, fp="fp-t") for i in range(4)]
     assert len(group_lines(tatweels)[0]) == 4
+    # a mark with no advance, drawn four times 0.4 pt apart (KURDISH.pdf's title کــرُدی): one damma
+    dammas = [glyph("ُ", 20 + d, w=0, fp="fp-u") for d in (0, 0.4, 0.0, 0.4)]
+    assert len(group_lines([glyph("ر", 16, fp="fp-r"), *dammas])[0]) == 2
+    # an unread zero-advance mark drawn four times counts once (its copies sent the line to OCR)
+    unread = [glyph("", 20 + d, w=0, source=None, fp="fp-pua") for d in (0, 0.4, 0.2, 0.4)]
+    assert len(group_lines([glyph("ر", 16, fp="fp-r"), *unread])[0]) == 2
 
 
 def test_text_drawn_twice_in_two_fonts_is_read_once():

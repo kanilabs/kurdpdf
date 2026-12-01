@@ -70,6 +70,10 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    (rule `arabic-words`). A word-final ء stays ء (ضیاء, شیء), since Sorani never ends a word
    with ئ (rule `final-hamza`). Rule `swap-brackets` (off by default) turns ( ) [ ] { } round in
    right-to-left lines for books that set brackets the other way (`text/brackets.py`).
+   Language ID runs on normalized text, so a Persian line such as نوشته‌ي can read as Sorani once its
+   ه+ZWNJ becomes ە. A line with no Sorani-only letter that reads as another language as written
+   stays Sorani only when most of the page's other lines are Sorani (`_not_sorani`). Persian lines
+   take ی ک for Arabic ي ى ك and keep their ه and ZWNJ (rule `persian-letters`).
    Marks and kashida zimankit drops are put back on the letter they were written on.
 10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages
     (running headers are found by repetition).

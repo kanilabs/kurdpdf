@@ -18,6 +18,13 @@ First release.
   Copy text and every export (`brackets=swap` on `/api/jobs/<id>/export`).
 - Web reader: clicking a text block scrolls the page images to that block. It used to land about twice
   as far down, because the page's position was counted twice. Sync measures positions the same way.
+- Fake-bold text: the overdrawn copies of a mark are dropped like those of letters. Marks with no
+  advance were never dropped, so KURDISH.pdf's title read کرُُُُدی with four dammas.
+  An unread zero-advance mark in four copies also sent its line to OCR, which lost the dots
+  (ژ read ر, پ read ي) and read the ZWNJ as د.
+- Text layer: Persian lines that read as Sorani only after the letter mapping (نوشته‌ي as ەی) stay
+  Persian unless most of the page is Sorani; Persian lines take ی ک for Arabic ي ى ك and keep ه and
+  ZWNJ (rule `persian-letters`).
 - Brand and launch kit: logo files, README banner, social card, square post and a before/after
   image rendered by `scripts/brand-images.py` (the before line is real Ali-K encoding);
   `docs/brand.md` (colours, type, voice) and `docs/launch.md` (story, posts in English and

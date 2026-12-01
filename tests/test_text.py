@@ -86,6 +86,21 @@ def test_word_final_hamza_stays_and_the_rule_can_be_turned_off():
     assert "ضیائ" in ortho(line, "-final-hamza")
 
 
+def test_persian_lines_keep_heh_and_zwnj_and_take_persian_letters():
+    # KURDISH.pdf, a Persian book: نوشته‌ي reads Sorani only after the letter mapping (ەی)
+    page = "نوشته‌ي: پروفسور ژويس بلو- ويسي باراك\nاستادان زبان و ادبيات كُردي- دانشگاه سور بن پاريس\n"
+    page += "اين كتاب در اصل براي دانشجويان رشته زبان و ادبيات كردي نوشته شده است"
+    text, langs = Orthography().page(page)
+    assert text.split("\n")[0] == "نوشته‌ی: پروفسور ژویس بلو- ویسی باراک"
+    assert "ادبیات کُردی" in text and "ckb" not in langs
+    assert Orthography().page(page + "\nترجمه\u200cي: علي بلخكانلو")[0].endswith("ترجمه\u200cی: علی بلخکانلو")
+    kept, _ = Orthography(parse_rules("-persian-letters")).page(page)
+    assert kept.split("\n")[0] == page.split("\n")[0]
+    # on a legacy-encoded Kurdish page the same spelling is Kurdish
+    legacy = "ئهم كتێبه لهسهر زمانی كوردی نووسراوه و زۆر باشه\nنوشته‌ي: پروفسور ژويس بلو- ويسي باراك"
+    assert Orthography().page(legacy)[0].split("\n")[1].startswith("نوشتەی")
+
+
 def test_brackets_turn_round_in_right_to_left_lines_only_when_asked():
     from kurdpdf.text.brackets import swap_brackets
 

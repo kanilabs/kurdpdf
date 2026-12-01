@@ -16,7 +16,9 @@ from ..model import FontClass, Glyph
 from .atlas import Atlas, Entry, self_shape_map
 from .charset import MIRROR, is_arabic_letter, is_presentation_form
 from .dots import Metrics, compose_dots, compose_unread_marks, ink_box, place_marks
+from .dotted import dotted_letter
 from .faces import LoadedFace
+from .fingerprint import outline_fingerprint
 from .gsub import MapCheck
 from .legacy import LegacyTable, compose_marks
 from .names import from_glyph_name, from_presentation
@@ -100,6 +102,7 @@ class FontContext:
     unread_marks: bool = False  # U+FFFD font the atlas reads: unread marks fold into letters by ink
     mark_pairs: dict[int, str] | None = None  # glyph id -> shadda + vowel read from its contours
     _self_map: dict[int, tuple[str, str]] | None = None
+    _dotted: dict[int, tuple[str, str] | None] = field(default_factory=dict)  # glyph id -> dotted sibling
 
     def self_map(self) -> dict[int, tuple[str, str]]:
         if self._self_map is None:
@@ -316,6 +319,9 @@ class Resolver:
         if ctx is not None and ctx.mark_pairs and g.gid in ctx.mark_pairs:  # the font's own shadda and vowel
             self._set(g, ctx.mark_pairs[g.gid], "self", 0.8, "mark")
             return
+        if ctx is not None and (hit := self._dotted(ctx, g.gid)):  # a read letter of the font plus dots
+            self._set(g, hit[0], "self", 0.8, hit[1])
+            return
         if chars := self.reviewed.get(g.fingerprint):  # a person's reading, before the word list's guess
             self._set(g, chars, "review", 0.9, "mark" if all(unicodedata.combining(c) for c in chars) else "")
             return
@@ -324,6 +330,22 @@ class Resolver:
             self._set(g, chars, "wordlist", 0.75, form)
             return
         self._set(g, "", None, 0.0, "")
+
+    def _dotted(self, ctx: FontContext, gid: int) -> tuple[str, str] | None:
+        """(letter, form) of an unread glyph drawn as another glyph of its font plus dots."""
+        if ctx.face is None or ctx.font_class not in (FontClass.C1, FontClass.C2, FontClass.C3):
+            return None
+        if gid not in ctx._dotted:
+            loaded = ctx.face
+
+            def reading(b: int) -> tuple[str, str] | None:
+                entry = self.atlas.lookup(outline_fingerprint(loaded.font, b, loaded.upem))
+                if entry is not None:
+                    return None if entry.ambiguous else entry.choose()
+                return ctx.self_map().get(b)
+
+            ctx._dotted[gid] = dotted_letter(loaded, gid, reading)
+        return ctx._dotted[gid]
 
     def _legacy(self, g: Glyph, table: LegacyTable) -> bool:
         """FR-37: the glyph's slot in its family table. False when the table does not know it."""

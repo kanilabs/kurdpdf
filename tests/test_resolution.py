@@ -190,6 +190,32 @@ def test_shadda_pair_glyph_is_read_from_the_shadda_and_vowel_contours():
     assert read_pair([((10, 500), sa), ((70, 500), sb), ((10, 600), v)], [shadda], pool) == ""  # shadda torn apart
 
 
+def test_unread_glyph_drawn_as_a_read_letter_plus_dots_reads_the_dotted_letter(monkeypatch):
+    from types import SimpleNamespace
+
+    from kurdpdf.glyphs import dotted
+
+    body = ((0, 0), (("L", (400, 0)), ("L", (400, 600)), ("L", (0, 600))))  # ط's loop and stem
+    dot = (("L", (80, 0)), ("L", (80, 80)), ("L", (0, 80)))
+    big = (("L", (300, 0)), ("L", (300, 300)), ("L", (0, 300)))
+    glyphs = {
+        1: [body],  # ط, read
+        2: [body, ((150, 700), dot)],  # ظ: ط's contours unmoved plus one dot above
+        3: [body, ((150, -200), dot)],  # one dot below: no ط-family letter
+        4: [((5, 0), body[1]), ((150, 700), dot)],  # the body moved: not drawn from ط
+        5: [body, ((150, 700), big)],  # a large extra contour is no dot
+        6: [body, ((150, 700), dot)],  # ظ again, but its advance differs from ط's
+    }
+    advances = {6: 900}
+    font = SimpleNamespace(get_glyph_h_advance=lambda gid: advances.get(gid, 700))
+    loaded = SimpleNamespace(font=font, face=SimpleNamespace(glyph_count=7))
+    monkeypatch.setattr(dotted, "contours", lambda _, gid: glyphs.get(gid, []))
+    reading = {1: ("ط", "medi")}.get
+    assert dotted.dotted_letter(loaded, 2, reading) == ("ظ", "medi")
+    assert [dotted.dotted_letter(loaded, g, reading) for g in (3, 4, 5, 6)] == [None] * 4
+    assert dotted.dotted_letter(loaded, 2, {}.get) is None  # the base is unread
+
+
 # -- resolver ------------------------------------------------------------------------------
 
 

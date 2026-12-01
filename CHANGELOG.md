@@ -136,6 +136,9 @@ First release.
   stays as an unread glyph (دەبەستێت, کوڕ, بۆ).
 - The ﷺ sign and the writing hand of the Ali- Arabesque font are read, and the text layer keeps
   ﷺ, ﷲ and the other Arabic word-ligature signs as written instead of spelling them out.
+- A letter no reference font holds is read when the font draws it as another letter it reads plus
+  dots, at the same place and with the same advance: ظ from ط and one dot above (005's Traditional
+  Arabic,Bold: عظيم, غليظ), likewise ض غ ز ذ خ ج ش.
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.

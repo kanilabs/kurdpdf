@@ -21,6 +21,7 @@ kurdpdf book.pdf --format all --pages 1-20     # every format for pages 1 to 20
 kurdpdf book.pdf --format odt,rtf,tex --font Vazirmatn  # LibreOffice, Word (RTF), LaTeX
 kurdpdf book.pdf --layer resolved              # without the orthography rules
 kurdpdf book.pdf --no-furniture                # without page numbers and running headers
+kurdpdf book.pdf --rules +swap-brackets        # turn ( ) round in right-to-left lines: )یوسف( -> (یوسف)
 kurdpdf book.pdf --no-tables                   # ruled tables as plain lines, not cells
 ```
 

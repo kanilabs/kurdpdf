@@ -77,6 +77,27 @@ def test_arabic_word_ligature_signs_stay_as_written():
     assert Orthography().page("ڕۆژی هەینی بسم ﷲ")[0].endswith("ﷲ")
 
 
+def test_word_final_hamza_stays_and_the_rule_can_be_turned_off():
+    # zimankit writes every ء as ئ; Arabic names end with ء (ضیاء الدین), no Sorani word with ئ
+    line = "فەرهەنگەکەی یوسف ضیاء الدین و شیءُ و (سماء)دا و جزءی کتێبەکە"
+    text = ortho(line)
+    assert "ضیاء الدین" in text and "شیءُ" in text and "(سماء)دا" in text
+    assert "جزئی" in text  # an inner ء still reads ئ
+    assert "ضیائ" in ortho(line, "-final-hamza")
+
+
+def test_brackets_turn_round_in_right_to_left_lines_only_when_asked():
+    from kurdpdf.text.brackets import swap_brackets
+
+    page = "پاشکۆی فەرهەنگەکەی )یوسف پاشای خالدی( و )نەو بەهار(دا\nsee (page 4) [here]\n(١٨٩٣) ساڵی [کورد]"
+    assert ortho(page).startswith("پاشکۆی فەرهەنگەکەی )یوسف")  # kept as written by default
+    swapped = ortho(page, "+swap-brackets").split("\n")
+    assert "(یوسف پاشای خالدی)" in swapped[0] and "(نەو بەهار)دا" in swapped[0]
+    assert swapped[1] == "see (page 4) [here]"  # a left-to-right line keeps its brackets
+    assert swap_brackets("(١٨٩٣) ساڵی [کورد]") == ")١٨٩٣( ساڵی ]کورد["  # the first letter decides
+    assert swap_brackets("") == "" and swap_brackets("١٢ (٣)") == "١٢ (٣)"  # no letter: kept
+
+
 def test_legacy_spelling_is_identified_as_kurdish():
     # HEH+ZWNJ, Arabic KAF and YEH make raw text look Persian; identification runs on normalized text
     text, langs = Orthography().page("ئه‌م كتێبه‌ له‌ ساڵی ٢٠٠٥ نووسراوه‌ و زۆر باشه‌")

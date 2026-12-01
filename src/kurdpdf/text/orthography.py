@@ -26,6 +26,7 @@ import zimankit
 from zimankit.shared_utils.normalizer import EMAIL_RE, EMOJI_RE, URL_RE
 from zimankit.skills_ckb.orthography import CkbOrthographyOptions, is_legacy_encoded, normalize
 
+from .brackets import swap_brackets
 from .lexicon import Lexicon
 
 TATWEEL = "ـ"
@@ -55,6 +56,8 @@ RULES: dict[str, tuple[bool, str]] = {
         True,
         "words with the Arabic article or an inner hamza seat and no Sorani-only letter keep ة, أ, إ and final ه",
     ),
+    "final-hamza": (True, "a word-final ء stays ء (ضیاء, شیء, quoted Arabic), not ئ"),
+    "swap-brackets": (False, "turn ( ) [ ] { } round in right-to-left lines (books set them the other way)"),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
     "strip-tatweel": (False, "remove tatweel (kashida)"),
 }
@@ -106,6 +109,10 @@ _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps
 _ARABIC_WORD = re.compile(r"^(?:و?ال|لل..)|[^لاآ][أإ]")
 _SHARED_SHAPES = str.maketrans("كيى", "کیی")  # one reading in Arabic and Sorani (``same_reading``)
 _WORD_RUN = re.compile("[\u0621-\u065f\u0670-\u06d3\u06d5]+")  # letters, marks, kashida
+HAMZA = "\u0621"
+# a \u0621 that ends a word (only marks after it): Sorani never ends a word with \u0626, Arabic often with \u0621
+_FINAL_HAMZA = re.compile("\u0621(?=[\u064b-\u0652\u0670]*(?![\u0621-\u064a\u0671-\u06d3\u06d5\u0640]))")
+_HOLD = "\ue000"  # stands for a held \u0621 while zimankit reads the word; it passes through unchanged
 MIN_LID_WORDS = 3  # shorter lines take the page language
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
 
@@ -194,7 +201,10 @@ class Orthography:
                 if words is not None:
                     line = _KASHIDA_WORD.sub(lambda m: self._medial_kashida(m.group(), words), line)
             out.append(line)
-        return "\n".join(out), langs
+        text = "\n".join(out)
+        if self.rules["swap-brackets"]:
+            text = swap_brackets(text)
+        return text, langs
 
     def _stand_ins(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None) -> str:
         """Kurdish letters for the Arabic stand-ins of a page typed on an Arabic keyboard.
@@ -307,11 +317,18 @@ class Orthography:
         keep_tatweel = not self.rules["strip-tatweel"]
         suffix = self.rules["attached-suffix"]
         quoted = self.rules["arabic-words"]
+        hamza = self.rules["final-hamza"]
         out = []
         for part in _SPACE.split(line):
             if not part or part.isspace():
                 out.append(part)
                 continue
+            if hamza and HAMZA in part and _HOLD not in part:
+                # zimankit writes every ء as ئ; a word-final one is Arabic (ضیاء), so it is held out
+                held = _FINAL_HAMZA.sub(_HOLD, part)
+                if held != part:
+                    out.append(self.line(held, options, arabic).replace(_HOLD, HAMZA))
+                    continue
             if quoted and _arabic_word(part):
                 out.append(_as_written(part, options, keep_harakat, keep_tatweel))
                 continue
@@ -472,7 +489,7 @@ def _word(
 ) -> str:
     if not token:
         return ""
-    letters = _STAND_IN_WORD.search(token)
+    letters = _STAND_IN_WORD.search(token.replace(_HOLD, HAMZA))  # a held final ء is part of the word
     if arabic and letters and letters.group() in arabic and _SEAT.match(token):
         return _arabic_token(token, options, keep_harakat, keep_tatweel)
     if suffix and options.add_initial_hamza and (found := list(_SUFFIX.finditer(token))):

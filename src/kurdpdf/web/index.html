@@ -52,6 +52,10 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 /* buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 12px;
        border-radius: 10px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; white-space: nowrap; }
+/* a label's line box is not its letters: trim it to cap height and baseline so it centres on the icon in any font */
+.btn > span { line-height: 1; text-box: trim-both cap alphabetic; }
+.btn > svg.i { width: 18px; height: 18px; }
+.btn.icon > svg.i { width: 20px; height: 20px; }
 .btn:hover:not(:disabled) { background: var(--panel2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.08); background: var(--accent); }
@@ -248,6 +252,39 @@ mark.fix:empty::after { content: "‸"; color: var(--warn); }
 .menu .label { font-size: 12px; color: var(--muted); padding: 6px 10px 2px; }
 .menu button.danger { color: var(--danger); }
 .menu button[aria-checked="true"]::after { content: "✓"; margin-left: auto; color: var(--sel); }
+/* dropdowns: a button over a hidden native select, which keeps the value and the events */
+select.native { position: absolute; width: 1px !important; height: 1px !important; padding: 0 !important; border: 0 !important;
+                opacity: 0; pointer-events: none; overflow: hidden; clip-path: inset(50%); }
+.picker { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 8px 0 12px; border: 1px solid var(--line);
+          border-radius: 10px; background: var(--panel2); cursor: pointer; text-align: start; transition: border-color .12s, box-shadow .12s; }
+.picker:hover:not(:disabled) { border-color: var(--sel); }
+.picker[aria-expanded="true"] { border-color: var(--sel); box-shadow: 0 0 0 3px var(--accent-soft); }
+.picker:disabled { opacity: .45; cursor: default; }
+.picker .pv { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.2; }
+.picker > svg.i { width: 18px; height: 18px; color: var(--muted); transition: transform .15s; }
+.picker[aria-expanded="true"] > svg.i { transform: rotate(180deg); color: var(--ink); }
+.listbox { padding: 6px; overscroll-behavior: contain; }
+.listbox .opt { display: grid; grid-template-columns: minmax(0, 1fr) 18px; align-items: center; gap: 0 12px; width: 100%; border: 0;
+                background: transparent; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: start; }
+.listbox .opt + .opt { margin-top: 2px; }
+.listbox .ot { grid-column: 1; overflow-wrap: anywhere; }
+.listbox .od { grid-column: 1; font-size: 12px; line-height: 1.35; color: var(--muted); margin-top: 1px; }
+.listbox .opt > svg.i { grid-column: 2; grid-row: 1 / span 2; width: 18px; height: 18px; color: var(--sel); visibility: hidden; }
+.listbox .opt[aria-selected="true"] { background: var(--accent-soft); }
+.listbox .opt[aria-selected="true"] .ot { font-weight: 600; }
+.listbox .opt[aria-selected="true"] > svg.i { visibility: visible; }
+.listbox .opt:hover:not(:disabled), .listbox .opt:focus-visible { background: var(--accent-soft); outline: 2px solid var(--sel); outline-offset: -2px; }
+.listbox .opt:hover:not(:focus-visible) { outline: 0; }
+.listbox .opt:disabled { opacity: .45; cursor: default; }
+.listbox .sheet-title { display: none; }
+@media (max-width: 600px) {
+  .listbox.sheet { left: 8px !important; right: 8px; top: auto !important; bottom: 8px; width: auto; min-width: 0 !important; max-height: 70vh;
+                   border-radius: 16px; padding: 8px; animation: sheet-up .16s ease-out; box-shadow: var(--shadow), 0 0 0 100vmax rgba(10, 18, 12, .35); }
+  .listbox.sheet .sheet-title { display: block; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; padding: 6px 12px 8px; }
+  .listbox.sheet .opt { padding: 12px; min-height: 48px; }
+}
+@keyframes sheet-up { from { transform: translateY(16px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .picker, .picker > svg.i, .listbox.sheet { transition: none; animation: none; } }
 dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--panel); color: var(--ink); padding: 0; width: min(520px, calc(100vw - 24px)); box-shadow: var(--shadow); max-height: calc(100vh - 24px); }
 dialog::backdrop { background: rgba(10, 18, 12, .45); }
 dialog form { display: flex; flex-direction: column; max-height: calc(100vh - 26px); }
@@ -364,6 +401,7 @@ td.n { font-variant-numeric: tabular-nums; }
   <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.5"/><path d="m21 16-5-5-8 8"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
   <symbol id="i-zin" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/></symbol>
@@ -389,15 +427,15 @@ td.n { font-variant-numeric: tabular-nums; }
   <div class="brand"><img src="/icon.svg" alt=""><span>KurdPDF</span></div>
   <div class="docname" id="docname"><span class="muted wide">Organize pages · convert Kurdish PDFs to text</span></div>
   <div class="actions">
-    <button class="btn wide" id="b-open" title="Open PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg>Open</button>
-    <button class="btn wide" id="b-add" title="Add pages from other PDFs" data-need="doc"><svg class="i"><use href="#i-plus"/></svg>Add pages</button>
+    <button class="btn wide" id="b-open" title="Open PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg><span>Open</span></button>
+    <button class="btn wide" id="b-add" title="Add pages from other PDFs" data-need="doc"><svg class="i"><use href="#i-plus"/></svg><span>Add pages</span></button>
     <span class="sep wide"></span>
     <button class="btn icon ghost" id="b-undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="i"><use href="#i-undo"/></svg></button>
     <button class="btn icon ghost" id="b-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="i"><use href="#i-redo"/></svg></button>
     <span class="sep wide"></span>
-    <button class="btn wide" id="b-export" title="Export pages as PDF or images (Ctrl+E)" data-need="doc"><svg class="i"><use href="#i-export"/></svg>Export</button>
-    <button class="btn sun wide" id="b-convert" title="Convert pages to text (Ctrl+Shift+T)" data-need="doc"><svg class="i"><use href="#i-text"/></svg>To text</button>
-    <button class="btn primary wide" id="b-save" title="Save as PDF (Ctrl+S)" data-need="doc"><svg class="i"><use href="#i-save"/></svg>Save PDF</button>
+    <button class="btn wide" id="b-export" title="Export pages as PDF or images (Ctrl+E)" data-need="doc"><svg class="i"><use href="#i-export"/></svg><span>Export</span></button>
+    <button class="btn sun wide" id="b-convert" title="Convert pages to text (Ctrl+Shift+T)" data-need="doc"><svg class="i"><use href="#i-text"/></svg><span>To text</span></button>
+    <button class="btn primary wide" id="b-save" title="Save as PDF (Ctrl+S)" data-need="doc"><svg class="i"><use href="#i-save"/></svg><span>Save PDF</span></button>
     <span class="sep wide"></span>
     <a class="btn icon ghost wide" href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer" title="KurdPDF on GitHub" aria-label="KurdPDF on GitHub"><svg class="i"><use href="#i-github"/></svg></a>
     <a class="btn icon ghost wide" href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer" title="Documentation" aria-label="Documentation"><svg class="i"><use href="#i-book"/></svg></a>
@@ -463,14 +501,17 @@ td.n { font-variant-numeric: tabular-nums; }
         <div class="summary" id="summary"></div>
         <div class="res-tools">
           <label class="field"><span>Layer</span>
-            <select id="layer"><option value="best">zimankit: all fixes</option><option value="review">zimankit: check fixes one by one</option><option value="resolved">no fixes (as read from the glyphs)</option><option value="raw">raw (PDF text layer)</option></select>
+            <select id="layer"><option value="best" data-desc="Kurdish spelling fixed everywhere by zimankit">zimankit: all fixes</option><option value="review" data-desc="Apply or keep each change, then save">zimankit: check fixes one by one</option><option value="resolved" data-desc="As read from the glyphs, nothing changed">no fixes</option><option value="raw" data-desc="The PDF's own text layer, often broken for Kurdish">raw PDF text</option></select>
+          </label>
+          <label class="field"><span>Brackets</span>
+            <select id="brackets"><option value="keep" data-desc="( ) [ ] { } as the PDF writes them">as written</option><option value="swap" data-desc="Turned round in right-to-left lines, for books that set them the other way">swapped</option></select>
           </label>
           <label class="field"><span>Page numbers, headers</span>
-            <select id="furniture"><option value="1">keep</option><option value="0">leave out</option></select>
+            <select id="furniture"><option value="1" data-desc="Running heads, footers and page numbers stay">keep</option><option value="0" data-desc="Only the body text">leave out</option></select>
           </label>
-          <button class="btn" id="b-copytext"><svg class="i"><use href="#i-copy"/></svg>Copy text</button>
-          <button class="btn primary" data-format="txt"><svg class="i"><use href="#i-save"/></svg>TXT</button>
-          <button class="btn" id="b-saveas" aria-haspopup="menu" title="Save as Word, LibreOffice, Markdown, HTML, LaTeX, EPUB or JSON"><svg class="i"><use href="#i-export"/></svg>Save as…</button>
+          <button class="btn" id="b-copytext"><svg class="i"><use href="#i-copy"/></svg><span>Copy text</span></button>
+          <button class="btn primary" data-format="txt"><svg class="i"><use href="#i-save"/></svg><span>TXT</span></button>
+          <button class="btn" id="b-saveas" aria-haspopup="menu" title="Save as Word, LibreOffice, Markdown, HTML, LaTeX, EPUB or JSON"><svg class="i"><use href="#i-export"/></svg><span>Save as…</span></button>
           <span class="grow"></span>
           <label class="switch" title="Show the PDF pages beside the text"><input type="checkbox" id="o-pages">Pages</label>
           <label class="switch" title="Scroll the pages and the text together"><input type="checkbox" id="o-sync">Sync</label>
@@ -484,8 +525,8 @@ td.n { font-variant-numeric: tabular-nums; }
             <span class="fixnow" dir="rtl" lang="ckb" title="as read from the glyphs ← with the zimankit fix"><bdi id="fx-before"></bdi> <span class="muted">←</span> <bdi id="fx-after"></bdi></span>
           </div>
           <div class="fixacts">
-            <button class="btn primary" id="fx-apply" title="Apply this fix and go to the next (A)"><svg class="i"><use href="#i-check"/></svg>Apply</button>
-            <button class="btn" id="fx-keep" title="Keep the original here and go to the next (K)"><svg class="i"><use href="#i-x"/></svg>Keep original</button>
+            <button class="btn primary" id="fx-apply" title="Apply this fix and go to the next (A)"><svg class="i"><use href="#i-check"/></svg><span>Apply</span></button>
+            <button class="btn" id="fx-keep" title="Keep the original here and go to the next (K)"><svg class="i"><use href="#i-x"/></svg><span>Keep original</span></button>
             <span class="sep"></span>
             <button class="btn" id="fx-all" title="Apply every fix">Fix all</button>
             <button class="btn" id="fx-reset" title="Take every fix back out">Reset all</button>
@@ -615,8 +656,8 @@ td.n { font-variant-numeric: tabular-nums; }
     </div>
     <div class="df">
       <button class="btn" value="cancel">Cancel</button>
-      <button class="btn" id="exp-share" type="button" hidden><svg class="i"><use href="#i-share"/></svg>Share</button>
-      <button class="btn primary" id="exp-go" type="button"><svg class="i"><use href="#i-save"/></svg>Download</button>
+      <button class="btn" id="exp-share" type="button" hidden><svg class="i"><use href="#i-share"/></svg><span>Share</span></button>
+      <button class="btn primary" id="exp-go" type="button"><svg class="i"><use href="#i-save"/></svg><span>Download</span></button>
     </div>
   </form>
 </dialog>
@@ -644,7 +685,7 @@ td.n { font-variant-numeric: tabular-nums; }
       <p class="hint">Pages are read as they are shown here, turned and in this order. Results open in the Text tab, ready for TXT, Markdown, DOCX or JSON.</p>
       <p class="err" id="cv-error" hidden></p>
     </div>
-    <div class="df"><button class="btn" value="cancel">Cancel</button><button class="btn sun" id="cv-go" type="button"><svg class="i"><use href="#i-text"/></svg>Convert</button></div>
+    <div class="df"><button class="btn" value="cancel">Cancel</button><button class="btn sun" id="cv-go" type="button"><svg class="i"><use href="#i-text"/></svg><span>Convert</span></button></div>
   </form>
 </dialog>
 
@@ -678,7 +719,7 @@ td.n { font-variant-numeric: tabular-nums; }
       <p class="sample ltr" dir="ltr">KurdPDF converts Kurdish PDFs 123</p>
       <label class="field"><span>Text size <output id="f-size-out"></output></span><input type="range" id="f-size" min="13" max="30" step="1" value="18"></label>
       <div class="fontrow">
-        <button type="button" class="btn" id="f-load"><svg class="i"><use href="#i-open"/></svg>Load a font file…</button>
+        <button type="button" class="btn" id="f-load"><svg class="i"><use href="#i-open"/></svg><span>Load a font file…</span></button>
         <button type="button" class="btn ghost danger" id="f-remove" disabled>Remove loaded font</button>
         <button type="button" class="btn ghost" id="f-reset">Defaults</button>
       </div>
@@ -1527,9 +1568,16 @@ $("o-sync").checked = !!readerOpts.sync;
 function saveReaderOpts() {
   try { localStorage.setItem(READER_KEY, JSON.stringify({pages: $("o-pages").checked, sync: $("o-sync").checked})); } catch (e) { /* blocked */ }
 }
+// brackets turned round in right-to-left lines, as text/brackets.py swap_brackets
+const SWAP = {"(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{"};
+const RTL_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
+function rtlLine(line) { const m = line.match(/\p{L}/u); return !!m && RTL_LETTER.test(m[0]); }
+function swapping() { return $("brackets").value === "swap"; }
+function swapText(text) { return text.replace(/[()[\]{}]/g, (c) => SWAP[c]); }
 function layerLines(p, layer) {
   const pick = layer === "raw" ? p.raw : layer === "resolved" || layer === "review" ? (p.resolved ?? p.raw) : (p.text ?? p.resolved ?? p.raw);
-  return pick ? pick.split("\n") : [];
+  const lines = pick ? pick.split("\n") : [];
+  return swapping() ? lines.map((l) => (rtlLine(l) ? swapText(l) : l)) : lines;
 }
 function pageParts(p, layer, furniture) {  // as converters.page_parts
   const lines = layerLines(p, layer);
@@ -1608,7 +1656,8 @@ function setFixes(list) {
 function fixedLine(page, line, text) {  // the line with the applied fixes, as plain text
   const list = X.byLine.get(page + ":" + line); if (!list) return text;
   let out = "", pos = 0;
-  for (const n of list) { const f = X.fixes[n]; out += text.slice(pos, f.start) + (X.on.has(n) ? f.after : f.before); pos = f.end; }
+  const turn = swapping() && rtlLine(text);
+  for (const n of list) { const f = X.fixes[n], part = X.on.has(n) ? f.after : f.before; out += text.slice(pos, f.start) + (turn ? swapText(part) : part); pos = f.end; }
   return out + text.slice(pos);
 }
 function fixNodes(div, page, first, lines) {  // lines with each fix as a mark that can be clicked
@@ -1621,6 +1670,7 @@ function fixNodes(div, page, first, lines) {  // lines with each fix as a mark t
       const f = X.fixes[n];
       if (f.start > pos) div.appendChild(document.createTextNode(text.slice(pos, f.start)));
       const m = document.createElement("mark"); m.className = "fix"; m.dataset.f = n;
+      if (swapping() && rtlLine(text)) m.dataset.swap = "1";
       X.marks.set(n, m); paintMark(n); div.appendChild(m); pos = f.end;
     }
     if (pos < text.length) div.appendChild(document.createTextNode(text.slice(pos)));
@@ -1629,7 +1679,8 @@ function fixNodes(div, page, first, lines) {  // lines with each fix as a mark t
 function paintMark(n) {
   const m = X.marks.get(n); if (!m) return;
   const f = X.fixes[n], on = X.on.has(n);
-  m.textContent = on ? f.after : f.before;
+  const shown = on ? f.after : f.before;
+  m.textContent = m.dataset.swap ? swapText(shown) : shown;
   m.classList.toggle("on", on); m.classList.toggle("cur", n === X.cur);
   m.title = (on ? "applied: " : "zimankit: ") + (f.before || "∅") + " → " + (f.after || "∅") + (on ? " (click to keep the original)" : " (click to apply)");
 }
@@ -1816,6 +1867,11 @@ addEventListener("resize", () => { if (S.result && $("o-pages").checked && $("o-
 function loadText() { renderReader(); }
 $("layer").addEventListener("change", loadText);
 $("furniture").addEventListener("change", loadText);
+$("brackets").addEventListener("change", () => {
+  try { localStorage.setItem("kurdpdf.brackets", $("brackets").value); } catch (e) { /* kept for this visit only */ }
+  loadText();
+});
+try { if (localStorage.getItem("kurdpdf.brackets") === "swap") $("brackets").value = "swap"; } catch (e) { /* no storage */ }
 
 // ---------------------------------------------------------------- saving the converted text
 const SAVE_FORMATS = [
@@ -1833,11 +1889,11 @@ const FONT_RE = /^[\p{L}\p{N}_][\p{L}\p{N}_ .+-]{0,63}$/u;
 function exportText(fmt) {  // the response for the text as shown (review: with the applied fixes only)
   const font = fmt === "txt" ? null : exportFont();
   if ($("layer").value === "review") {
-    const body = {format: fmt, layer: "best", furniture: $("furniture").value === "1", accepted: [...X.on].sort((a, b) => a - b)};
+    const body = {format: fmt, layer: "best", furniture: $("furniture").value === "1", brackets: $("brackets").value, accepted: [...X.on].sort((a, b) => a - b)};
     if (font) body.font = font;
     return postJSON(`/api/jobs/${S.job}/export`, body);
   }
-  const q = new URLSearchParams({format: fmt, layer: $("layer").value, furniture: $("furniture").value});
+  const q = new URLSearchParams({format: fmt, layer: $("layer").value, furniture: $("furniture").value, brackets: $("brackets").value});
   if (font) q.set("font", font);
   return api(`/api/jobs/${S.job}/export?` + q);
 }
@@ -2015,7 +2071,7 @@ $("t-text").addEventListener("click", () => showTab("text"));
 
 // ---------------------------------------------------------------- menus
 let openMenu = null;
-function closeMenu() { if (openMenu) { openMenu.remove(); openMenu = null; } }
+function closeMenu() { if (openMenu) { const m = openMenu; openMenu = null; m.remove(); if (m.onclose) m.onclose(); } }
 function menu(anchor, items) {
   closeMenu();
   const m = document.createElement("div");
@@ -2044,8 +2100,103 @@ function menu(anchor, items) {
   openMenu = m;
   const first = m.querySelector("button:not(:disabled)"); if (first) first.focus({preventScroll: true});
 }
-addEventListener("pointerdown", (e) => { if (openMenu && !openMenu.contains(e.target)) closeMenu(); }, true);
+addEventListener("pointerdown", (e) => {
+  if (openMenu && !openMenu.contains(e.target) && !(openMenu.owner && openMenu.owner.contains(e.target))) closeMenu();
+}, true);
 addEventListener("resize", closeMenu);
+addEventListener("scroll", (e) => { if (openMenu && openMenu.classList.contains("listbox") && !openMenu.contains(e.target)) closeMenu(); }, true);
+
+// dropdowns: each select gets a picker button and a listbox; the select stays the source of truth
+function enhanceSelect(sel) {
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "picker"; b.setAttribute("aria-haspopup", "listbox"); b.setAttribute("aria-expanded", "false");
+  const v = document.createElement("span"); v.className = "pv"; v.id = sel.id + "-value";
+  b.append(v, svgIcon("chevron"));
+  const label = sel.closest("label") && sel.closest("label").querySelector(":scope > span");
+  if (label) { label.id = label.id || sel.id + "-label"; b.setAttribute("aria-labelledby", label.id + " " + v.id); }
+  sel.classList.add("native"); sel.tabIndex = -1; sel.setAttribute("aria-hidden", "true");
+  sel.after(b);
+  const sync = () => { const o = sel.options[sel.selectedIndex]; v.textContent = o ? o.textContent : ""; b.disabled = sel.disabled; };
+  for (const prop of ["value", "selectedIndex"]) {  // code sets these without events
+    const d = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, prop);
+    Object.defineProperty(sel, prop, {configurable: true, get() { return d.get.call(this); }, set(x) { d.set.call(this, x); sync(); }});
+  }
+  new MutationObserver(sync).observe(sel, {childList: true, subtree: true, characterData: true, attributes: true});
+  sel.addEventListener("change", sync);
+  sel.addEventListener("focus", () => b.focus());  // a click on the label focuses the select
+  b.addEventListener("click", () => { if (openMenu && openMenu.owner === b) closeMenu(); else openPicker(sel, b, label); });
+  b.addEventListener("keydown", (e) => {
+    if (["ArrowDown", "ArrowUp", "Enter", " ", "F4"].includes(e.key) || (e.altKey && e.key === "ArrowDown")) {
+      e.preventDefault(); e.stopPropagation(); openPicker(sel, b, label);
+    }
+  });
+  sync();
+}
+function openPicker(sel, b, label) {
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "menu listbox"; m.setAttribute("role", "listbox"); m.id = sel.id + "-list";
+  if (label) m.setAttribute("aria-labelledby", label.id);
+  if (matchMedia("(max-width: 600px)").matches) {
+    m.classList.add("sheet");
+    if (label) { const t = document.createElement("div"); t.className = "sheet-title"; t.textContent = label.textContent; m.appendChild(t); }
+  }
+  const items = [];
+  const choose = (i) => {
+    closeMenu(); b.focus({preventScroll: true});
+    if (sel.selectedIndex === i) return;
+    sel.selectedIndex = i;
+    sel.dispatchEvent(new Event("input", {bubbles: true}));
+    sel.dispatchEvent(new Event("change", {bubbles: true}));
+  };
+  for (const o of sel.options) {
+    const it = document.createElement("button");
+    it.type = "button"; it.className = "opt"; it.tabIndex = -1; it.id = m.id + "-" + o.index;
+    it.setAttribute("role", "option"); it.setAttribute("aria-selected", String(o.index === sel.selectedIndex));
+    it.disabled = o.disabled;
+    const t = document.createElement("span"); t.className = "ot"; t.textContent = o.textContent; it.appendChild(t);
+    if (o.dataset.desc) { const d = document.createElement("span"); d.className = "od"; d.textContent = o.dataset.desc; it.appendChild(d); }
+    it.appendChild(svgIcon("check"));
+    it.addEventListener("click", () => choose(o.index));
+    items.push(it); m.appendChild(it);
+  }
+  const enabled = () => items.filter((it) => !it.disabled);
+  const focusItem = (it) => { if (it) { it.focus({preventScroll: true}); it.scrollIntoView({block: "nearest"}); } };
+  let typed = "", typedAt = 0;
+  m.addEventListener("keydown", (e) => {
+    e.stopPropagation();  // the page's shortcuts (N, P, A, K, arrows) stay out of the list
+    const list = enabled(), i = list.indexOf(document.activeElement);
+    if (e.key === "ArrowDown") focusItem(list[Math.min(i + 1, list.length - 1)]);
+    else if (e.key === "ArrowUp") focusItem(list[Math.max(i - 1, 0)]);
+    else if (e.key === "Home" || e.key === "PageUp") focusItem(list[0]);
+    else if (e.key === "End" || e.key === "PageDown") focusItem(list[list.length - 1]);
+    else if ((e.key === "Enter" || e.key === " ") && i >= 0) choose(items.indexOf(list[i]));
+    else if (e.key === "Escape" || e.key === "Tab") { closeMenu(); b.focus({preventScroll: true}); }
+    else if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const now = performance.now(); typed = (now - typedAt < 700 ? typed : "") + e.key.toLowerCase(); typedAt = now;
+      const start = typed.length > 1 ? Math.max(i, 0) : i + 1;
+      const order = list.slice(start).concat(list.slice(0, start));
+      focusItem(order.find((it) => it.textContent.toLowerCase().startsWith(typed)));
+    } else return;
+    e.preventDefault();
+  });
+  m.owner = b; m.onclose = () => b.setAttribute("aria-expanded", "false");
+  (sel.closest("dialog") || document.body).appendChild(m);  // a modal dialog is in the top layer: open inside it
+  b.setAttribute("aria-expanded", "true"); b.setAttribute("aria-controls", m.id);
+  if (!m.classList.contains("sheet")) {
+    const r = b.getBoundingClientRect();
+    m.style.minWidth = r.width + "px";
+    const below = innerHeight - r.bottom - 12, above = r.top - 12;
+    const up = m.offsetHeight > below && above > below;
+    m.style.maxHeight = Math.max(120, up ? above : below) + "px";
+    const mw = m.offsetWidth, mh = m.offsetHeight;
+    m.style.left = Math.max(8, Math.min(r.left, innerWidth - mw - 8)) + "px";
+    m.style.top = (up ? r.top - mh - 6 : r.bottom + 6) + "px";
+  }
+  openMenu = m;
+  focusItem(items[sel.selectedIndex] && !items[sel.selectedIndex].disabled ? items[sel.selectedIndex] : enabled()[0]);
+}
+document.querySelectorAll("select").forEach(enhanceSelect);
 
 let installPrompt = null;
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; });

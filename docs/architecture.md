@@ -67,7 +67,9 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    `arabic-initial`). A suffix written apart from its word after a bracket, quote, hyphen or slash
    ((ڕوانگە)ەوە, /-ەکە/) takes no hamza (rule `attached-suffix`). A word with the Arabic article
    or a hamza seat inside it and no Kurdish-only letter (السنة, فإذا) keeps its letters
-   (rule `arabic-words`).
+   (rule `arabic-words`). A word-final ء stays ء (ضیاء, شیء), since Sorani never ends a word
+   with ئ (rule `final-hamza`). Rule `swap-brackets` (off by default) turns ( ) [ ] { } round in
+   right-to-left lines for books that set brackets the other way (`text/brackets.py`).
    Marks and kashida zimankit drops are put back on the letter they were written on.
 10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages
     (running headers are found by repetition).

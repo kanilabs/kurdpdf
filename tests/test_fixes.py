@@ -93,6 +93,18 @@ def test_web_exports_only_the_applied_fixes():
         res, body = post_json(srv, "/api/jobs/j1/export", {"format": "json", "accepted": [0, 1, 2, 3]})
         assert json.loads(body)["document"]["pages"][0]["text"] == doc.pages[0].text
 
+        # brackets turned round in right-to-left lines, with fixes (POST) or a layer (GET)
+        doc.pages[0].resolved = doc.pages[0].resolved.replace("کتێبه", ")کتێبه(")
+        doc.pages[0].text = doc.pages[0].text.replace("کتێبە", ")کتێبە(")
+        job.fixes = find_fixes(doc)
+        body = post_json(srv, "/api/jobs/j1/export", {"format": "txt", "accepted": [1], "brackets": "swap"})[1]
+        assert body.decode().startswith("ئهو (کتێبە) باشه")
+        body = request(srv, "GET", "/api/jobs/j1/export?format=txt&layer=resolved&brackets=swap")[1]
+        assert body.decode().startswith("ئهو (کتێبه) باشه")
+        assert request(srv, "GET", "/api/jobs/j1/export?format=txt")[1].decode().startswith("ئەو )کتێبە(")
+        assert post_json(srv, "/api/jobs/j1/export", {"accepted": [], "brackets": "yes"})[0].status == 400
+        assert request(srv, "GET", "/api/jobs/j1/export?brackets=round")[0].status == 400
+
         for bad in ([9], [-1], ["1"], [True], "1"):
             assert post_json(srv, "/api/jobs/j1/export", {"format": "txt", "accepted": bad})[0].status == 400
         assert post_json(srv, "/api/jobs/j1/export", {"accepted": [], "layer": "raw"})[0].status == 400

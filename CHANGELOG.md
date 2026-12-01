@@ -9,6 +9,13 @@ First release.
   keep the original fix by fix, by click or keyboard; Fix all and Reset all; undo and redo
   every step. Exports and Copy text hold the applied fixes only (`POST /api/jobs/<id>/export`
   with `accepted`). A busy port now reports the bind error instead of an `AttributeError`.
+- Web page: dropdowns are a styled list over the native select (descriptions, a check on the choice,
+  keyboard and type-ahead, a bottom sheet on phones, inside dialogs too); button labels are trimmed to
+  their cap height so they centre on their icons.
+- Text layer: a word-final ء stays ء (ضیاء الدین read ضیائ; rule `final-hamza`). New rule
+  `swap-brackets` (off by default) turns ( ) [ ] { } round in right-to-left lines, for books that set
+  brackets the other way; the web reader has a Brackets setting (as written / swapped) for the view,
+  Copy text and every export (`brackets=swap` on `/api/jobs/<id>/export`).
 - Brand and launch kit: logo files, README banner, social card, square post and a before/after
   image rendered by `scripts/brand-images.py` (the before line is real Ali-K encoding);
   `docs/brand.md` (colours, type, voice) and `docs/launch.md` (story, posts in English and

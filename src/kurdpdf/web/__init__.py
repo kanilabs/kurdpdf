@@ -33,6 +33,7 @@ from ..converters import FONT_NAME, FORMATS, MEDIA_TYPES, export, to_dict
 from ..errors import KurdPDFError
 from ..extract import OCR_MODES, KurdPDF
 from ..model import Document
+from ..text.brackets import swap_document
 from ..text.fixes import Fix, apply_fixes, find_fixes, fixes_json
 from . import fonts, pwa
 from .editor import Workspace
@@ -42,6 +43,7 @@ MAX_JOBS = 8  # finished results kept in memory; older ones are dropped
 DEFAULT_MAX_UPLOAD_MB = 200
 DRAIN_LIMIT = 64 * 1024 * 1024  # an oversized body up to this size is read and dropped before the 413
 LAYERS = ("best", "text", "resolved", "raw")
+BRACKETS = ("keep", "swap")  # as written, or turned round in right-to-left lines
 TYPES = MEDIA_TYPES
 LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
 MAX_JSON = 4 * 1024 * 1024  # a page list or other JSON request body
@@ -157,9 +159,11 @@ class App:
         furniture: bool,
         font: str | None = None,
         accepted: list | None = None,
+        brackets: bool = False,
     ) -> tuple[bytes, str, str]:
         """The job's text in ``fmt``. With ``accepted`` (indexes into the job's fixes), the text
-        layer holds only those orthography fixes and ``layer`` must be ``best`` or ``text``."""
+        layer holds only those orthography fixes and ``layer`` must be ``best`` or ``text``. With
+        ``brackets``, ( ) [ ] { } of right-to-left lines are turned round (``swap_document``)."""
         job = self.get(job_id)
         if job.doc is None:
             raise RequestError(HTTPStatus.CONFLICT, "the job has no result")
@@ -176,6 +180,8 @@ class App:
             if not isinstance(accepted, list) or not all(type(n) is int and 0 <= n < len(job.fixes) for n in accepted):
                 raise RequestError(HTTPStatus.BAD_REQUEST, "accepted must list fix numbers of this job")
             doc = apply_fixes(doc, job.fixes, set(accepted))
+        if brackets:
+            doc = swap_document(doc)
         body = export(doc, fmt, layer=layer, furniture=furniture, font=font or self.docx_font)
         if isinstance(body, str):
             body = body.encode()
@@ -288,6 +294,13 @@ class Handler(BaseHTTPRequestHandler):
             )
         return self.rfile.read(length)
 
+    @staticmethod
+    def _brackets(value) -> bool:
+        """The export's bracket setting: ``keep`` as written or ``swap`` round in right-to-left lines."""
+        if value not in BRACKETS:
+            raise RequestError(HTTPStatus.BAD_REQUEST, f"brackets must be one of {', '.join(BRACKETS)}")
+        return value == "swap"
+
     def _read_json(self) -> dict:
         try:
             data = json.loads(self._read_body(MAX_JSON, "request"))
@@ -341,7 +354,8 @@ class Handler(BaseHTTPRequestHandler):
             layer = (query.get("layer") or ["best"])[0]
             furniture = (query.get("furniture") or ["1"])[0] != "0"
             font = (query.get("font") or [None])[0]
-            self._attachment(*self.server.app.export(parts[2], fmt, layer, furniture, font))
+            brackets = self._brackets((query.get("brackets") or ["keep"])[0])
+            self._attachment(*self.server.app.export(parts[2], fmt, layer, furniture, font, None, brackets))
         elif parts == ["api", "fonts"]:
             self._json(HTTPStatus.OK, fonts.listing())
         elif len(parts) == 3 and parts[:2] == ["api", "fonts"] and parts[2] in ("preset", "system"):
@@ -393,6 +407,7 @@ class Handler(BaseHTTPRequestHandler):
                     req.get("furniture", True) is not False,
                     font if isinstance(font, str) else None,
                     req.get("accepted"),
+                    self._brackets(req.get("brackets", "keep")),
                 )
             )
             return

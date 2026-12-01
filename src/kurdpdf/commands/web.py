@@ -20,7 +20,9 @@ def run(args, cfg, out: Output) -> int:
     max_mb = args.max_upload_mb or cfg.web.max_upload_mb
     if max_mb <= 0:
         raise InputError(f"--max-upload-mb must be above 0, not {max_mb}")
-    app = App(extractor_options(args, cfg), max_upload_mb=max_mb, docx_font=args.docx_font or cfg.output.docx_font)
+    app = App(
+        extractor_options(args, cfg), max_upload_mb=max_mb, docx_font=args.docx_font or cfg.output.docx_font or None
+    )
     token = kept_token(user_data_dir() / "web-token") if getattr(args, "keep_token", False) else None
     try:
         server = Server(app, host, port, token)

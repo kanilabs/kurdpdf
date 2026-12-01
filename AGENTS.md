@@ -19,6 +19,7 @@ Phases 1 (foundation), 2 (resolution core), 3 (Kurdish text), 4 (legacy fonts, C
 - page blocks (`layout/blocks.py`): paragraphs, headings, lists, tables, furniture (FR-49); two-column split when baselines differ, and for justified prose columns on shared baselines (not for rhymed verse halves or narrow unruled tables)
 - ruled tables (`layout/tables.py`): grids from PyMuPDF `find_tables(strategy="lines")` (structure only, its text is never used), glyphs placed by centre, columns rebuilt from positions; table blocks with `cells` in JSON, pipe tables in Markdown, DOCX tables, tab-separated TXT rows; `--no-tables`
 - TXT, Markdown, DOCX (`w:bidi`, `w:rtl`, `w:cs` font, `ku-Arab-IQ`) and JSON export; JSON Schema in `data/kurdpdf.schema.json`
+- ODT (`converters/odt.py`, stdlib zip, `rl-tb` paragraphs, complex font and `ckb-IQ`), RTF (`rtf.py`, ASCII with `\uN?`, `\rtlpar`, LCID 1170; Word saves it as .doc), HTML (`html.py`, a `section` per page, `dir`/`lang` per element), LaTeX (`tex.py`, polyglossia `kurdish` `variant=sorani`, `\textenglish` runs, `\IfFontExistsTF` font chain) and EPUB 3 (`epub.py`, a page per chapter, `page-progression-direction`), all from the flat item list of `converters/flow.py` (`items`: headings, paragraphs, lists, tables, furniture with direction); `converters.export` dispatches by format and checks the font name (`FONT_NAME`); `--font` (alias `--docx-font`) names the Kurdish font, Latin text takes Manrope
 - the word list (`kurdpdf lexicon import`, user data folder only, never shipped) and ambiguity classes settled by it
 - glyph-order ToUnicode maps (phase 10): failed joining groups become `MapCheck.variables`; a probe pass over up to 40 sample pages picks one letter per group with the word list (`text/ambiguity.py:choose_letters`, source `wordlist`); `wordlist-needed` without an imported list
 - the zimankit orthography layer (`Page.text`), gated by language ID per line, with named rules; on legacy-encoded pages (zimankit's check, or word-final ه more than 5× the ە) inner ه become ە where the word list knows the spelling (`legacy-heh-medial`); with a word list, also pages where more words are known with ە than as written (`_legacy_by_words`)
@@ -151,7 +152,7 @@ src/kurdpdf/
   ocr/                   provider interface, tesseract.py (binary, TSV), preprocess.py (image steps), run.py (page/line OCR)
   web/                   local web page: __init__.py (App jobs/exports, Handler, Server), editor.py (page workspace), pwa.py, sw.js, errors.py, index.html
   review/                glyph review: scan.py (records unread glyphs), store.py (temp/review/ store), server.py, index.html
-  converters/            txt, md, docx (docx.py) and json export (schema_version 1)
+  converters/            txt, md, docx, odt, rtf, html, tex, epub and json export (schema_version 1); flow.py items shared by the rich formats
   data/kurdpdf.schema.json  JSON Schema for the JSON export (tests validate against it)
   config.py, output.py   TOML config, console views (table/console/pprint, --raw)
 tests/                   pytest; fixtures generated at runtime

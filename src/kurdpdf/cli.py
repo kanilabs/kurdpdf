@@ -188,9 +188,12 @@ def build_parser() -> argparse.ArgumentParser:
         "Example: --no-furniture",
     )
     conv.add_argument(
+        "--font",
         "--docx-font",
+        dest="docx_font",
         metavar="NAME",
-        help="font for Kurdish text in DOCX (default: Noto Naskh Arabic). Example: --docx-font Vazirmatn",
+        help="font named for Kurdish text in DOCX, ODT, RTF, HTML, LaTeX and EPUB (default: Noto Naskh Arabic "
+        "in DOCX, ODT and RTF; Sahel in HTML, LaTeX and EPUB). Example: --font Vazirmatn",
     )
     conv.add_argument(
         "--mark-unresolved",
@@ -302,9 +305,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-upload-mb", type=float, metavar="MB", help="largest upload (default 200). Example: --max-upload-mb 500"
     )
     web.add_argument(
+        "--font",
         "--docx-font",
+        dest="docx_font",
         metavar="NAME",
-        help="font for Kurdish text in DOCX (default: Noto Naskh Arabic). Example: --docx-font Vazirmatn",
+        help="font named for Kurdish text in DOCX, ODT, RTF, HTML, LaTeX and EPUB (default: Noto Naskh Arabic "
+        "in DOCX, ODT and RTF; Sahel in HTML, LaTeX and EPUB). Example: --font Vazirmatn",
     )
     _common(web, per_file=False)
     rv = sub.add_parser(

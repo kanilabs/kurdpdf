@@ -25,7 +25,7 @@ class OutputConfig:
     page_separators: bool = False
     compact: bool = False
     furniture: bool = True  # keep page numbers, running headers and repeated lines
-    docx_font: str = "Noto Naskh Arabic"  # complex-script font set on Kurdish runs in DOCX
+    docx_font: str = ""  # Kurdish font named in DOCX, ODT, RTF, HTML, LaTeX and EPUB ("": each format's default)
 
 
 @dataclass(slots=True)

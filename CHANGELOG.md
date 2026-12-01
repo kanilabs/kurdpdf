@@ -176,6 +176,10 @@ First release.
   rows, `cells` in JSON; `--no-tables` turns this off.
 - Export to TXT, Markdown, DOCX (right-to-left, complex-script font, Kurdish language tag) and
   JSON with a shipped JSON Schema.
+- Also ODT for LibreOffice, RTF for Word and WordPad (save as .doc from Word), HTML, LaTeX for
+  LuaLaTeX or XeLaTeX (polyglossia, Sorani), and EPUB 3. Every format keeps right-to-left
+  paragraphs, the Kurdish language tag, headings, lists, tables and page breaks. `--font` names the
+  Kurdish font (Sahel by default in HTML, LaTeX and EPUB); Latin text takes Manrope.
 - OCR with Tesseract for scanned pages, low-coverage pages and lines with many unresolved glyphs
   (method `mixed`); measured accuracy in `docs/ocr.md`.
 - Batch conversion of files, folders and globs, with a progress bar; a failed file does not stop

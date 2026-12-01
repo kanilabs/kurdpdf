@@ -9,7 +9,7 @@ Status: phase 8. It identifies glyphs with a glyph atlas built from reference fo
 reading order from glyph positions, verifies the result by shaping it again, settles look-alike
 letters with a word list, and applies the Sorani orthography rules in a separate text layer.
 Legacy Ali-K, Ali-A and Zanest fonts are read through shipped tables, identified by glyph
-outlines (no atlas needed for them). It writes TXT, Markdown, DOCX and JSON. Scanned pages, and
+outlines (no atlas needed for them). It writes TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB and JSON. Scanned pages, and
 pages or lines where too few glyphs could be identified, are read by OCR with Tesseract when it is
 installed (see "OCR"). Other legacy families (Mewlewi, Halabja) come in later releases.
 
@@ -35,7 +35,7 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 
 | Option | Meaning |
 |---|---|
-| `--format txt,md,docx,json` or `all` | output formats (default `txt`) |
+| `--format txt,md,docx,odt,rtf,html,tex,epub,json` or `all` | output formats (default `txt`); RTF opens in Word and saves from there as .doc |
 | `--out DIR` | output folder (default: next to each PDF) |
 | `--overwrite` | replace existing files (otherwise exit code 5) |
 | `--recursive` | with a folder input, include subfolders |
@@ -45,10 +45,10 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--password PW` | password; also `KURDPDF_PASSWORD`, or a prompt on a terminal |
 | `--max-pages N`, `--max-file-mb MB` | refuse larger inputs |
 | `--compact` | one-line JSON |
-| `--layer best\|resolved\|raw` | text written to TXT, Markdown and DOCX: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer (no paragraphs or headings) |
+| `--layer best\|resolved\|raw` | text written to every format except JSON: the most processed layer (default), the text rebuilt from glyphs, or the PDF's text layer (no paragraphs or headings) |
 | `--no-furniture` | leave out page numbers, running headers and footers, and lines repeated on most pages |
 | `--no-tables` | read ruled tables as ordinary lines instead of table cells |
-| `--docx-font NAME` | complex-script font named in DOCX (default `Noto Naskh Arabic`) |
+| `--font NAME` (`--docx-font`) | font named for Kurdish text (default: Noto Naskh Arabic in DOCX, ODT and RTF; Sahel in HTML, LaTeX and EPUB); Latin text takes Manrope |
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
 | `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
 | `--lexicon FILE` | use this word list instead of the imported one (also for `inspect`) |
@@ -105,9 +105,9 @@ shows the list in use.
 Starts a web page on this computer and opens it in your browser. Choose or drop a PDF, set the
 pages, OCR mode and password if needed, and press Convert. The page shows each page's method,
 coverage, verification score and OCR confidence, the fonts and their classes, the warnings, and
-the text in the layer you choose. Downloads: TXT, Markdown, DOCX and JSON. The extraction options
+the text in the layer you choose. Downloads: TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB and JSON. The extraction options
 of `convert` (`--atlas`, `--lexicon`, `--ocr`, `--rules`, `--no-orthography`, `--min-verification`,
-`--max-pages`, `--max-file-mb`, `--ocr-*`, `--docx-font`) apply to every file.
+`--max-pages`, `--max-file-mb`, `--ocr-*`, `--font`) apply to every file.
 
 The server listens on 127.0.0.1 only and prints an address with an access token; every request
 needs that token, and requests naming another host are refused, so other web sites open in the
@@ -318,7 +318,7 @@ TXT keeps the lines of the page with a blank line between paragraphs. Markdown j
 lines, writes headings with `#` and list items with `-`, and escapes characters Markdown would
 read; the text itself is not changed. DOCX has right-to-left paragraphs (`w:bidi`), Arabic-script
 runs marked `w:rtl` with the complex-script font and language `ku-Arab-IQ`, and one DOCX page per
-PDF page. Install the named font (or pass `--docx-font`) to see the text in it.
+PDF page. Install the named font (or pass `--font`) to see the text in it.
 
 Tables: TXT writes one line per row with the cells separated by tabs, Markdown a pipe table whose
 first row is the header, DOCX a bordered table (right-to-left tables have the first column on the

@@ -13,7 +13,6 @@ python-docx has no high-level switch for bidi text, so the WordprocessingML is s
 from __future__ import annotations
 
 import io
-import unicodedata
 
 import docx
 from docx.oxml import OxmlElement
@@ -21,6 +20,8 @@ from docx.oxml.ns import qn
 
 from ..model import Document
 from . import _bullet, join_lines, page_parts, table_grid
+from .flow import direction as _direction
+from .flow import script_runs
 
 DEFAULT_FONT = "Noto Naskh Arabic"
 LANG = "ku-Arab-IQ"  # Central Kurdish (Iraq), as Office names it
@@ -77,29 +78,6 @@ def _insert(parent, tag: str, successors: tuple[str, ...]):
     return child
 
 
-def script_runs(text: str, rtl: bool) -> list[tuple[str, bool]]:
-    """Split text where it changes between right-to-left and left-to-right letters.
-
-    Spaces, digits and punctuation stay with the run they are in; leading ones take the
-    paragraph direction.
-    """
-    runs: list[tuple[str, bool]] = []
-    current = rtl
-    buf = ""
-    for ch in text:
-        cls = unicodedata.bidirectional(ch)
-        strong = True if cls in ("R", "AL") else False if cls == "L" else None
-        if strong is not None and strong != current and buf:
-            runs.append((buf, current))
-            buf = ""
-        if strong is not None:
-            current = strong
-        buf += ch
-    if buf:
-        runs.append((buf, current))
-    return runs
-
-
 def _complex(rpr, font: str) -> None:
     """Complex-script font and Kurdish language on a run or style ``w:rPr``."""
     fonts = rpr.get_or_add_rFonts()
@@ -139,13 +117,6 @@ def _table(out, grid: list[list[str]], rtl: bool, font: str) -> None:
             if text:
                 cell_rtl = _direction(text)
                 _fill(table.cell(r, c).paragraphs[0], text, rtl if cell_rtl is None else cell_rtl, font)
-
-
-def _direction(text: str) -> bool | None:
-    """True for right to left, False for left to right, None when the text has no letters."""
-    r = sum(unicodedata.bidirectional(ch) in ("R", "AL") for ch in text)
-    left = sum(unicodedata.bidirectional(ch) == "L" for ch in text)
-    return None if not r and not left else r >= left
 
 
 def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: str = DEFAULT_FONT) -> bytes:

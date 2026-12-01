@@ -17,7 +17,8 @@ shape-back verification score. `inspect` never runs OCR and writes nothing.
 ```sh
 kurdpdf book.pdf                               # book.txt next to the PDF
 kurdpdf book.pdf --format md,docx --out out/   # Markdown and Word
-kurdpdf book.pdf --format all --pages 1-20     # txt, md, docx and json for pages 1 to 20
+kurdpdf book.pdf --format all --pages 1-20     # every format for pages 1 to 20
+kurdpdf book.pdf --format odt,rtf,tex --font Vazirmatn  # LibreOffice, Word (RTF), LaTeX
 kurdpdf book.pdf --layer resolved              # without the orthography rules
 kurdpdf book.pdf --no-furniture                # without page numbers and running headers
 kurdpdf book.pdf --no-tables                   # ruled tables as plain lines, not cells
@@ -49,7 +50,7 @@ phone) or all, then rotate, duplicate, delete, extract, move or reorder them by 
 pages from other PDFs or blank pages at the start, the end or after any page. Every change can
 be undone. Export the whole document, the selection or a range as a PDF, one PDF per page, or
 PNG or JPG images at the DPI you choose. To text converts the same pages: look at the Pages,
-Fonts and Warnings tabs before downloading TXT, Markdown, DOCX or JSON. The page can be
+Fonts and Warnings tabs before downloading TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON. The page can be
 installed as an app and works on phones. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
 config section.
 

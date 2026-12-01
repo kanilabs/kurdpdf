@@ -6,7 +6,7 @@ import glob
 import traceback
 from pathlib import Path
 
-from ..converters import BINARY, FORMATS, to_docx, to_json, to_markdown, to_txt
+from ..converters import BINARY, FORMATS, export
 from ..errors import InputError, KurdPDFError, OutputError, VerificationError
 from ..extract import KurdPDF
 from ..output import Output
@@ -49,16 +49,19 @@ def write_outputs(
 ) -> list[Path]:
     target = out_dir or src.parent
     target.mkdir(parents=True, exist_ok=True)
-    rendered = {}
-    for fmt in formats:
-        if fmt == "txt":
-            rendered["txt"] = to_txt(doc, page_separators=page_separators, layer=layer, furniture=furniture)
-        elif fmt == "md":
-            rendered["md"] = to_markdown(doc, page_separators=page_separators, layer=layer, furniture=furniture)
-        elif fmt == "docx":
-            rendered["docx"] = to_docx(doc, layer=layer, furniture=furniture, font=docx_font)
-        elif fmt == "json":
-            rendered["json"] = to_json(doc, glyphs=glyphs, compact=compact)
+    rendered = {
+        fmt: export(
+            doc,
+            fmt,
+            page_separators=page_separators,
+            layer=layer,
+            furniture=furniture,
+            font=docx_font,
+            glyphs=glyphs,
+            compact=compact,
+        )
+        for fmt in dict.fromkeys(formats)
+    }
     paths = {fmt: target / f"{src.stem}.{fmt}" for fmt in rendered}
     existing = [p for p in paths.values() if p.exists()]
     if existing and not overwrite:
@@ -122,7 +125,7 @@ def _convert_one(src, args, cfg, out, options, formats, out_dir, strict, targets
             glyphs=args.glyphs,
             layer=args.layer,
             furniture=cfg.output.furniture and not args.no_furniture,
-            docx_font=args.docx_font or cfg.output.docx_font,
+            docx_font=args.docx_font or cfg.output.docx_font or None,
         )
     except KurdPDFError as exc:
         failed.append((src, exc))

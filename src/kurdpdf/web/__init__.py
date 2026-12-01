@@ -29,7 +29,7 @@ from importlib import resources
 from pathlib import Path
 
 from .. import __version__
-from ..converters import FORMATS, to_dict, to_docx, to_json, to_markdown, to_txt
+from ..converters import FONT_NAME, FORMATS, MEDIA_TYPES, export, to_dict
 from ..errors import KurdPDFError
 from ..extract import OCR_MODES, KurdPDF
 from ..model import Document
@@ -41,12 +41,7 @@ MAX_JOBS = 8  # finished results kept in memory; older ones are dropped
 DEFAULT_MAX_UPLOAD_MB = 200
 DRAIN_LIMIT = 64 * 1024 * 1024  # an oversized body up to this size is read and dropped before the 413
 LAYERS = ("best", "text", "resolved", "raw")
-TYPES = {
-    "txt": "text/plain; charset=utf-8",
-    "md": "text/markdown; charset=utf-8",
-    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-    "json": "application/json; charset=utf-8",
-}
+TYPES = MEDIA_TYPES
 LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
 MAX_JSON = 4 * 1024 * 1024  # a page list or other JSON request body
 EXPORTS = ("pdf", "split", "png", "jpg")
@@ -150,7 +145,9 @@ class App:
             raise RequestError(HTTPStatus.NOT_FOUND, "no such job (results are kept for the last few files only)")
         return job
 
-    def export(self, job_id: str, fmt: str, layer: str, furniture: bool) -> tuple[bytes, str, str]:
+    def export(
+        self, job_id: str, fmt: str, layer: str, furniture: bool, font: str | None = None
+    ) -> tuple[bytes, str, str]:
         job = self.get(job_id)
         if job.doc is None:
             raise RequestError(HTTPStatus.CONFLICT, "the job has no result")
@@ -158,15 +155,11 @@ class App:
             raise RequestError(HTTPStatus.BAD_REQUEST, f"format must be one of {', '.join(FORMATS)}")
         if layer not in LAYERS:
             raise RequestError(HTTPStatus.BAD_REQUEST, f"layer must be one of {', '.join(LAYERS)}")
-        doc = job.doc
-        if fmt == "txt":
-            body = to_txt(doc, layer=layer, furniture=furniture).encode()
-        elif fmt == "md":
-            body = to_markdown(doc, layer=layer, furniture=furniture).encode()
-        elif fmt == "docx":
-            body = to_docx(doc, layer=layer, furniture=furniture, font=self.docx_font)
-        else:
-            body = to_json(doc).encode()
+        if font is not None and not FONT_NAME.fullmatch(font):
+            raise RequestError(HTTPStatus.BAD_REQUEST, "font must be a font family name")
+        body = export(job.doc, fmt, layer=layer, furniture=furniture, font=font or self.docx_font)
+        if isinstance(body, str):
+            body = body.encode()
         return body, TYPES[fmt], f"{Path(job.name).stem}.{fmt}"
 
     def convert(self, name: str, pages, ocr: str) -> Job:
@@ -326,7 +319,8 @@ class Handler(BaseHTTPRequestHandler):
             fmt = (query.get("format") or ["txt"])[0]
             layer = (query.get("layer") or ["best"])[0]
             furniture = (query.get("furniture") or ["1"])[0] != "0"
-            self._attachment(*self.server.app.export(parts[2], fmt, layer, furniture))
+            font = (query.get("font") or [None])[0]
+            self._attachment(*self.server.app.export(parts[2], fmt, layer, furniture, font))
         elif parts == ["api", "sources"]:
             self._json(HTTPStatus.OK, {"sources": self.server.app.workspace.list()})
         elif len(parts) == 5 and parts[:2] == ["api", "sources"] and parts[3] == "pages" and parts[4].isdigit():

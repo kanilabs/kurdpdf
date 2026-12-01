@@ -14,8 +14,31 @@ from ..model import Block, Document, Page
 
 SCHEMA_VERSION = 1
 SCHEMA = Path(__file__).resolve().parent.parent / "data" / "kurdpdf.schema.json"  # JSON Schema of to_json
-FORMATS = ("txt", "md", "docx", "json")
-BINARY = {"docx"}
+FORMATS = ("txt", "md", "docx", "odt", "rtf", "html", "tex", "epub", "json")
+BINARY = {"docx", "odt", "epub"}
+FONT_NAME = re.compile(r"[\w][\w .+-]{0,63}")  # a font family name written into DOCX, ODT, RTF, HTML, LaTeX
+MEDIA_TYPES = {
+    "txt": "text/plain; charset=utf-8",
+    "md": "text/markdown; charset=utf-8",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "odt": "application/vnd.oasis.opendocument.text",
+    "rtf": "application/rtf",
+    "html": "text/html; charset=utf-8",
+    "tex": "application/x-tex; charset=utf-8",
+    "epub": "application/epub+zip",
+    "json": "application/json; charset=utf-8",
+}
+DESCRIPTIONS = {
+    "txt": "plain UTF-8 text, lines as on the page",
+    "md": "Markdown: headings, paragraphs, lists, pipe tables",
+    "docx": "Microsoft Word, right-to-left paragraphs and tables",
+    "odt": "OpenDocument Text for LibreOffice Writer",
+    "rtf": "Rich Text Format; Word opens it and can save it as .doc",
+    "html": "one web page, a section per PDF page",
+    "tex": "LaTeX for LuaLaTeX or XeLaTeX with polyglossia",
+    "epub": "EPUB 3 e-book, a chapter per PDF page",
+    "json": "everything: pages, lines, blocks, fonts, warnings",
+}
 
 
 def page_parts(page: Page, layer: str = "best", furniture: bool = True) -> list[tuple[Block | None, list[str]]]:
@@ -115,6 +138,96 @@ def to_docx(doc: Document, *, layer: str = "best", furniture: bool = True, font:
     from .docx import DEFAULT_FONT, render
 
     return render(doc, layer=layer, furniture=furniture, font=font or DEFAULT_FONT)
+
+
+def to_odt(doc: Document, *, layer: str = "best", furniture: bool = True, font: str | None = None) -> bytes:
+    from .odt import to_odt as render
+
+    return render(doc, layer=layer, furniture=furniture, font=font)
+
+
+def to_rtf(doc: Document, *, layer: str = "best", furniture: bool = True, font: str | None = None) -> str:
+    from .rtf import to_rtf as render
+
+    return render(doc, layer=layer, furniture=furniture, font=font)
+
+
+def to_html(
+    doc: Document,
+    *,
+    page_separators: bool = False,
+    layer: str = "best",
+    furniture: bool = True,
+    font: str | None = None,
+) -> str:
+    from .html import to_html as render
+
+    return render(doc, page_separators=page_separators, layer=layer, furniture=furniture, font=font)
+
+
+def to_tex(
+    doc: Document,
+    *,
+    page_separators: bool = False,
+    layer: str = "best",
+    furniture: bool = True,
+    font: str | None = None,
+) -> str:
+    from .tex import to_tex as render
+
+    return render(doc, page_separators=page_separators, layer=layer, furniture=furniture, font=font)
+
+
+def to_epub(
+    doc: Document,
+    *,
+    page_separators: bool = False,
+    layer: str = "best",
+    furniture: bool = True,
+    font: str | None = None,
+) -> bytes:
+    from .epub import to_epub as render
+
+    return render(doc, page_separators=page_separators, layer=layer, furniture=furniture, font=font)
+
+
+def export(
+    doc: Document,
+    fmt: str,
+    *,
+    page_separators: bool = False,
+    layer: str = "best",
+    furniture: bool = True,
+    font: str | None = None,
+    glyphs: bool = False,
+    compact: bool = False,
+) -> str | bytes:
+    """``doc`` in one of :data:`FORMATS`: bytes for :data:`BINARY` formats, else text.
+
+    ``font`` names the Kurdish font of DOCX, ODT, RTF, HTML, LaTeX and EPUB (each has its default).
+    """
+    if font is not None and not FONT_NAME.fullmatch(font):
+        raise ValueError(f"bad font name {font!r}: use letters, digits, spaces, '.', '+' or '-'")
+    flow = {"layer": layer, "furniture": furniture}
+    if fmt == "txt":
+        return to_txt(doc, page_separators=page_separators, **flow)
+    if fmt == "md":
+        return to_markdown(doc, page_separators=page_separators, **flow)
+    if fmt == "docx":
+        return to_docx(doc, font=font, **flow)
+    if fmt == "odt":
+        return to_odt(doc, font=font, **flow)
+    if fmt == "rtf":
+        return to_rtf(doc, font=font, **flow)
+    if fmt == "html":
+        return to_html(doc, page_separators=page_separators, font=font, **flow)
+    if fmt == "tex":
+        return to_tex(doc, page_separators=page_separators, font=font, **flow)
+    if fmt == "epub":
+        return to_epub(doc, page_separators=page_separators, font=font, **flow)
+    if fmt == "json":
+        return to_json(doc, glyphs=glyphs, compact=compact)
+    raise ValueError(f"unknown format {fmt!r}; available: {', '.join(FORMATS)}")
 
 
 def _plain(obj):

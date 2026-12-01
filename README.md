@@ -20,11 +20,11 @@ Phase 8 (local web page). What works now:
 - Pages turned with `/Rotate` (landscape books) are read in the right order.
 - Page structure: paragraphs, headings, list items, and furniture (page numbers, running headers and footers, repeated lines), which `--no-furniture` leaves out. Two book pages on one sheet, and two justified prose columns on the same baselines, are read right column first; verse set in two halves stays whole.
 - Ruled tables keep their cells: Markdown pipe tables, DOCX tables (first column on the right), tab-separated rows in TXT and cell lists in JSON. `--no-tables` reads them as plain lines.
-- Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag) and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
+- Export to TXT, Markdown, DOCX (right-to-left paragraphs, complex-script font, Kurdish language tag), ODT (LibreOffice), RTF (Word, WordPad; save as .doc from Word), HTML, LaTeX (polyglossia, Sorani), EPUB and JSON (with a shipped JSON Schema). Every format carries the raw, resolved or orthography layer you choose.
 
 - OCR with Tesseract, when it is installed: scanned pages, pages where too few glyphs could be identified, and single lines with many unidentified glyphs (opaque C5 fonts). The OCR text goes through the same orthography layer and page structure; the PDF's own text layer is kept. Accuracy is measured in [docs/ocr.md](docs/ocr.md). Without Tesseract you get a warning with install steps.
 - Batch conversion of files, folders and globs with a progress bar. A file that fails, for any reason, does not stop the others.
-- A local web page (`kurdpdf web`): drop a PDF, see each page's method, coverage and warnings, read the text and download TXT, Markdown, DOCX or JSON. It runs on your computer only.
+- A local web page (`kurdpdf web`): drop a PDF, see each page's method, coverage and warnings, read the text and download any of the formats. It runs on your computer only.
 
 ## Install
 
@@ -43,7 +43,7 @@ kurdpdf atlas build --font ~/fonts/kurdish   # once: reference fonts for glyph r
 kurdpdf lexicon import words.tsv         # optional: a Sorani word list for look-alike letters
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
-kurdpdf convert books/ --recursive --format all --out out/   # txt, md, docx, json
+kurdpdf convert books/ --recursive --format all --out out/   # every format
 kurdpdf scan.pdf --ocr always --tessdata ~/tessdata   # OCR every page
 kurdpdf manual                           # full manual
 ```

@@ -12,7 +12,7 @@ from docx.oxml.ns import qn
 
 from kurdpdf import Document, KurdPDF, Page, PageMethod
 from kurdpdf.cli import main
-from kurdpdf.converters import SCHEMA, to_dict, to_docx, to_markdown, to_txt
+from kurdpdf.converters import FORMATS, SCHEMA, to_dict, to_docx, to_markdown, to_txt
 from kurdpdf.converters.docx import LANG, script_runs
 from kurdpdf.layout.blocks import LineBox, page_blocks, structure
 from kurdpdf.layout.order import order_page
@@ -234,6 +234,141 @@ def test_cli_format_all_and_no_furniture(tmp_path, sorani_font):
     pdf = _shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE)
     out = tmp_path / "o"
     assert main(["--raw", str(pdf), "--format", "all", "--out", str(out), "--no-furniture"]) == 0
-    assert sorted(p.suffix for p in out.iterdir()) == [".docx", ".json", ".md", ".txt"]
+    assert sorted(p.suffix for p in out.iterdir()) == sorted(f".{f}" for f in FORMATS)
     assert zipfile.is_zipfile(out / "s.docx")
     assert main(["--raw", str(pdf), "--format", "docx", "--out", str(out)]) == 5 or (out / "s.docx").exists()
+
+
+# -- ODT, RTF, HTML, LaTeX and EPUB ----------------------------------------------------------------
+
+
+def _table_doc() -> Document:
+    doc = _doc()
+    two = doc.pages[1]
+    two.resolved += "\nیەک\nدوو\nسێ\nچوار"
+    two.text = two.resolved
+    two.blocks.append(
+        Block("table", 2, 6, "rtl", rows=2, cols=2, cells=[[0, 0, 2, 3], [0, 1, 3, 4], [1, 0, 4, 5], [1, 1, 5, 6]])
+    )
+    return doc
+
+
+def test_flow_items_directions_bullets_and_page_starts():
+    from kurdpdf.converters.flow import items
+
+    found = items(_table_doc())
+    assert [i.kind for i in found] == [
+        "heading",
+        "paragraph",
+        "list",
+        "list",
+        "furniture",
+        "paragraph",
+        "paragraph",
+        "table",
+    ]
+    assert found[2].bullet and found[2].text == "خاڵێک" and not found[3].bullet and found[3].text == "1- ژمارە"
+    assert found[4].rtl  # a page number follows the text before it
+    assert [i.first for i in found] == [True, False, False, False, False, True, False, False]
+    assert found[-1].rows == [["یەک", "دوو"], ["سێ", "چوار"]]
+    assert "furniture" not in [i.kind for i in items(_table_doc(), furniture=False)]
+
+
+def test_odt_is_a_valid_package_with_rtl_styles():
+    from xml.etree import ElementTree as ET
+
+    from kurdpdf.converters import to_odt
+
+    data = to_odt(_table_doc(), font=FONT)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        first = z.infolist()[0]
+        assert first.filename == "mimetype" and first.compress_type == zipfile.ZIP_STORED
+        assert z.read("mimetype") == b"application/vnd.oasis.opendocument.text"
+        parts = {n: z.read(n).decode() for n in ("content.xml", "styles.xml", "meta.xml", "META-INF/manifest.xml")}
+    for xml in parts.values():
+        ET.fromstring(xml)  # well formed
+    content = parts["content.xml"]
+    assert 'style:writing-mode="rl-tb"' in content and 'fo:break-before="page"' in content
+    assert "<text:h" in content and 'text:outline-level="1"' in content and "<table:table " in content
+    assert "خاڵێک" in content and "•" not in content.split("<office:body>")[1]  # the list style draws the bullet
+    assert (
+        f'style:font-name-complex="{FONT}"' in parts["styles.xml"]
+        and 'style:language-complex="ckb"' in parts["styles.xml"]
+    )
+    assert "<dc:title>نموونە</dc:title>" in parts["meta.xml"]
+
+
+def test_rtf_escapes_unicode_and_marks_rtl_runs():
+    from kurdpdf.converters import to_rtf
+    from kurdpdf.converters.rtf import escape
+
+    rtf = to_rtf(_table_doc(), font=FONT)
+    assert rtf.isascii() and rtf.startswith("{\\rtf1") and rtf.rstrip().endswith("}")
+    assert rtf.count("{") == rtf.count("}")
+    assert escape("ە{}\\") == "\\u1749?\\{\\}\\\\" and escape("😀") == "\\u-10179?\\u-8704?"
+    assert "\\rtlpar" in rtf and "\\rtlch" in rtf and "\\pagebb" in rtf and "\\trowd" in rtf and "\\rtlrow" in rtf
+    assert f"\\fcharset178 {FONT};" in rtf and "{\\ltrch\\f0 PDF }" in rtf
+
+
+def test_html_sections_lists_tables_and_escaping():
+    from kurdpdf.converters import to_html
+
+    page = to_html(_table_doc(), page_separators=True)
+    assert page.startswith("<!doctype html>") and '<html lang="ckb" dir="rtl">' in page
+    assert '<section class="page" id="page-1" data-page="1">' in page and 'id="page-2"' in page
+    assert '<h1 dir="rtl" lang="ckb">سەردێڕی *گرنگ*</h1>' in page
+    assert (
+        "<ul" in page
+        and "<li>خاڵێک</li>" in page
+        and '<ol dir="rtl" lang="ckb" class="plain"><li>1- ژمارە</li>' in page
+    )
+    assert "<td>یەک</td><td>دوو</td>" in page and '"Manrope", "Sahel"' in page
+    assert "<title>نموونە</title>" in page and "٧" not in to_html(_table_doc(), furniture=False)
+    from kurdpdf.converters.flow import Item
+    from kurdpdf.converters.html import _item
+
+    assert _item(Item(1, "paragraph", "<b>&", True)) == '<p dir="rtl" lang="ckb">&lt;b&gt;&amp;</p>'
+
+
+def test_tex_uses_polyglossia_and_escapes_specials():
+    from kurdpdf.converters import to_tex
+    from kurdpdf.converters.tex import _runs, escape
+
+    tex = to_tex(_table_doc())
+    assert "\\setmainlanguage[variant=sorani]{kurdish}" in tex and "\\IfFontExistsTF{Sahel}" in tex
+    assert "\\section*{سەردێڕی *گرنگ*}" in tex and "\\begin{itemize}" in tex and "\\item[] 1- ژمارە" in tex
+    assert "\\clearpage" in tex and "\\begin{tabular}" in tex and "یەک & دوو" in tex
+    assert "\\textenglish{PDF} " in tex and "\\# نیشانە" in tex
+    assert escape("50% & $x_1^2 {a}\\") == "50\\% \\& \\$x\\_1\\textasciicircum{}2 \\{a\\}\\textbackslash{}"
+    assert _runs("Hello کورد", False) == "Hello \\textkurdish{کورد}"
+
+
+def test_epub_package_has_rtl_spine_and_a_chapter_per_page():
+    from xml.etree import ElementTree as ET
+
+    from kurdpdf.converters import to_epub
+
+    data = to_epub(_table_doc())
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        assert z.infolist()[0].filename == "mimetype" and z.read("mimetype") == b"application/epub+zip"
+        names = z.namelist()
+        assert {"META-INF/container.xml", "OEBPS/content.opf", "OEBPS/nav.xhtml", "OEBPS/page-1.xhtml"} <= set(names)
+        for name in names:
+            if name.endswith((".xhtml", ".opf", ".xml")):
+                ET.fromstring(z.read(name))  # well-formed XML, as EPUB requires
+        opf = z.read("OEBPS/content.opf").decode()
+    assert 'page-progression-direction="rtl"' in opf and "<dc:language>ckb</dc:language>" in opf
+    assert "<dc:title>نموونە</dc:title>" in opf and opf.count("<itemref") == 2
+
+
+def test_export_dispatch_and_font_names():
+    from kurdpdf.converters import BINARY, FORMATS, MEDIA_TYPES, export
+
+    doc = _table_doc()
+    for fmt in FORMATS:
+        out = export(doc, fmt)
+        assert isinstance(out, bytes if fmt in BINARY else str) and out and fmt in MEDIA_TYPES
+    assert "Vazirmatn" in export(doc, "html", font="Vazirmatn")
+    for bad in ("x}\\input{/etc/passwd", 'a"b', "", "x" * 70):
+        with pytest.raises(ValueError):
+            export(doc, "tex", font=bad)

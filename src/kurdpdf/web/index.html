@@ -1783,11 +1783,15 @@ function selectBlock(n, from) {
   }
   if (!$("o-pages").checked) return;
   if (from === "text") reveal($("pagescol"), "pages", pageY(b), 0.3);
-  else reveal($("textcol"), "text", b.el.offsetTop, 0.3);
+  else reveal($("textcol"), "text", yIn($("textcol"), b.el), 0.3);
+}
+function yIn(col, el) {  // an element's top in its scrolling column's content, in pixels (offsetTop is relative to
+  // the nearest positioned ancestor, which a page's paper is not inside)
+  return el.getBoundingClientRect().top - col.getBoundingClientRect().top - col.clientTop + col.scrollTop;
 }
 function pageY(b) {  // the block's top in the pages column, in pixels
   const pg = R.pages[b.page];
-  const top = pg.s.offsetTop + pg.paper.offsetTop;
+  const top = yIn($("pagescol"), pg.paper);
   return top + (b.bbox ? b.bbox[1] / pg.h * pg.paper.offsetHeight : 0);
 }
 function reveal(col, name, y, at) {
@@ -1797,21 +1801,22 @@ function reveal(col, name, y, at) {
   col.scrollTop = target;
 }
 function topOf(col, els) {  // index of the first element reaching below the column's top edge
-  const y = col.scrollTop + 4;
+  const y = col.scrollTop + 4, base = col.getBoundingClientRect().top + col.clientTop - col.scrollTop;
   let lo = 0, hi = els.length - 1, found = els.length - 1;
-  while (lo <= hi) { const mid = (lo + hi) >> 1; const el = els[mid]; if (el.offsetTop + el.offsetHeight > y) { found = mid; hi = mid - 1; } else lo = mid + 1; }
+  while (lo <= hi) { const mid = (lo + hi) >> 1; const el = els[mid]; if (el.getBoundingClientRect().bottom - base > y) { found = mid; hi = mid - 1; } else lo = mid + 1; }
   return found;
 }
 function syncFromText() {
   const tc = $("textcol"); if (!R.blocks.length) return;
   const n = topOf(tc, R.blocks.map((b) => b.el));
   const b = R.blocks[n], pg = R.pages[b.page];
-  const t = Math.min(1, Math.max(0, (tc.scrollTop - b.el.offsetTop) / Math.max(1, b.el.offsetHeight)));
+  const pc = $("pagescol"), bTop = yIn(tc, b.el);
+  const t = Math.min(1, Math.max(0, (tc.scrollTop - bTop) / Math.max(1, b.el.offsetHeight)));
   let y;
-  if (b.bbox) y = pg.s.offsetTop + pg.paper.offsetTop + (b.bbox[1] + t * (b.bbox[3] - b.bbox[1])) / pg.h * pg.paper.offsetHeight;
-  else { const f = (tc.scrollTop - pg.t.offsetTop) / Math.max(1, pg.t.offsetHeight); y = pg.s.offsetTop + Math.min(1, Math.max(0, f)) * pg.s.offsetHeight; }
-  const off = tc.scrollTop - (b.el.offsetTop + t * b.el.offsetHeight);
-  reveal($("pagescol"), "pages", y - off, 0);
+  if (b.bbox) y = yIn(pc, pg.paper) + (b.bbox[1] + t * (b.bbox[3] - b.bbox[1])) / pg.h * pg.paper.offsetHeight;
+  else { const f = (tc.scrollTop - yIn(tc, pg.t)) / Math.max(1, pg.t.offsetHeight); y = yIn(pc, pg.s) + Math.min(1, Math.max(0, f)) * pg.s.offsetHeight; }
+  const off = tc.scrollTop - (bTop + t * b.el.offsetHeight);
+  reveal(pc, "pages", y - off, 0);
 }
 function blockAt(i, yPts) {  // the block of page i under (or next below) a height on the page, with the share into it
   let best = null;
@@ -1826,11 +1831,11 @@ function syncFromPages() {
   const pc = $("pagescol"), tc = $("textcol"); if (!R.pages.length) return;
   const i = topOf(pc, R.pages.map((pg) => pg.s));
   const pg = R.pages[i];
-  const f = (pc.scrollTop - pg.s.offsetTop - pg.paper.offsetTop) / Math.max(1, pg.paper.offsetHeight);
+  const f = (pc.scrollTop - yIn(pc, pg.paper)) / Math.max(1, pg.paper.offsetHeight);
   const hit = blockAt(i, Math.min(1, Math.max(0, f)) * pg.h);
   let y;
-  if (hit) { const el = R.blocks[hit[0]].el; y = el.offsetTop + hit[1] * el.offsetHeight; }
-  else y = pg.t.offsetTop + Math.min(1, Math.max(0, f)) * pg.t.offsetHeight;
+  if (hit) { const el = R.blocks[hit[0]].el; y = yIn(tc, el) + hit[1] * el.offsetHeight; }
+  else y = yIn(tc, pg.t) + Math.min(1, Math.max(0, f)) * pg.t.offsetHeight;
   reveal(tc, "text", y, 0);
 }
 function onReaderScroll(name) {

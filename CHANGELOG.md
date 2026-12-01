@@ -16,6 +16,8 @@ First release.
   `swap-brackets` (off by default) turns ( ) [ ] { } round in right-to-left lines, for books that set
   brackets the other way; the web reader has a Brackets setting (as written / swapped) for the view,
   Copy text and every export (`brackets=swap` on `/api/jobs/<id>/export`).
+- Web reader: clicking a text block scrolls the page images to that block. It used to land about twice
+  as far down, because the page's position was counted twice. Sync measures positions the same way.
 - Brand and launch kit: logo files, README banner, social card, square post and a before/after
   image rendered by `scripts/brand-images.py` (the before line is real Ali-K encoding);
   `docs/brand.md` (colours, type, voice) and `docs/launch.md` (story, posts in English and

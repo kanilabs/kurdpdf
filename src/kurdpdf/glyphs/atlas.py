@@ -43,6 +43,7 @@ from .charset import (
 )
 from .faces import LoadedFace, load_face
 from .fingerprint import outline_fingerprint
+from .markpairs import contours
 
 FORMAT = 1
 FORMS = ("isol", "init", "medi", "fina")
@@ -255,10 +256,37 @@ def _strings() -> Iterator[tuple[str, int, int, str]]:
         yield word, 0, len(word), "word"
 
 
+# Keyboard-display fonts (Ali Web, Rabar_068) draw the Kurdish letter at the code point of its
+# Arabic-keyboard stand-in, and other letters (or nothing) at the Sorani code points.
+KEYBOARD = {"ط": "گ", "ذ": "ژ", "ث": "پ", "ض": "چ", "ظ": "ڤ", "ؤ": "ۆ"}
+KEYBOARD_PAIRS = ("ذژ", "ثپ", "ضچ")  # the stand-in has fewer dots, so never more contours
+KEYBOARD_DROP = frozenset("گژپچڤۆەێڕڵکی")
+
+
+def keyboard_display(loaded: LoadedFace) -> bool:
+    """True when every pair in ``KEYBOARD_PAIRS`` draws more contours at the stand-in's code point."""
+    font = loaded.font
+    for stand_in, letter in KEYBOARD_PAIRS:
+        a, b = font.get_nominal_glyph(ord(stand_in)), font.get_nominal_glyph(ord(letter))
+        if not a or not b or len(contours(loaded, a)) <= len(contours(loaded, b)):
+            return False
+    return True
+
+
+def _label(target: str, keyboard: bool) -> str | None:
+    """The characters a string labels in this font: None when a keyboard-display font draws other letters."""
+    if not keyboard:
+        return target
+    if any(c in KEYBOARD_DROP for c in target):
+        return None
+    return "".join(KEYBOARD.get(c, c) for c in target)
+
+
 def shape_entries(loaded: LoadedFace, font_id: int) -> tuple[dict[str, Entry], dict[tuple[str, ...], Entry]]:
     """Fingerprints (and sequences) for every glyph the atlas strings draw with this font."""
     font, upem = loaded.font, loaded.upem
     cmap = set(loaded.face.unicodes)
+    keyboard = keyboard_display(loaded)
     fps: dict[int, str | None] = {}
     glyphs: dict[str, Entry] = {}
     sequences: dict[tuple[str, ...], Entry] = {}
@@ -272,11 +300,14 @@ def shape_entries(loaded: LoadedFace, font_id: int) -> tuple[dict[str, Entry], d
         target = text[start:end]
         if any(ord(c) not in cmap for c in target):
             continue
+        label = _label(target, keyboard)
+        if label is None:
+            continue
         if form == "word":
             gid = word_glyph(font, target)
             f = fp(gid) if gid else None
             if f:
-                _add(glyphs, sequences, [f], target, "liga", font_id)
+                _add(glyphs, sequences, [f], label, "liga", font_id)
             continue
         direction = "rtl" if any(joining(c) != "U" or c in ARABIC_PUNCT for c in target) else "ltr"
         out = shape(font, text, direction)  # visual order, as producers write glyphs into PDFs
@@ -288,24 +319,24 @@ def shape_entries(loaded: LoadedFace, font_id: int) -> tuple[dict[str, Entry], d
         if form == "markpair":  # shadda and a vowel drawn as one glyph, or nothing
             seqs = list(by_cluster.values())
             if len(seqs) == 1 and len(seqs[0]) == 1:
-                _add(glyphs, sequences, seqs[0], target, "mark", font_id)
+                _add(glyphs, sequences, seqs[0], label, "mark", font_id)
             continue
         if "+" in form:  # pair: ligature (one cluster) or contextual alternates
             fa, fb = form.split("+")
             if len(by_cluster) == 1 and start in by_cluster:
-                _add(glyphs, sequences, by_cluster[start], target, "liga", font_id)
+                _add(glyphs, sequences, by_cluster[start], label, "liga", font_id)
                 continue
             for cluster, seq in by_cluster.items():
-                ch = text[cluster]
+                ch = label[cluster - start]
                 _add(glyphs, sequences, seq, ch, fa if cluster == start else fb, font_id)
             continue
         if form == "mark":
             for seq in by_cluster.values():
-                _add(glyphs, sequences, seq, target, "mark", font_id)
+                _add(glyphs, sequences, seq, label, "mark", font_id)
             continue
         seq = [f for c in sorted(by_cluster) for f in by_cluster[c]]
         if seq:
-            _add(glyphs, sequences, seq, target, form, font_id)
+            _add(glyphs, sequences, seq, label, form, font_id)
     # one outline for many characters: a placeholder or symbol font, not a usable reference
     for table in (glyphs, sequences):
         for key in [k for k, e in table.items() if len(e.chars) > MAX_CLASS]:
@@ -332,30 +363,34 @@ def self_shape_map(loaded: LoadedFace) -> dict[int, tuple[str, str]]:
         return {}
     result: dict[int, tuple[str, str]] = {}
     font = loaded.font
+    keyboard = keyboard_display(loaded)
     for text, start, end, form in _strings():
         target = text[start:end]
         if any(ord(c) not in cmap for c in target):
             continue
+        label = _label(target, keyboard)
+        if label is None:
+            continue
         if "+" in form:  # a pair counts only when the font draws it as one glyph (005's لأ, لإ, لآ)
             gids = [gid for gid, cluster in shape(font, text, "rtl") if gid and start <= cluster < end]
             if len(gids) == 1 and gids[0] not in result:
-                result[gids[0]] = (target, "liga")
+                result[gids[0]] = (label, "liga")
             continue
         if form == "word":  # one glyph for the whole word, or nothing
             gid = word_glyph(font, target)
             if gid and gid not in result:
-                result[gid] = (target, "liga")
+                result[gid] = (label, "liga")
             continue
         direction = "rtl" if any(joining(c) != "U" or c in ARABIC_PUNCT for c in target) else "ltr"
         out = shape(font, text, direction)
         if form == "markpair":
             gids = [gid for gid, cluster in out if gid and start <= cluster < end]
             if len(gids) == 1 and gids[0] not in result:
-                result[gids[0]] = (target, "mark")
+                result[gids[0]] = (label, "mark")
             continue
         for gid, cluster in out:
             if gid and start <= cluster < end and gid not in result:
-                result[gid] = (target, form)
+                result[gid] = (label, form)
     return result
 
 

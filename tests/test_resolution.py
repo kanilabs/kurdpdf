@@ -143,6 +143,37 @@ def test_self_shape_map_reads_two_letter_ligatures(sorani_font):
     assert table[one][0] == "\u0628"  # single letters keep their reading
 
 
+def test_keyboard_display_labels_stand_ins_as_kurdish_and_drops_sorani_code_points():
+    from kurdpdf.glyphs.atlas import _label
+
+    assert _label("ط", False) == "ط"  # an honest font keeps ط
+    assert _label("ط", True) == "گ"  # ط draws گ
+    assert _label("ذا", True) == "ژا"  # ذا draws ژا
+    assert _label("گ", True) is None  # گ draws another letter (ط in Ali Web Traditional)
+    assert _label("ە", True) is None  # ە draws nothing in Rabar_068
+    assert _label("ب", True) == "ب"
+
+
+def test_keyboard_display_fonts_are_found_by_contours(sorani_font):
+    # Ali Web and Rabar_068 draw گ at ط's code point and ط at گ's: 005's Traditional Arabic,Bold ط read گ
+    from pathlib import Path
+
+    from kurdpdf.glyphs.atlas import keyboard_display
+    from kurdpdf.glyphs.faces import load_face
+
+    assert not keyboard_display(load_face(sorani_font.read_bytes()))
+    display = Path("temp/fonts/unicode-arabic/Ali_Web_Traditional/al-web2.ttf")
+    if not display.is_file():
+        pytest.skip("Ali Web Traditional is not available")
+    face = load_face(display.read_bytes())
+    assert keyboard_display(face)
+    table = self_shape_map(face)
+    (drawn, _), *_ = shape(face.font, "ط")
+    assert table[drawn][0] == "گ"
+    (other, _), *_ = shape(face.font, "گ")
+    assert other not in table
+
+
 def test_shadda_pair_glyph_is_read_from_the_shadda_and_vowel_contours():
     from kurdpdf.glyphs.markpairs import Mark, _group, read_pair
 

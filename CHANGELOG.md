@@ -126,6 +126,10 @@ First release.
   key typed, even where a design draws another shadda pair there (وَالَّذِينَ, تَخُطُّــهُ).
 - A font whose own cmap and GSUB still draw two letters as one glyph (لأ, لإ, لآ, تر, لم) has that
   glyph read as both letters, even when its ToUnicode map is wrong.
+- Reference fonts made to display Kurdish typed on an Arabic keyboard (Ali Web, Rabar_068: گ drawn
+  at ط's code point, ژ at ذ's) are found by their dot contours when the atlas is built. Their
+  stand-in code points are recorded as the Kurdish letters they draw, and their Sorani code points,
+  which draw other letters, are left out. Traditional Arabic,Bold's ط no longer reads گ.
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.

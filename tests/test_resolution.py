@@ -265,6 +265,11 @@ def test_symbol_font_glyphs_read_by_outline():
     box = glyph("", 20, source=None, fp="b0514b0a9bc8aa808c33", unicode="�")
     resolver.resolve_page([bullet, box])
     assert [(g.chars, g.source) for g in (bullet, box)] == [("•", "symbol"), ("❑", "symbol")]
+    # Ali- Arabesque's ﷺ (005, after پێغەمبەر) and writing hand (037, before an author's name)
+    sign = glyph("", 30, source=None, fp="6ff4e879e1e50d32b71e", unicode="")
+    hand = glyph("", 40, source=None, fp="9ed140b5e42637561966", unicode="")
+    resolver.resolve_page([sign, hand])
+    assert [(g.chars, g.source) for g in (sign, hand)] == [("ﷺ", "symbol"), ("✍", "symbol")]
 
 
 # -- ordering ------------------------------------------------------------------------------

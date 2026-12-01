@@ -115,6 +115,16 @@
    "char": "☺",
    "font": "Wingdings",
    "code": "F04A"
+  },
+  "6ff4e879e1e50d32b71e": {
+   "char": "ﷺ",
+   "font": "Ali- Arabesque",
+   "code": "F068"
+  },
+  "9ed140b5e42637561966": {
+   "char": "✍",
+   "font": "Ali- Arabesque",
+   "code": "F042"
   }
  }
 }

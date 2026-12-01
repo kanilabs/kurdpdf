@@ -70,6 +70,13 @@ def test_rules_run_only_on_kurdish_lines():
     assert langs["ckb"] == 2
 
 
+def test_arabic_word_ligature_signs_stay_as_written():
+    # zimankit spells ﷺ out as صلی ئالله علیه وسلم; 005 draws it from Ali- Arabesque after پێغەمبەر
+    text, langs = Orthography().page("هات بـۆ لای پێغەمبـەر ﷺ و موسـڵمان بـوو")
+    assert langs == {"ckb": 1} and "پێغەمبـەر ﷺ و" in text
+    assert Orthography().page("ڕۆژی هەینی بسم ﷲ")[0].endswith("ﷲ")
+
+
 def test_legacy_spelling_is_identified_as_kurdish():
     # HEH+ZWNJ, Arabic KAF and YEH make raw text look Persian; identification runs on normalized text
     text, langs = Orthography().page("ئه‌م كتێبه‌ له‌ ساڵی ٢٠٠٥ نووسراوه‌ و زۆر باشه‌")

@@ -4,7 +4,7 @@ zimankit's ``normalize`` is written for corpora: it removes URLs, e-mail address
 harakat and tatweel, and can rewrite digits. Extraction must not lose text, so this wrapper
 
 - keeps digits as written (``digits="keep"``),
-- never passes URLs, e-mail addresses or emoji to zimankit,
+- never passes URLs, e-mail addresses, emoji or Arabic word-ligature signs (ﷺ) to zimankit,
 - puts harakat and tatweel back unless the ``strip-harakat`` / ``strip-tatweel`` rules are on,
 - runs only on lines identified as Central Kurdish (FR-54), and
 - exposes every zimankit option as a named rule that can be turned off (FR-04).
@@ -59,7 +59,9 @@ RULES: dict[str, tuple[bool, str]] = {
     "strip-tatweel": (False, "remove tatweel (kashida)"),
 }
 
-_PROTECTED = re.compile(f"{URL_RE.pattern}|{EMAIL_RE.pattern}|{EMOJI_RE.pattern}", re.I)
+# Arabic word-ligature signs (ﷺ ﷲ ﷻ ﷽): zimankit spells them out, and wrongly (ﷺ as صلی ئالله ...)
+_WORD_SIGNS = "[ﷰ-﷿]"
+_PROTECTED = re.compile(f"{URL_RE.pattern}|{EMAIL_RE.pattern}|{EMOJI_RE.pattern}|{_WORD_SIGNS}", re.I)
 _SPACE = re.compile(r"(\s+)")
 _LETTERS = re.compile(r"[\u0621-\u064a\u0671-\u06d3\u06d5]+")
 _LETTER = "[\u0621-\u063f\u0641-\u064a\u0671-\u06d3\u06d5]"  # letters without the kashida (U+0640)

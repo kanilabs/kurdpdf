@@ -134,6 +134,8 @@ First release.
   empty although every Ali-A design draws them as Ali-K does.
 - An Ali-K v typed twice, the second drawn just beside the first at the next letter, no longer
   stays as an unread glyph (دەبەستێت, کوڕ, بۆ).
+- The ﷺ sign and the writing hand of the Ali- Arabesque font are read, and the text layer keeps
+  ﷺ, ﷲ and the other Arabic word-ligature signs as written instead of spelling them out.
 - Kurdish typed on an Arabic keyboard (ة ض ط ذ ث ؤ for ە چ گ ژ پ ۆ, يَ رِ لَ for ێ ڕ ڵ) is read in the
   text layer (rule `legacy-arabic-letters`) on pages that show it, word by word with the word list;
   quoted Arabic keeps its letters, and Arabic article words (الله, القرآن) no longer get a hamza.

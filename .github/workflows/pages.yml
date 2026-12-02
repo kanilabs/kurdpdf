@@ -36,7 +36,7 @@ jobs:
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - run: uv run --locked --only-group docs zensical build --strict
       - name: Playground bundle (KurdPDF source and wheels for Pyodide)
-        run: uv run --locked --no-sync python scripts/playground-bundle.py
+        run: uv run --locked --no-dev python scripts/playground-bundle.py
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site

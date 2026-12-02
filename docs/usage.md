@@ -79,7 +79,8 @@ phone) or all, then rotate, duplicate, delete, extract, move or reorder them by 
 pages from other PDFs or blank pages at the start, the end or after any page. Every change can
 be undone. Open starts a new document from the chosen files; Close (or a click on the logo)
 closes every file and goes back to the start page, asking first when there are unsaved changes. Export the whole document, the selection or a range as a PDF, one PDF per page, or
-PNG or JPG images at the DPI you choose. To text converts the same pages: look at the Pages,
+PNG or JPG images at the DPI you choose. To text converts the same pages (its dialog also opens as soon as a file is opened, so you can
+convert right away or cancel and edit the pages first): look at the Pages,
 Fonts and Warnings tabs before downloading TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON. The page can be
 installed as an app and works on phones. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`
 config section.

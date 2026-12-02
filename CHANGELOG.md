@@ -4,6 +4,8 @@
 
 First release.
 
+- Web page: opening a PDF shows the Convert to text dialog right away (cancel it to edit the pages
+  first).
 - Web reader: hovering over the page images shows zoom controls (zoom out and in, 100%, fit width,
   whole page; Ctrl + wheel and the `+` `-` `0` keys), and each page offers buttons to show it whole,
   copy its text or save it as an image. Zoomed pages load sharper images.

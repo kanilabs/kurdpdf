@@ -324,6 +324,7 @@ def test_editor_page_markup(server):
     for control in ("pz-out", "pz-level", "pz-in", "pz-width", "pz-page"):
         assert f'id="{control}"' in html
     assert "function pageTools(" in html and "function setPagesZoom(" in html
+    assert "openConvert();  // a newly opened file asks what to do with it" in html
 
 
 def test_pages_render_turned(server, three_pages):

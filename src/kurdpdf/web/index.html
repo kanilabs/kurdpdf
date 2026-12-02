@@ -1330,6 +1330,7 @@ async function openAsDocument(files) {  // a new document in place of the curren
   S.name = srcs[0].name.replace(/\.pdf$/i, "") + (srcs.length > 1 ? " +" + (srcs.length - 1) : "");
   fixCur(); render();
   thumbsEl.scrollTop = 0;
+  openConvert();  // a newly opened file asks what to do with it
 }
 async function insertFiles(files, index, rangeText) {
   const srcs = await openFiles(files);
@@ -1340,6 +1341,7 @@ async function insertFiles(files, index, rangeText) {
   } catch (e) { toast(e.message); return; }
   if (!S.pages.length) {
     change(() => { S.pages = added; S.cur = added[0].k; S.name = srcs[0].name.replace(/\.pdf$/i, ""); });
+    openConvert();
     return;
   }
   change(() => {
@@ -1528,7 +1530,7 @@ const savePdf = () => quickPdf(S.pages, S.name);
 const extract = () => { const t = targets(); quickPdf(t, stemFor(t)); };
 
 // ---------------------------------------------------------------- convert to text
-function openConvert() { prepareScope("cv"); showErr($("cv-error"), ""); $("d-convert").showModal(); }
+function openConvert() { if ($("d-convert").open) return; prepareScope("cv"); showErr($("cv-error"), ""); $("d-convert").showModal(); }
 $("cv-go").addEventListener("click", async () => {
   let list;
   try { list = scopePages("cv"); } catch (e) { showErr($("cv-error"), e.message); return; }

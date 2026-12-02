@@ -54,13 +54,12 @@ New legacy fonts are covered in [fonts-and-atlas.md](fonts-and-atlas.md).
 ## Releasing
 
 Releases go to PyPI from GitHub Actions with trusted publishing (`.github/workflows/release.yml`);
-no token is stored anywhere. The PyPI project trusts that workflow in the `pypi` environment, and
-TestPyPI the same workflow in the `testpypi` environment.
+no token is stored anywhere. The PyPI project trusts that workflow in the `pypi` environment.
 
 1. Update `version` in `pyproject.toml` (`uv version 0.2.0`) and date the `CHANGELOG.md` entry.
 2. Run the checks above and `uv run --only-group docs zensical build --strict`.
-3. Optional dry run: run the Release workflow by hand (Actions > Release > Run workflow); it builds,
-   checks the wheel and uploads to TestPyPI.
+3. Optional check: run the Release workflow by hand (Actions > Release > Run workflow); it builds and
+   checks the package without uploading it.
 4. Commit, then tag and push: `git tag -a v0.2.0 -m "KurdPDF 0.2.0"` and `git push origin main v0.2.0`.
 5. Publish the release: `gh release create v0.2.0 --title "KurdPDF 0.2.0" --notes-file notes.md`
    with the changelog entry as notes. The workflow checks that the tag matches the version, builds,

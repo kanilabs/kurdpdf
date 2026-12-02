@@ -518,3 +518,18 @@ def test_arabic_keyboard_stand_ins_are_read_in_the_text_layer(word_list):
     assert page.text.startswith("نوێژ لە دوای کێ بکەم")
     assert "سەرچاوەکان" in page.text
     assert "القران الکریم" in page.text and "ئالقران" not in page.text  # Arabic article words keep ال
+
+
+def test_imposed_book_pages_are_read_one_after_the_other():
+    # binchinekanikurd: landscape sheets with two book pages; a running head with a leader and the
+    # folios with a tab run between them are rows of blank glyphs across the gutter, which kept the
+    # sheet whole, so each line joined a line of both pages
+    path = REAL_PDFS / "binchinekanikurd.pdf"
+    if not path.exists():
+        pytest.skip("binchinekanikurd.pdf is not available")
+    lines = KurdPDF(path, ocr="never").extract(pages=[4]).pages[0].resolved.split("\n")
+    assert lines[1] == "پێشــەکی وەرگێڕ"  # book page 7, on the right, comes first
+    assert any(line.endswith("لە ئەوروپا بڕەو پێدا بێ.") for line in lines)  # its lines end on its own page
+    folio = lines.index("٧")
+    assert any(line.startswith("یەکـەم: زانـایی") for line in lines[folio:])  # then page 8
+    assert not any(line.startswith("یەکـەم: زانـایی") for line in lines[:folio])

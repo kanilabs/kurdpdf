@@ -187,6 +187,35 @@ def test_two_book_pages_with_wide_margins_are_split():
     assert len(order_page(narrow)) == 10
 
 
+def _filler_row(y, x0, x1):
+    """A Word tab run: blank glyphs that write nothing, laid edge to edge."""
+    return [glyph("", x, y=y, source="blank", fp=f"blank{y}{x}") for x in range(int(x0), int(x1), 6)]
+
+
+def test_filler_rows_across_the_gutter_do_not_join_book_pages():
+    # binchinekanikurd: a running head with a leader and the folios with a tab run between them
+    # cross the gutter of an imposed sheet as rows of blank glyphs
+    pages = _ragged(LEFT, 50, 350) + _ragged(RIGHT, 450, 750)
+    head = [glyph("د", 50, y=70), glyph("ا", 744, y=70), *_filler_row(70, 56, 744)]
+    folios = [glyph("١", 50, y=310), glyph("٢", 744, y=310), *_filler_row(310, 56, 744)]
+    lines = order_page(pages + head + folios)
+    body = [line for line in lines if len(line.text) > 2]
+    assert len(body) == 20
+    assert all(set(line.text) <= set(RIGHT) for line in body[:10])  # the right page first, whole
+    assert all(set(line.text) <= set(LEFT) for line in body[10:])
+
+
+def test_glyph_reaching_into_the_gutter_stays_on_its_side():
+    # a wide title letter of the right page reaches into the gutter; a picture label sits inside it
+    pages = _ragged(LEFT, 50, 350) + _ragged(RIGHT, 450, 750)
+    title = [glyph("ب", 420, w=36, y=50), glyph("ت", 456, y=50)]
+    label = [glyph("ز", 352, y=290, fp="label")]
+    lines = order_page(pages + title + label)
+    right = [line for line in lines if set(line.text) <= set(RIGHT)]
+    assert lines[0].text == "تب" and len(right) == 11  # the title opens the right page
+    assert all(set(line.text) <= set(LEFT) for line in lines[11:])
+
+
 def test_framed_halves_are_read_one_after_the_other():
     # an imposed sheet: the top half holds an unruled table (rows read across), the bottom half two
     # columns on their own baselines; one gutter runs through both halves

@@ -4,6 +4,9 @@
 
 First release.
 
+- Landscape sheets that hold two book pages side by side are read one page after the other
+  (right page, then left) instead of joining both pages into each line. Running heads and page numbers
+  padded with blank filler glyphs across the middle no longer hide the gap between the pages.
 - Quran page fonts (King Fahd QCF2, one font per mushaf page) draw a whole word per glyph and map
   the words to Arabic ligature code points in sequence, so verses came out as `مم نج نح نخ`. They are
   now recognised by their glyph widths and read like opaque fonts: their lines go to OCR, and with

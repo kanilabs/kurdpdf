@@ -31,7 +31,8 @@ PROSE_SIMILAR = 0.8  # about as wide as each other (narrower / wider),
 PROSE_FULL = 0.4  # justified (this share of each side's rows fills it),
 PROSE_GAP = 4.0  # close (font sizes between them)
 RHYME = 0.4  # and not rhymed: verse halves end alike this often
-PAGE_WIDTH = 20.0  # font sizes: columns this wide are book pages; any gap, lines that start at one edge
+CROSS_SLACK = 0.5  # points a glyph must reach into the gutter to cross it
+PAGE_WIDTH = 14.0  # font sizes: columns this wide are book pages; any gap, lines that start at one edge
 FRAME_ROWS = 2  # a drawn frame holding this many lines is a region of its own (a text box, a page)
 FRAME_EDGE = 1.0  # points: glyphs outside a frame may reach this far into it
 FRAME_ROW = 0.25  # of the font size: text outside this close to a frame row's baseline is on that row
@@ -340,8 +341,27 @@ def order_line(glyphs: list[Glyph], mark_unresolved: bool = False) -> Line:
     return line
 
 
+def _drawn(g: Glyph) -> bool:
+    """False for a blank filler glyph (a resolved glyph that writes nothing): it neither splits nor joins columns.
+
+    Word draws tab runs and justified gaps as rows of blank filler glyphs: a running head's leader
+    and the gap between the two folios of an imposed sheet cross the gutter between its book pages.
+    Spaces count: they keep a strip between words from looking like a gutter. Unresolved glyphs
+    count, since they draw something.
+    """
+    return g.source is None or g.chars != ""
+
+
+def _inked(g: Glyph) -> bool:
+    """True for a glyph that draws ink: only ink makes a row cross the gutter (a space laid over it does not)."""
+    return g.source is None or bool(g.chars.strip())
+
+
 def _gutter(rows: list[list[Glyph]], size: float) -> tuple[float, float] | None:
     """The widest strip in the middle of the text that (almost) no row draws in."""
+    rows = [kept for row in rows if (kept := [g for g in row if _drawn(g)])]
+    if not rows:
+        return None
     lo = min(g.bbox[0] for row in rows for g in row)
     hi = max(g.bbox[2] for row in rows for g in row)
     if hi - lo < 4 * GUTTER_WIDTH * size:
@@ -365,7 +385,21 @@ def _gutter(rows: list[list[Glyph]], size: float) -> tuple[float, float] | None:
             run = None
     if best is None or best[1] - best[0] < GUTTER_WIDTH * size:
         return None
-    return lo + best[0], lo + best[1] + 1
+    g0, g1 = lo + best[0], lo + best[1] + 1
+    # the few rows let into the strip (a wide title letter, a label in a picture) narrow it from
+    # the edge they lie nearer, so those rows stay on their side instead of crossing the gutter;
+    # a row reaching in from both sides leaves too narrow a strip and still crosses
+    t0, t1 = g0, g1
+    for row in rows:
+        for g in row:
+            if _inked(g) and g.bbox[0] < g1 - CROSS_SLACK and g.bbox[2] > g0 + CROSS_SLACK:
+                if g.bbox[0] + g.bbox[2] < g0 + g1:
+                    t0 = max(t0, g.bbox[2])
+                else:
+                    t1 = min(t1, g.bbox[0])
+    if t1 - t0 >= GUTTER_WIDTH * size:
+        return t0, t1
+    return g0, g1
 
 
 def _mostly_rtl(glyphs: list[Glyph]) -> bool:
@@ -395,12 +429,16 @@ def _prose_columns(rows: list[list[Glyph]], g0: float, g1: float, rtl: bool) -> 
     size = median(g.size for row in rows for g in row) or 1.0
     sides = []
     for left in (True, False):
-        spans = []
+        spans, edges = [], []
         for row in rows:
             part = [g for g in row if (g.bbox[2] <= g0 if left else g.bbox[0] >= g1)]
-            if part:
+            if drawn := [g for g in part if _drawn(g)]:
                 spans.append((min(g.bbox[0] for g in part), max(g.bbox[2] for g in part)))
-        x0, x1 = min(a for a, _ in spans), max(b for _, b in spans)
+                edges.append((min(g.bbox[0] for g in drawn), max(g.bbox[2] for g in drawn)))
+        # the side's edges come from what its rows draw; filler runs (tabs, indents) fill a row
+        # out towards an edge but never move it
+        x0, x1 = min(a for a, _ in edges), max(b for _, b in edges)
+        spans = [(max(a, x0), min(b, x1)) for a, b in spans]
         full = sum(b - a >= 0.92 * (x1 - x0) for a, b in spans) / len(spans)
         start = sum((x1 - b if rtl else a - x0) <= size for a, b in spans) / len(spans)
         sides.append((x0, x1, full, start))
@@ -445,8 +483,8 @@ def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
     g0, g1 = gutter
     left_rows = right_rows = both = 0
     for row in rows:
-        has_l = any(g.bbox[2] <= g0 for g in row)
-        has_r = any(g.bbox[0] >= g1 for g in row)
+        has_l = any(_drawn(g) and g.bbox[2] <= g0 for g in row)
+        has_r = any(_drawn(g) and g.bbox[0] >= g1 for g in row)
         left_rows += has_l
         right_rows += has_r
         both += has_l and has_r
@@ -466,12 +504,13 @@ def split_columns(glyphs: list[Glyph]) -> list[list[Glyph]]:
                 side.clear()
 
     for row in rows:
-        if any(g.bbox[0] < g1 and g.bbox[2] > g0 for g in row):  # a row across the gutter
+        # a row across the gutter; a glyph that only touches its edge (the one that bounds it) is no crossing
+        if any(_inked(g) and g.bbox[0] < g1 - CROSS_SLACK and g.bbox[2] > g0 + CROSS_SLACK for g in row):
             flush()
             regions.append(row)
             continue
-        for g in row:
-            (left if g.bbox[2] <= g0 else right).append(g)
+        for g in row:  # a blank over the gutter goes with the side its middle is on
+            (left if (g.bbox[2] <= g0 if _inked(g) else g.bbox[0] + g.bbox[2] < g0 + g1) else right).append(g)
     flush()
     return regions
 

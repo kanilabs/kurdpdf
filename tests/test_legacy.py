@@ -65,7 +65,7 @@ def test_halabja_family_table():
     assert len(h.fingerprints) > 600  # six designs, their +1/+2 subsets labelled by glyph
     for name in ("ABCDEF+HalabjaRegular", "MewlewiRegular+1", "NaliRegular", "KerkukRegular", "MettinRegular+2"):
         assert family_from_name(name) == "halabja"
-    # Mettin (kurdistan.pdf running heads): the +1/+2 subsets labelled from renders by glyph
+    # Mettin: the +1/+2 subsets labelled from renders by glyph
     mettin = {"e9531595752f7987b6c8": "ک", "d11e616cd7ba1587b1cf": "م", "f89c8d414f3e340942ce": ":"}
     mettin["be1061b453d6a7659382"] = "ڕ"
     assert {fp: h.slots[h.fingerprints[fp]][0] for fp in mettin} == mettin

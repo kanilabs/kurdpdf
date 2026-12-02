@@ -143,7 +143,7 @@ Test PDFs are generated at test time. Real sample PDFs and fonts are kept locall
 
 ## Related
 
-- [zimankit](https://github.com/0xdolan/zimankit): Kurdish normalization, orthography and word list, used by KurdPDF's text layer.
+- [zimankit](https://github.com/kanilabs/zimankit): Kurdish normalization, orthography and word list, used by KurdPDF's text layer.
 
 ## License
 

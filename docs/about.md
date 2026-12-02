@@ -17,7 +17,7 @@ own work by shaping the text again and comparing it with the page. The result is
 Kurdish, in the format you need, made on your own computer.
 
 It is free software (GPL-3.0-or-later), built in the open, and part of a small set of tools for
-Kurdish text: [zimankit](https://github.com/0xdolan/zimankit) supplies the Sorani spelling rules
+Kurdish text: [zimankit](https://github.com/kanilabs/zimankit) supplies the Sorani spelling rules
 and word list that KurdPDF uses.
 
 ![Copied from the PDF: Latin gibberish. Read by KurdPDF: دەقی کوردی دروست](assets/before-after.png)

@@ -4,6 +4,9 @@
 
 First release.
 
+- Web page: Close (and a click on the logo) closes every file and goes back to the start page, and
+  Open now replaces the current pages instead of adding to them (Add pages still adds). Both ask
+  first when there are unsaved page changes or a conversion result.
 - Line languages: every line is identified (Kurdish, Persian, Arabic, English, ...) and short
   lines take the language of their own script on the page, so a short English line no longer counts
   as Kurdish and a Persian quote in a Kurdish book keeps its letters. `--language auto|ckb|fa|ar|off`

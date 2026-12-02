@@ -77,7 +77,8 @@ The page is a PDF page editor. Open or drop one or more PDFs; the navigator on t
 the pages in a grid or a list. Select one page, several (Ctrl or Shift click, long press on a
 phone) or all, then rotate, duplicate, delete, extract, move or reorder them by dragging. Add
 pages from other PDFs or blank pages at the start, the end or after any page. Every change can
-be undone. Export the whole document, the selection or a range as a PDF, one PDF per page, or
+be undone. Open starts a new document from the chosen files; Close (or a click on the logo)
+closes every file and goes back to the start page, asking first when there are unsaved changes. Export the whole document, the selection or a range as a PDF, one PDF per page, or
 PNG or JPG images at the DPI you choose. To text converts the same pages: look at the Pages,
 Fonts and Warnings tabs before downloading TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON. The page can be
 installed as an app and works on phones. Nothing leaves your computer. See `kurdpdf manual` for the options and the `[web]`

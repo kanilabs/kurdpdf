@@ -73,7 +73,9 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 /* top bar */
 .top { height: calc(var(--top) + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 12px 0;
        display: flex; align-items: center; gap: 8px; background: var(--panel); border-bottom: 1px solid var(--line); position: relative; z-index: 20; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: .2px; flex: none; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; letter-spacing: .2px; flex: none;
+         border: 0; background: none; color: inherit; font-family: inherit; padding: 2px 4px; border-radius: 8px; cursor: pointer; }
+.brand:hover { background: var(--hover, rgba(127,127,127,.12)); }
 .brand img { width: 34px; height: 34px; }
 .docname { min-width: 0; flex: 1; display: flex; align-items: baseline; gap: 8px; overflow: hidden; }
 .docname b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -424,11 +426,12 @@ td.n { font-variant-numeric: tabular-nums; }
 </svg>
 
 <header class="top">
-  <div class="brand"><img src="/icon.svg" alt=""><span>KurdPDF</span></div>
+  <button class="brand" id="b-home" title="Start page: close all files" aria-label="KurdPDF start page"><img src="/icon.svg" alt=""><span>KurdPDF</span></button>
   <div class="docname" id="docname"><span class="muted wide">Organize pages · convert Kurdish PDFs to text</span></div>
   <div class="actions">
     <button class="btn wide" id="b-open" title="Open PDF (Ctrl+O)"><svg class="i"><use href="#i-open"/></svg><span>Open</span></button>
     <button class="btn wide" id="b-add" title="Add pages from other PDFs" data-need="doc"><svg class="i"><use href="#i-plus"/></svg><span>Add pages</span></button>
+    <button class="btn wide" id="b-close" title="Close all files and go back to the start page" data-need="doc"><svg class="i"><use href="#i-x"/></svg><span>Close</span></button>
     <span class="sep wide"></span>
     <button class="btn icon ghost" id="b-undo" title="Undo (Ctrl+Z)" aria-label="Undo" disabled><svg class="i"><use href="#i-undo"/></svg></button>
     <button class="btn icon ghost" id="b-redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="i"><use href="#i-redo"/></svg></button>
@@ -703,6 +706,14 @@ td.n { font-variant-numeric: tabular-nums; }
       <p class="err" id="pw-error" hidden></p>
     </div>
     <div class="df"><button class="btn" value="cancel">Skip this file</button><button class="btn primary" value="ok">Open</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-close">
+  <form method="dialog">
+    <div class="dh"><h2 id="close-title">Close all files?</h2></div>
+    <div class="db"><p class="hint" id="close-text"></p></div>
+    <div class="df"><button class="btn" value="cancel">Cancel</button><button class="btn primary" value="ok" id="close-ok">Close all</button></div>
   </form>
 </dialog>
 
@@ -1231,16 +1242,32 @@ function insertBlank() {
   const p = {k: newKey(), blank: true, w: Math.round(w * 100) / 100, h: Math.round(h * 100) / 100, rot: 0};
   change(() => { S.pages.splice(at, 0, p); S.sel = new Set([p.k]); S.cur = p.k; }, "Blank page added");
 }
-function closeAll() {
-  const ids = [...S.sources.keys()];
-  S.pages = []; S.sel.clear(); S.cur = null; S.undo = []; S.redo = []; S.result = null; S.job = null; S.name = "document";
-  S.sources.clear();
+function closeAll(keep) {  // a fresh start: no pages, files, history or text result; ``keep`` holds source ids to keep open
+  const ids = [...S.sources.keys()].filter((id) => !(keep && keep.has(id)));
+  S.pages = []; S.sel.clear(); S.cur = null; S.anchor = null; S.undo = []; S.redo = []; S.result = null; S.job = null; S.name = "document";
+  for (const id of ids) S.sources.delete(id);
   for (const u of imgCache.values()) u.then((x) => URL.revokeObjectURL(x)).catch(() => {});
   imgCache.clear();
+  setFixes([]);
+  $("result").hidden = true; $("job-progress").hidden = true;
   $("t-text").hidden = true; showTab("page");
   render();
   for (const id of ids) api(`/api/sources/${id}/close`, {method: "POST"}).catch(() => {});
 }
+function hasWork() { return S.undo.length > 0 || !!S.result || !!S.job; }
+async function confirmClose(next) {  // true when the current document may go; asks only when edits or a result would be lost
+  if (!S.pages.length && !S.sources.size) return true;
+  if (!hasWork()) return true;
+  $("close-title").textContent = next === "open" ? "Open another file?" : "Close all files?";
+  $("close-text").textContent = (next === "open" ? "The current pages will be closed. " : "")
+    + "Page changes that are not saved as a PDF" + (S.result ? " and the text result" : "") + " will be lost. The files on your computer are not changed.";
+  $("close-ok").textContent = next === "open" ? "Close and open" : "Close all";
+  const d = $("d-close");
+  d.returnValue = "";
+  d.showModal();
+  return new Promise((resolve) => { d.addEventListener("close", () => resolve(d.returnValue === "ok"), {once: true}); });
+}
+async function goHome() { if (await confirmClose("home")) closeAll(); }
 
 // ---------------------------------------------------------------- opening files
 async function askPassword(name, wrong) {
@@ -1279,15 +1306,14 @@ async function openFiles(files) {  // -> [{source, name}] for the files that ope
 function pagesOf(src, indexes) {
   return (indexes || src.pages.map((_, i) => i)).map((i) => ({k: newKey(), src: src.id, page: i, rot: 0}));
 }
-async function openAsDocument(files) {
+async function openAsDocument(files) {  // a new document in place of the current one, never merged with it
   const srcs = await openFiles(files);
   if (!srcs.length) return;
-  const had = S.pages.length > 0;
-  change(() => {
-    S.pages = srcs.flatMap((s) => pagesOf(s));
-    S.sel.clear(); S.cur = S.pages[0].k; S.anchor = null;
-    S.name = srcs[0].name.replace(/\.pdf$/i, "") + (srcs.length > 1 ? " +" + (srcs.length - 1) : "");
-  }, had ? "Opened " + srcs.map((s) => s.name).join(", ") : null);
+  closeAll(new Set(srcs.map((s) => s.id)));
+  S.pages = srcs.flatMap((s) => pagesOf(s));
+  S.cur = S.pages[0].k;
+  S.name = srcs[0].name.replace(/\.pdf$/i, "") + (srcs.length > 1 ? " +" + (srcs.length - 1) : "");
+  fixCur(); render();
   thumbsEl.scrollTop = 0;
 }
 async function insertFiles(files, index, rangeText) {
@@ -1308,7 +1334,10 @@ async function insertFiles(files, index, rangeText) {
   const li = liByKey.get(added[0].k); if (li) li.scrollIntoView({block: "nearest"});
 }
 let fileMode = "open";
-function chooseFiles(mode) { fileMode = mode; $("file").value = ""; $("file").click(); }
+async function chooseFiles(mode) {
+  if (mode === "open" && !(await confirmClose("open"))) return;
+  fileMode = mode; $("file").value = ""; $("file").click();
+}
 $("file").addEventListener("change", (e) => {
   const files = Array.from(e.target.files || []);
   if (!files.length) return;
@@ -2289,13 +2318,15 @@ $("b-menu").addEventListener("click", (e) => {
     {text: "KurdPDF on GitHub", icon: "github", run: () => window.open("https://github.com/0xdolan/kurdpdf", "_blank", "noopener")},
     {text: "Documentation and guides", icon: "book", run: () => window.open("https://github.com/0xdolan/kurdpdf/tree/main/docs", "_blank", "noopener")},
     {text: "Report a problem", run: () => window.open("https://github.com/0xdolan/kurdpdf/issues", "_blank", "noopener")},
-    {text: "Close all files", icon: "x", danger: true, run: closeAll, disabled: !has && !S.sources.size},
+    {text: "Close all files", icon: "x", danger: true, run: goHome, disabled: !has && !S.sources.size},
     {label: "KurdPDF " + VERSION + " · runs on this computer only"},
   ]);
 });
 
 // ---------------------------------------------------------------- buttons
 $("b-open").addEventListener("click", () => chooseFiles("open"));
+$("b-close").addEventListener("click", goHome);
+$("b-home").addEventListener("click", goHome);
 $("b-add").addEventListener("click", () => openAdd());
 $("b-undo").addEventListener("click", undo);
 $("b-redo").addEventListener("click", redo);

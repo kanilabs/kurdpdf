@@ -318,6 +318,8 @@ def test_editor_page_markup(server):
     html = data.decode()
     assert "/manifest.webmanifest?token=test-token" in html and "__VERSION__" not in html
     assert ' style="' not in html and " onclick=" not in html  # the CSP blocks inline styles and handlers
+    # Close and the logo go back to the start page; Open replaces the pages instead of adding to them
+    assert 'id="b-close"' in html and 'id="b-home"' in html and 'id="d-close"' in html
 
 
 def test_pages_render_turned(server, three_pages):

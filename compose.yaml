@@ -1,0 +1,12 @@
+# docker compose up, then open the address in the log (docker compose logs kurdpdf).
+services:
+  kurdpdf:
+    image: ghcr.io/kanilabs/kurdpdf:latest
+    # build: .            # use the local source instead of the published image
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - kurdpdf-data:/data   # atlas, word list, tessdata/ and the kept token
+    restart: unless-stopped
+volumes:
+  kurdpdf-data:

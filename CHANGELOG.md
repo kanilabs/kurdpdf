@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Docker image `ghcr.io/kanilabs/kurdpdf` (amd64 and arm64): the web page by default, the whole
+  CLI otherwise, Tesseract with the Arabic and Persian models, user data in the `/data` volume;
+  `compose.yaml`; a Playground page in the documentation.
 - `kurdpdf skill install` installs the ckb-pdf-to-text skill for Claude Code (`~/.claude/skills`)
   and for the agents that read the shared `~/.agents/skills` folder (Codex, Cursor, Gemini CLI,
   GitHub Copilot, OpenCode); `--agent claude|agents` picks one. The skill names every legacy

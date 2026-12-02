@@ -49,6 +49,17 @@ uv add kurdpdf                   # as a library in a uv project (after uv init)
 
 `pipx install kurdpdf` works too. From source: `uv sync`, then `uv run kurdpdf --help`. See [docs/install.md](https://kanilabs.github.io/kurdpdf/install/) for plain virtual environments, the fonts for exported files, and OCR (Tesseract 5 with a Central Kurdish model).
 
+## Playground
+
+The web page (drop a PDF, see its pages beside the text, save it in any format) runs on your computer, in Docker or straight from PyPI:
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 -v kurdpdf-data:/data ghcr.io/kanilabs/kurdpdf
+uvx kurdpdf web
+```
+
+Open the address it prints. The image is also the whole CLI: `docker run --rm -v "$PWD:/work" ghcr.io/kanilabs/kurdpdf book.pdf --format docx`. More in [Playground](https://kanilabs.github.io/kurdpdf/playground/).
+
 ## Use
 
 ```sh
@@ -116,7 +127,7 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 
 **https://kanilabs.github.io/kurdpdf/**
 
-[Install](https://kanilabs.github.io/kurdpdf/install/) · [Usage](https://kanilabs.github.io/kurdpdf/usage/) · [AI agents](https://kanilabs.github.io/kurdpdf/agents/) · [About](https://kanilabs.github.io/kurdpdf/about/) · [Brand](https://kanilabs.github.io/kurdpdf/brand/) · [Launch kit](https://github.com/kanilabs/kurdpdf/blob/main/docs/launch.md) · [Fonts and atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/) · [OCR](https://kanilabs.github.io/kurdpdf/ocr/) · [Architecture](https://kanilabs.github.io/kurdpdf/architecture/) · [Kurdish support checks](https://kanilabs.github.io/kurdpdf/kurdish-support/) · [Development](https://kanilabs.github.io/kurdpdf/development/) · [Changelog](https://kanilabs.github.io/kurdpdf/changelog/) · [Contributing](https://kanilabs.github.io/kurdpdf/contributing/). The full manual: `kurdpdf manual`.
+[Install](https://kanilabs.github.io/kurdpdf/install/) · [Usage](https://kanilabs.github.io/kurdpdf/usage/) · [Playground](https://kanilabs.github.io/kurdpdf/playground/) · [AI agents](https://kanilabs.github.io/kurdpdf/agents/) · [About](https://kanilabs.github.io/kurdpdf/about/) · [Brand](https://kanilabs.github.io/kurdpdf/brand/) · [Launch kit](https://github.com/kanilabs/kurdpdf/blob/main/docs/launch.md) · [Fonts and atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/) · [OCR](https://kanilabs.github.io/kurdpdf/ocr/) · [Architecture](https://kanilabs.github.io/kurdpdf/architecture/) · [Kurdish support checks](https://kanilabs.github.io/kurdpdf/kurdish-support/) · [Development](https://kanilabs.github.io/kurdpdf/development/) · [Changelog](https://kanilabs.github.io/kurdpdf/changelog/) · [Contributing](https://kanilabs.github.io/kurdpdf/contributing/). The full manual: `kurdpdf manual`.
 
 ## Development
 

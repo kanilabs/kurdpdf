@@ -39,6 +39,15 @@ pipx install kurdpdf
 pip install kurdpdf            # inside a virtual environment
 ```
 
+## With Docker
+
+```sh
+docker run --rm -p 127.0.0.1:8765:8765 -v kurdpdf-data:/data ghcr.io/kanilabs/kurdpdf   # web page
+docker run --rm -v "$PWD:/work" ghcr.io/kanilabs/kurdpdf book.pdf --format txt,docx     # command line
+```
+
+Tesseract is included; see [Playground](playground.md) for the word list, atlas and OCR model.
+
 ## From source
 
 ```sh

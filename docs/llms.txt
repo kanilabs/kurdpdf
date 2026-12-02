@@ -8,6 +8,7 @@ Install with `uv tool install kurdpdf` (or `pipx install kurdpdf`). Diagnose a P
 
 - [Install](https://kanilabs.github.io/kurdpdf/install/): uv, pipx, pip, from source, fonts for exported files, optional atlas, word list and OCR model
 - [Usage](https://kanilabs.github.io/kurdpdf/usage/): commands, options, formats, page tools, the local web page, the Python API
+- [Playground](https://kanilabs.github.io/kurdpdf/playground/): run the web page locally with Docker (ghcr.io/kanilabs/kurdpdf) or `uvx kurdpdf web`
 - [Fonts and the glyph atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/): font classes C1 to C6, legacy tables, the atlas, the word list
 - [OCR](https://kanilabs.github.io/kurdpdf/ocr/): Tesseract setup, when OCR runs, measured accuracy
 - [AI agents](https://kanilabs.github.io/kurdpdf/agents/): the skill, where each agent reads it, AGENTS.md

@@ -38,6 +38,10 @@ SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
 NUMBER_MARKS = frozenset(" .,:;/-()%…")  # … : dot leaders of a table of contents
 SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
 QUOTES = frozenset("«»")  # Latin-1 punctuation that Kurdish text uses as itself
+WORD_GLYPH_INK = 0.8  # median ink width (em) of a font's drawn glyphs: one glyph per word above it ...
+WORD_GLYPH_WIDE = 0.3  # ... with this share of them wider than one em
+WORD_GLYPH_MIN = 5  # distinct outlined glyphs drawn before a font can count as a word-glyph font
+BASIC_LETTERS = (0x0621, 0x064A)  # hamza to yeh: every font that writes Arabic letters maps them
 
 
 def _in(cp: int, ranges: tuple[tuple[int, int], ...]) -> bool:
@@ -163,6 +167,28 @@ def reads_as_latin(chars: str) -> bool:
         and flips <= SHARE_FLIPS * letters
         and symbols <= SHARE_SYMBOLS * (letters + symbols)
     )
+
+
+def draws_words(widths: list[float], chars: str, unicodes: set[int]) -> float | None:
+    """The median ink width (em) when the font draws a whole word per glyph, else None.
+
+    Quran page fonts (one font per mushaf page) draw each word of the page as one glyph and give
+    the glyphs presentation-form code points in sequence (U+FB51, U+FB52, ... into the ligatures), so
+    their map names letters the glyphs do not draw (مم نج نح for three words). They map no basic
+    Arabic letter, and their glyphs are as wide as words: the median drawn glyph is 0.9-2.2 em wide
+    in the corpus, against at most 0.6 em in fonts that draw letters. ``widths`` are the ink widths
+    in em of the distinct outlined glyphs drawn, ``unicodes`` the code points of the font's cmap.
+    """
+    if len(widths) < WORD_GLYPH_MIN or any(BASIC_LETTERS[0] <= u <= BASIC_LETTERS[1] for u in unicodes):
+        return None
+    s = text_stats(chars)
+    arabic = s["arabic"] + s["presentation"]
+    if not arabic or s["presentation"] < SHARE_PRESENTATION * arabic:
+        return None
+    ordered = sorted(widths)
+    median = ordered[len(ordered) // 2]
+    wide = sum(w > 1.0 for w in ordered) / len(ordered)
+    return median if median >= WORD_GLYPH_INK and wide >= WORD_GLYPH_WIDE else None
 
 
 def has_symbol_cmap(unicodes: set[int]) -> bool:

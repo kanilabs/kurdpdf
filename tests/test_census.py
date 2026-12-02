@@ -1,7 +1,7 @@
 import pytest
 
 from kurdpdf.model import FontClass
-from kurdpdf.pdf.census import classify_font, has_symbol_cmap
+from kurdpdf.pdf.census import classify_font, draws_words, has_symbol_cmap
 
 
 def cls(chars, name="X", embedded=True, loadable=True, **kw):
@@ -72,3 +72,17 @@ def test_dot_leaders_do_not_make_a_presentation_font_latin():
     assert cls(toc, symbol_cmap=True) == FontClass.C3
     assert cls("The grammar of the language " + "." * 40 + " 7", symbol_cmap=True) == FontClass.LATIN
     assert cls("….. …… " + "." * 30) == FontClass.LATIN  # a font drawing only leaders
+
+
+def test_quran_page_fonts_draw_a_word_per_glyph():
+    # corpus/037, 038: QCF2 page fonts give each word glyph a presentation code in sequence
+    words = "ﱇ ﱈ ﱉ ﱊ ﱋ ﱌ ﭑ ﭒ"
+    no_letters = {0xFB51, 0xFB52, 0xFC47, 0xFC48}
+    widths = [1.6, 2.1, 0.7, 1.3, 0.9, 1.8, 2.4]
+    assert draws_words(widths, words, no_letters) == 1.6
+    assert draws_words([0.92, 0.85, 1.1, 1.3, 0.6, 1.05], words, no_letters)  # QCF2526: shortest words
+    # fonts that draw letters: narrow glyphs, or basic letters in the cmap, or too few glyphs
+    assert draws_words([0.5, 0.6, 0.45, 1.2, 0.3, 0.55], words, no_letters) is None
+    assert draws_words(widths, words, no_letters | {0x0628}) is None
+    assert draws_words(widths[:4], words, no_letters) is None
+    assert draws_words(widths, "abc def", no_letters) is None

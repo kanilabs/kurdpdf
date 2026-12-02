@@ -125,6 +125,16 @@
    "char": "✍",
    "font": "Ali- Arabesque",
    "code": "F042"
+  },
+  "ad9e12d71af5f2a79a6f": {
+   "char": "﴿",
+   "font": "QCF2BSML",
+   "code": "FC61"
+  },
+  "ea693fd763605d8879d3": {
+   "char": "﴾",
+   "font": "QCF2BSML",
+   "code": "FC60"
   }
  }
 }

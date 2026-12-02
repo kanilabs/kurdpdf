@@ -337,6 +337,15 @@ def test_symbol_font_glyphs_read_by_outline():
     assert [(g.chars, g.source) for g in (sign, hand)] == [("ﷺ", "symbol"), ("✍", "symbol")]
 
 
+def test_quran_verse_brackets_read_by_outline_under_a_trusted_map():
+    # corpus/038: QCF2BSML (C3) maps its ornate verse brackets to shadda+vowel ligatures
+    resolver = Resolver(Atlas(), {}, {1: FontContext(1, FontClass.C3, None)})
+    opening = glyph("", 10, source=None, fp="ad9e12d71af5f2a79a6f", unicode="ﱡ")
+    closing = glyph("", 20, source=None, fp="ea693fd763605d8879d3", unicode="ﱠ")
+    resolver.resolve_page([opening, closing])
+    assert [(g.chars, g.source) for g in (opening, closing)] == [("\ufd3f", "symbol"), ("\ufd3e", "symbol")]
+
+
 # -- ordering ------------------------------------------------------------------------------
 
 

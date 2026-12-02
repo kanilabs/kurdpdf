@@ -4,6 +4,10 @@
 
 First release.
 
+- Quran page fonts (King Fahd QCF2, one font per mushaf page) draw a whole word per glyph and map
+  the words to Arabic ligature code points in sequence, so verses came out as `مم نج نح نخ`. They are
+  now recognised by their glyph widths and read like opaque fonts: their lines go to OCR, and with
+  `--ocr never` the junk is left out. The basmala font's ornate verse brackets read ﴿ ﴾.
 - Web page: Close (and a click on the logo) closes every file and goes back to the start page, and
   Open now replaces the current pages instead of adding to them (Add pages still adds). Both ask
   first when there are unsaved page changes or a conversion result.

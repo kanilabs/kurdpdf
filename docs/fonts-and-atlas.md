@@ -14,7 +14,7 @@ cannot.
 | C2 | the map is wrong (U+FFFD, private-use characters, or letters that disagree with the font's own joining forms), but the program loads | the atlas by outline, labels learned from other fonts in the document, the font's own cmap and GSUB, the word list |
 | C3 | Arabic presentation forms, often in visual order | mapped back to base letters; order rebuilt from glyph positions |
 | C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A, Zanest and the Halabja family |
-| C5 | opaque program (MSTT31 fonts, Type 3) | OCR of the lines it covers; driver-downloaded legacy fonts by glyph order (C4) |
+| C5 | opaque program (MSTT31 fonts, Type 3) or one glyph per word (Quran page fonts) | OCR of the lines it covers; driver-downloaded legacy fonts by glyph order (C4) |
 | C6 | no usable program (not embedded, or HarfBuzz cannot load it) | OCR |
 | latin | no Arabic-script text | the map as is |
 | unused | listed but draws nothing | ignored |

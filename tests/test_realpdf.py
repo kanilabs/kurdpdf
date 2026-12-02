@@ -428,6 +428,20 @@ def test_allah_discretionary_ligature_read_from_the_embedded_font():
     assert len(allah) > 100 and all(g.chars == "الله" for g in allah)
 
 
+def test_quran_page_fonts_are_word_glyphs_and_their_brackets_are_read():
+    # corpus/038: QCF2 page fonts draw a word per glyph and map them to ligatures in sequence (مم نج)
+    path = next((REAL_PDFS / "corpus").glob("038_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/038 is not available")
+    doc = KurdPDF(path, ocr="never").extract(pages=[3, 4])
+    qcf = {f.name: f.font_class for f in doc.fonts if f.name.startswith("QCF2") and f.glyphs_used}
+    assert qcf.pop("QCF2BSML") == FontClass.C3  # the basmala font draws the verse brackets
+    assert qcf and set(qcf.values()) == {FontClass.C5}
+    text = "\n".join(p.text for p in doc.pages)
+    assert "﴿" in text and "﴾" in text
+    assert not any(w in text.split() for w in ("مم", "نج", "نح", "نخ"))
+
+
 def test_vowel_marks_of_ali_a_and_shadda_ligatures_are_read():
     # corpus/005: Ali-A spacing harakat (0xE4...) and Traditional Arabic,Bold shadda+kasra (one glyph)
     path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)

@@ -58,7 +58,7 @@ from .ocr import provider as ocr_provider
 from .ocr.preprocess import parse_chain
 from .ocr.run import info as ocr_info
 from .ocr.run import read_lines, read_page
-from .pdf.census import classify_font, has_symbol_cmap, reads_as_latin
+from .pdf.census import classify_font, draws_words, has_symbol_cmap, reads_as_latin
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
 from .text.ambiguity import MIN_HITS, choose_letters, settle
@@ -97,6 +97,21 @@ def _image_share(page: pymupdf.Page) -> tuple[int, float]:
     return len(infos), (covered / area if area else 0.0)
 
 
+def _ink_widths(f: PdfFont) -> list[float]:
+    """Ink widths in em of the distinct outlined glyphs the font draws."""
+    if f.face is None or not f.face.upem:
+        return []
+    widths = []
+    for gid in f.gids:
+        try:
+            ext = f.face.font.get_glyph_extents(gid)
+        except OverflowError, ValueError:
+            continue
+        if ext is not None and ext.width:
+            widths.append(abs(ext.width) / f.face.upem)
+    return widths
+
+
 def _font_info(f: PdfFont) -> FontInfo:
     tag, name = split_subset(f.basefont)
     internal = None
@@ -111,6 +126,12 @@ def _font_info(f: PdfFont) -> FontInfo:
         symbol_cmap=has_symbol_cmap(f.unicodes),
         font_type=f.type,
     )
+    if cls == FontClass.C3 and (ink := draws_words(_ink_widths(f), "".join(f.chars), f.unicodes)):
+        cls = FontClass.C5
+        evidence = (
+            f"each glyph draws a whole word (median ink {ink:.1f} em) and its map gives presentation "
+            "forms in sequence: a Quran page font, whose codes name no letters"
+        )
     if f.load_error and cls not in (FontClass.UNUSED, FontClass.LATIN):
         evidence += f"; {f.load_error}"
     return FontInfo(

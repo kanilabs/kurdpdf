@@ -240,6 +240,11 @@ class Resolver:
 
         # FR-30: ToUnicode, checked against the atlas and the document-local labels.
         if value and trusted:
+            if (sign := symbol_for(g.fingerprint)) and sign != value:
+                # a hand-labelled outline names what is drawn: the Quran basmala font maps its ornate
+                # verse brackets to shadda+vowel ligatures (U+FC60, U+FC61)
+                self._set(g, sign, "symbol", 0.9, "")
+                return
             if entry is not None:
                 if value in entry.chars:
                     # a bracket whose value names the glyph drawn (one glyph id for both directions)

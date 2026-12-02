@@ -455,8 +455,8 @@ td.n { font-variant-numeric: tabular-nums; }
     <button class="btn sun wide" id="b-convert" title="Convert pages to text (Ctrl+Shift+T)" data-need="doc"><svg class="i"><use href="#i-text"/></svg><span>To text</span></button>
     <button class="btn primary wide" id="b-save" title="Save as PDF (Ctrl+S)" data-need="doc"><svg class="i"><use href="#i-save"/></svg><span>Save PDF</span></button>
     <span class="sep wide"></span>
-    <a class="btn icon ghost wide" href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer" title="KurdPDF on GitHub" aria-label="KurdPDF on GitHub"><svg class="i"><use href="#i-github"/></svg></a>
-    <a class="btn icon ghost wide" href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer" title="Documentation" aria-label="Documentation"><svg class="i"><use href="#i-book"/></svg></a>
+    <a class="btn icon ghost wide" href="https://github.com/kanilabs/kurdpdf" target="_blank" rel="noopener noreferrer" title="KurdPDF on GitHub" aria-label="KurdPDF on GitHub"><svg class="i"><use href="#i-github"/></svg></a>
+    <a class="btn icon ghost wide" href="https://github.com/kanilabs/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer" title="Documentation" aria-label="Documentation"><svg class="i"><use href="#i-book"/></svg></a>
     <button class="btn icon ghost" id="b-menu" title="More" aria-label="More" aria-haspopup="menu"><svg class="i"><use href="#i-more"/></svg></button>
   </div>
 </header>
@@ -582,12 +582,12 @@ td.n { font-variant-numeric: tabular-nums; }
         <div><svg class="i"><use href="#i-text"/></svg><span>Convert any pages to TXT, Markdown, Word, LibreOffice, RTF, HTML, LaTeX, EPUB or JSON</span></div>
       </div>
       <nav class="links" aria-label="Project links">
-        <a href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer">GitHub</a>
-        <a href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
-        <a href="https://github.com/0xdolan/kurdpdf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">How to convert</a>
-        <a href="https://github.com/0xdolan/kurdpdf/blob/main/docs/kurdish-support.md" target="_blank" rel="noopener noreferrer">Kurdish rules</a>
-        <a href="https://github.com/0xdolan/kurdpdf/tree/main/.claude/skills" target="_blank" rel="noopener noreferrer">AI skills</a>
-        <a href="https://github.com/0xdolan/kurdpdf/issues" target="_blank" rel="noopener noreferrer">Report a problem</a>
+        <a href="https://github.com/kanilabs/kurdpdf" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/kanilabs/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
+        <a href="https://github.com/kanilabs/kurdpdf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">How to convert</a>
+        <a href="https://github.com/kanilabs/kurdpdf/blob/main/docs/kurdish-support.md" target="_blank" rel="noopener noreferrer">Kurdish rules</a>
+        <a href="https://github.com/kanilabs/kurdpdf/tree/main/.claude/skills" target="_blank" rel="noopener noreferrer">AI skills</a>
+        <a href="https://github.com/kanilabs/kurdpdf/issues" target="_blank" rel="noopener noreferrer">Report a problem</a>
       </nav>
     </div>
   </section>
@@ -595,9 +595,9 @@ td.n { font-variant-numeric: tabular-nums; }
 
 <footer class="foot" id="foot">
   <span>Made with <span class="heart" aria-label="love">❤</span> by <a href="https://github.com/0xdolan" target="_blank" rel="noopener noreferrer">0xdolan</a></span>
-  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/kurdpdf" target="_blank" rel="noopener noreferrer">Source</a>
-  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
-  <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/kurdpdf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">Guide</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/kanilabs/kurdpdf" target="_blank" rel="noopener noreferrer">Source</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/kanilabs/kurdpdf/tree/main/docs" target="_blank" rel="noopener noreferrer">Docs</a>
+  <span aria-hidden="true">·</span><a href="https://github.com/kanilabs/kurdpdf/blob/main/docs/usage.md" target="_blank" rel="noopener noreferrer">Guide</a>
   <span aria-hidden="true">·</span><a href="https://github.com/0xdolan/zimankit" target="_blank" rel="noopener noreferrer">zimankit</a>
   <span aria-hidden="true">·</span><a href="https://github.com/0xdolan" target="_blank" rel="noopener noreferrer">Site</a>
   <span class="grow"></span>
@@ -2449,9 +2449,9 @@ $("b-menu").addEventListener("click", (e) => {
     "-",
     ...(installPrompt ? [{text: "Install the app", icon: "install", run: async () => { installPrompt.prompt(); installPrompt = null; }}] : []),
     {text: "Keyboard shortcuts", icon: "keys", key: "?", run: () => $("d-keys").showModal()},
-    {text: "KurdPDF on GitHub", icon: "github", run: () => window.open("https://github.com/0xdolan/kurdpdf", "_blank", "noopener")},
-    {text: "Documentation and guides", icon: "book", run: () => window.open("https://github.com/0xdolan/kurdpdf/tree/main/docs", "_blank", "noopener")},
-    {text: "Report a problem", run: () => window.open("https://github.com/0xdolan/kurdpdf/issues", "_blank", "noopener")},
+    {text: "KurdPDF on GitHub", icon: "github", run: () => window.open("https://github.com/kanilabs/kurdpdf", "_blank", "noopener")},
+    {text: "Documentation and guides", icon: "book", run: () => window.open("https://github.com/kanilabs/kurdpdf/tree/main/docs", "_blank", "noopener")},
+    {text: "Report a problem", run: () => window.open("https://github.com/kanilabs/kurdpdf/issues", "_blank", "noopener")},
     {text: "Close all files", icon: "x", danger: true, run: goHome, disabled: !has && !S.sources.size},
     {label: "KurdPDF " + VERSION + " · runs on this computer only"},
   ]);

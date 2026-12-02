@@ -174,7 +174,7 @@ def social_card(fonts: Fonts) -> None:
     c.text(
         (80, 560, 1200, 600),
         f'<p class="la" style="font-size:22px;color:{PAPER}">TXT · Markdown · DOCX · ODT · RTF · HTML · '
-        "LaTeX · EPUB · JSON &nbsp;—&nbsp; github.com/0xdolan/kurdpdf</p>",
+        "LaTeX · EPUB · JSON &nbsp;—&nbsp; github.com/kanilabs/kurdpdf</p>",
     )
     c.save("social-card.png")
 
@@ -208,7 +208,7 @@ def square(fonts: Fonts) -> None:
     c.text(
         (60, 920, 1020, 1000),
         f'<p class="la" style="font-size:30px;color:{PAPER};text-align:center">Free and open source · '
-        "works offline<br>github.com/0xdolan/kurdpdf</p>",
+        "works offline<br>github.com/kanilabs/kurdpdf</p>",
     )
     c.save("square-post.png")
 
@@ -228,7 +228,7 @@ def comparison(fonts: Fonts) -> None:
     c.logo((60, 570, 140, 650))
     c.text(
         (160, 590, 1140, 640),
-        f'<p class="la" style="font-size:26px;color:{INK}"><b>KurdPDF</b> · github.com/0xdolan/kurdpdf</p>',
+        f'<p class="la" style="font-size:26px;color:{INK}"><b>KurdPDF</b> · github.com/kanilabs/kurdpdf</p>',
     )
     c.save("before-after.png")
 

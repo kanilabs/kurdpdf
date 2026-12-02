@@ -376,7 +376,7 @@ def test_page_offers_every_format_and_fonts(server):
     html = data.decode()
     for fmt in FORMATS:
         assert f'["{fmt}", ' in html, fmt
-    for needed in ('id="o-sync"', 'id="d-fonts"', '"preset:sahel"', '"preset:manrope"', "github.com/0xdolan/kurdpdf"):
+    for needed in ('id="o-sync"', 'id="d-fonts"', '"preset:sahel"', '"preset:manrope"', "github.com/kanilabs/kurdpdf"):
         assert needed in html, needed
 
 

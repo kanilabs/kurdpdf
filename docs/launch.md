@@ -44,7 +44,7 @@ Attach `assets/social-card.png` to link posts and `assets/square-post.png` or
 > Copy text from a Kurdish PDF and get †òÔð ØíŠ†ñ instead of دەقی کوردی?
 > KurdPDF reads the glyphs themselves and gives back real Unicode Sorani: TXT, Word, LibreOffice,
 > Markdown, EPUB, LaTeX and more. Free, open source, works offline.
-> https://github.com/0xdolan/kurdpdf
+> https://github.com/kanilabs/kurdpdf
 
 **X / Telegram / Facebook (Kurdish)**
 
@@ -52,7 +52,7 @@ Attach `assets/social-card.png` to link posts and `assets/square-post.png` or
 > وەک †òÔð ØíŠ†ñ دەبینیت؟
 > KurdPDF شێوەی پیتەکان خۆیان دەخوێنێتەوە و دەقی کوردیی یونیکۆدی دروست دەداتەوە: TXT، Word،
 > LibreOffice، Markdown، EPUB و زیاتر. بەخۆڕایی، سەرچاوەکراوە و بێ ئینتەرنێت کار دەکات.
-> https://github.com/0xdolan/kurdpdf
+> https://github.com/kanilabs/kurdpdf
 
 **LinkedIn (English)**
 
@@ -66,7 +66,7 @@ Attach `assets/social-card.png` to link posts and `assets/square-post.png` or
 > computer, as a command-line tool or a local web page.
 >
 > If you work with Kurdish books, archives or corpora, try it and tell me which PDFs still fail.
-> https://github.com/0xdolan/kurdpdf
+> https://github.com/kanilabs/kurdpdf
 
 **Show HN / Reddit (r/kurdistan, r/linguistics, r/Python)**
 

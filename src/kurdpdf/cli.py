@@ -629,7 +629,7 @@ install:
 more help:
   kurdpdf help <command> [<action>]               # e.g. kurdpdf help pages split
   kurdpdf manual                                  # the full manual
-  docs: https://github.com/0xdolan/kurdpdf/tree/main/docs
+  docs: https://github.com/kanilabs/kurdpdf/tree/main/docs
 
 """
 

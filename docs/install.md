@@ -42,7 +42,7 @@ pip install kurdpdf            # inside a virtual environment
 ## From source
 
 ```sh
-git clone https://github.com/0xdolan/kurdpdf.git && cd kurdpdf
+git clone https://github.com/kanilabs/kurdpdf.git && cd kurdpdf
 uv sync                      # creates .venv with the locked versions and the dev tools
 uv run kurdpdf --help
 uv run pytest                # tests

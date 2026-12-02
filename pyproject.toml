@@ -32,10 +32,10 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/0xdolan/kurdpdf"
-Documentation = "https://github.com/0xdolan/kurdpdf/tree/main/docs"
-Issues = "https://github.com/0xdolan/kurdpdf/issues"
-Changelog = "https://github.com/0xdolan/kurdpdf/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/kanilabs/kurdpdf"
+Documentation = "https://github.com/kanilabs/kurdpdf/tree/main/docs"
+Issues = "https://github.com/kanilabs/kurdpdf/issues"
+Changelog = "https://github.com/kanilabs/kurdpdf/blob/main/CHANGELOG.md"
 
 [project.scripts]
 kurdpdf = "kurdpdf.cli:main"

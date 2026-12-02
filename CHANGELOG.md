@@ -1,9 +1,11 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-01)
 
 First release.
 
+- Documentation site at https://kanilabs.github.io/kurdpdf/; CI on every push and pull request;
+  releases published to PyPI from GitHub Actions with trusted publishing.
 - Ali-K fonts written with an Arabic map that is right for most letters are read through the Ali-K
   table when the word list knows more of that reading (کۆکراوەی, نووسراوە, دڵخۆشن instead of
   کۆکساوەی, نووضساوە, دلَخۆشٔ); their brackets keep the map's direction.

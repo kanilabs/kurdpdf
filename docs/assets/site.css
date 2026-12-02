@@ -1,0 +1,14 @@
+/* KurdPDF colours (brand.md): green, with sun yellow only on dark backgrounds (it fails contrast on paper) */
+:root > * {
+  --md-primary-fg-color: #1d4a2e;
+  --md-primary-fg-color--light: #2c6b44;
+  --md-primary-fg-color--dark: #12321f;
+}
+[data-md-color-scheme="default"] {
+  --md-accent-fg-color: #2c6b44;
+  --md-typeset-a-color: #1d4a2e;
+}
+[data-md-color-scheme="slate"] {
+  --md-accent-fg-color: #febd11;
+  --md-typeset-a-color: #8fd1a6;
+}

@@ -1,7 +1,10 @@
-<p align="center"><img src="docs/assets/banner.png" alt="KurdPDF: correct Central Kurdish text from any PDF" width="800"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/kanilabs/kurdpdf/main/docs/assets/banner.png" alt="KurdPDF: correct Central Kurdish text from any PDF" width="800"></p>
 
 <p align="center">
-<a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1D4A2E"></a>
+<a href="https://github.com/kanilabs/kurdpdf/blob/main/LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-1D4A2E"></a>
+<a href="https://pypi.org/project/kurdpdf/"><img alt="PyPI" src="https://img.shields.io/pypi/v/kurdpdf?color=1D4A2E"></a>
+<a href="https://github.com/kanilabs/kurdpdf/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/kanilabs/kurdpdf/actions/workflows/ci.yml/badge.svg"></a>
+<a href="https://kanilabs.github.io/kurdpdf/"><img alt="Docs" src="https://img.shields.io/badge/docs-kanilabs.github.io-1D4A2E"></a>
 <img alt="Python 3.14+" src="https://img.shields.io/badge/python-3.14%2B-1D4A2E">
 <img alt="Runs offline" src="https://img.shields.io/badge/runs-offline-FEBD11">
 </p>
@@ -12,7 +15,7 @@ Get correct Central Kurdish (Sorani, `ckb`) text out of PDFs. · دەقی کور
 
 Copying text from many Kurdish PDFs gives Latin gibberish (`†òÔð ØíŠ†ñ` instead of `دەقی کوردی`), reversed or disconnected letters, or empty boxes. The cause is the fonts: legacy Latin-mapped fonts (Ali-K, Ali-A and others), presentation-form text, broken ToUnicode maps, opaque Type 3 fonts, and scanned pages. KurdPDF inspects every font in the PDF, identifies glyphs by their outlines with HarfBuzz, and picks the right way to recover each one. Everything runs on your computer.
 
-<p align="center"><img src="docs/assets/before-after.png" alt="Copied from the PDF: Latin gibberish. Read by KurdPDF: دەقی کوردی دروست" width="600"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/kanilabs/kurdpdf/main/docs/assets/before-after.png" alt="Copied from the PDF: Latin gibberish. Read by KurdPDF: دەقی کوردی دروست" width="600"></p>
 
 ## Features
 
@@ -36,7 +39,7 @@ uvx kurdpdf book.pdf             # or run it once without installing
 uv add kurdpdf                   # as a library in a uv project (after uv init)
 ```
 
-`pipx install kurdpdf` works too. From source: `uv sync`, then `uv run kurdpdf --help`. See [docs/install.md](docs/install.md) for plain virtual environments, the fonts for exported files, and OCR (Tesseract 5 with a Central Kurdish model).
+`pipx install kurdpdf` works too. From source: `uv sync`, then `uv run kurdpdf --help`. See [docs/install.md](https://kanilabs.github.io/kurdpdf/install/) for plain virtual environments, the fonts for exported files, and OCR (Tesseract 5 with a Central Kurdish model).
 
 ## Use
 
@@ -74,13 +77,13 @@ print(doc.pages[0].best_text())
 | C5 | Opaque font program (MSTT31, Type 3) |
 | C6 | Font not embedded or not loadable |
 
-Scanned pages are reported as page method `no-text` and read by OCR when Tesseract is installed. Details in [docs/fonts-and-atlas.md](docs/fonts-and-atlas.md).
+Scanned pages are reported as page method `no-text` and read by OCR when Tesseract is installed. Details in [docs/fonts-and-atlas.md](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/).
 
 ## Known limits
 
 - Without an atlas built from fonts like the ones in your PDFs, broken text layers (C2) can only be partly recovered.
 - Legacy families other than Ali-K, Ali-A, Zanest and the Halabja family (Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin) are not read yet.
-- OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](docs/ocr.md).
+- OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](https://kanilabs.github.io/kurdpdf/ocr/).
 - Tables without ruling lines are read as lines, row by row; tables printed sideways are not recognised.
 
 ## Roadmap
@@ -90,7 +93,9 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 
 ## Documentation
 
-[Install](docs/install.md) · [Usage](docs/usage.md) · [Brand](docs/brand.md) · [Launch kit](docs/launch.md) · [Fonts and atlas](docs/fonts-and-atlas.md) · [OCR](docs/ocr.md) · [Architecture](docs/architecture.md) · [Kurdish support checks](docs/kurdish-support.md) · [Development](docs/development.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md). The full manual: `kurdpdf manual`.
+**https://kanilabs.github.io/kurdpdf/**
+
+[Install](https://kanilabs.github.io/kurdpdf/install/) · [Usage](https://kanilabs.github.io/kurdpdf/usage/) · [Brand](https://github.com/kanilabs/kurdpdf/blob/main/docs/brand.md) · [Launch kit](https://github.com/kanilabs/kurdpdf/blob/main/docs/launch.md) · [Fonts and atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/) · [OCR](https://kanilabs.github.io/kurdpdf/ocr/) · [Architecture](https://kanilabs.github.io/kurdpdf/architecture/) · [Kurdish support checks](https://kanilabs.github.io/kurdpdf/kurdish-support/) · [Development](https://kanilabs.github.io/kurdpdf/development/) · [Changelog](https://kanilabs.github.io/kurdpdf/changelog/) · [Contributing](https://kanilabs.github.io/kurdpdf/contributing/). The full manual: `kurdpdf manual`.
 
 ## Development
 
@@ -100,7 +105,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-Test PDFs are generated at test time. Real sample PDFs and fonts are kept locally and never committed. See [AGENTS.md](AGENTS.md).
+Test PDFs are generated at test time. Real sample PDFs and fonts are kept locally and never committed. See [AGENTS.md](https://github.com/kanilabs/kurdpdf/blob/main/AGENTS.md).
 
 ## Related
 
@@ -108,4 +113,4 @@ Test PDFs are generated at test time. Real sample PDFs and fonts are kept locall
 
 ## License
 
-GPL-3.0-or-later; see [LICENSE](LICENSE). PyMuPDF is AGPL-3.0: running KurdPDF as a network service also means meeting the AGPL terms for PyMuPDF.
+GPL-3.0-or-later; see [LICENSE](https://github.com/kanilabs/kurdpdf/blob/main/LICENSE). PyMuPDF is AGPL-3.0: running KurdPDF as a network service also means meeting the AGPL terms for PyMuPDF.

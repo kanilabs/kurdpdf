@@ -10,7 +10,7 @@ right to share it.
 
 ## Changing the code
 
-1. Read [docs/architecture.md](docs/architecture.md) and [docs/development.md](docs/development.md).
+1. Read [Architecture](https://kanilabs.github.io/kurdpdf/architecture/) and [Development](https://kanilabs.github.io/kurdpdf/development/).
 2. Set up with `uv sync`.
 3. Add a test for every bug fix and every new font case. Tests generate their PDFs; never commit
    PDFs, fonts, OCR models or anything under `temp/`.

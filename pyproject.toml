@@ -33,9 +33,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://github.com/kanilabs/kurdpdf"
-Documentation = "https://github.com/kanilabs/kurdpdf/tree/main/docs"
+Documentation = "https://kanilabs.github.io/kurdpdf/"
 Issues = "https://github.com/kanilabs/kurdpdf/issues"
-Changelog = "https://github.com/kanilabs/kurdpdf/blob/main/CHANGELOG.md"
+Changelog = "https://kanilabs.github.io/kurdpdf/changelog/"
 
 [project.scripts]
 kurdpdf = "kurdpdf.cli:main"
@@ -54,6 +54,9 @@ dev = [
     "jsonschema>=4,<5",
     "pytest>=8,<10",
     "ruff>=0.13,<1",
+]
+docs = [
+    "zensical>=0.1.4,<0.2",
 ]
 
 [tool.pytest.ini_options]

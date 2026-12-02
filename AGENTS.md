@@ -168,6 +168,8 @@ tests/                   pytest; fixtures generated at runtime
 scripts/kurdpdf-review   start/stop the review dashboard as a systemd user service
 scripts/brand-images.py  renders docs/assets/ (logo, banner, social card, posts; Sahel and Manrope)
 contrib/systemd/         unit templates the script fills in
+.github/workflows/       ci.yml (ruff, pytest, docs build), pages.yml (docs site), release.yml (PyPI, trusted publishing)
+mkdocs.yml               documentation site (Zensical) from docs/
 temp/                    local research workspace (gitignored): fonts/, spikes/, data/, README.md
 ```
 

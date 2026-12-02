@@ -53,9 +53,29 @@ New legacy fonts are covered in [fonts-and-atlas.md](fonts-and-atlas.md).
 
 ## Releasing
 
-1. Update `version` in `pyproject.toml` and the `CHANGELOG.md` entry.
-2. Run the checks above, then `uv build`.
-3. Check the wheel: `unzip -l dist/kurdpdf-*.whl` should list `kurdpdf/data/` (schema and legacy
-   tables) and `kurdpdf/manual.md`, and no fonts, PDFs or atlas.
-4. Install it in a clean environment and run `kurdpdf --version` and a conversion.
-5. Tag the release and publish with `uv publish`.
+Releases go to PyPI from GitHub Actions with trusted publishing (`.github/workflows/release.yml`);
+no token is stored anywhere. The PyPI project trusts that workflow in the `pypi` environment, and
+TestPyPI the same workflow in the `testpypi` environment.
+
+1. Update `version` in `pyproject.toml` (`uv version 0.2.0`) and date the `CHANGELOG.md` entry.
+2. Run the checks above and `uv run --only-group docs zensical build --strict`.
+3. Optional dry run: run the Release workflow by hand (Actions > Release > Run workflow); it builds,
+   checks the wheel and uploads to TestPyPI.
+4. Commit, then tag and push: `git tag -a v0.2.0 -m "KurdPDF 0.2.0"` and `git push origin main v0.2.0`.
+5. Publish the release: `gh release create v0.2.0 --title "KurdPDF 0.2.0" --notes-file notes.md`
+   with the changelog entry as notes. The workflow checks that the tag matches the version, builds,
+   checks that the wheel holds `kurdpdf/data/` and `manual.md` and no fonts, PDFs or atlas, runs
+   `kurdpdf --version` from it, uploads to PyPI and attaches the wheel and sdist to the release.
+
+A version on PyPI can never be uploaded again; fix a broken release with a new version.
+
+## Documentation site
+
+The site at https://kanilabs.github.io/kurdpdf/ is built with [Zensical](https://zensical.org)
+from `docs/` and `mkdocs.yml` and deployed by `.github/workflows/pages.yml` on every push to `main`
+that touches the docs. `CHANGELOG.md` and `CONTRIBUTING.md` are included as pages; `brand.md` and
+`launch.md` stay in the repository only. Preview locally:
+
+```sh
+uv run --only-group docs zensical serve     # http://127.0.0.1:8000, rebuilds on save
+```

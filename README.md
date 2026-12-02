@@ -51,9 +51,9 @@ uv add kurdpdf                   # as a library in a uv project (after uv init)
 
 ## Playground
 
-**[Try it in your browser](https://kanilabs.github.io/kurdpdf/try/)**: drop a PDF, read the Kurdish text, download it in any format. KurdPDF runs inside the page, so the PDF is never uploaded (no OCR there).
+**[Try it in your browser](https://kanilabs.github.io/kurdpdf/try/)**: the same page as `kurdpdf web` (page editor, reader, Save as… in every format), with KurdPDF running inside the page, so the PDF is never uploaded (no OCR there).
 
-The full web page (page images beside the text, page editor, OCR) runs on your computer, in Docker or straight from PyPI:
+With OCR, your glyph atlas and word list, the page runs on your computer, in Docker or straight from PyPI:
 
 ```sh
 docker run --rm -p 127.0.0.1:8765:8765 -v kurdpdf-data:/data ghcr.io/kanilabs/kurdpdf

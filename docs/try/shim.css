@@ -1,0 +1,15 @@
+/* The playground's engine status, over the page of kurdpdf web. */
+.engine {
+  position: fixed; z-index: 1000; right: 16px; bottom: 44px; max-width: min(440px, calc(100vw - 32px));
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px;
+  background: #1d4a2e; color: #fff; font: 14px/1.4 "Manrope", system-ui, sans-serif;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+}
+.engine.bad { background: #8c1d18; }
+.engine-spin {
+  flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, .35); border-top-color: #febd11; animation: engine-spin 0.9s linear infinite;
+}
+.engine.done .engine-spin, .engine.bad .engine-spin { animation: none; border-color: #febd11; }
+@keyframes engine-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .engine-spin { animation: none; } }

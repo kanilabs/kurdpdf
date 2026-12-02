@@ -1,4 +1,5 @@
-/* KurdPDF in a Web Worker: loads Pyodide, the KurdPDF bundle and its wheels, then answers the page. */
+/* The playground's engine: Pyodide with KurdPDF in a Web Worker, answering the page's API calls
+   through kurdpdf.web's own request handler (playground.py). */
 "use strict";
 
 let py = null;
@@ -16,20 +17,20 @@ async function fetchBytes(url) {
 
 async function init() {
   const manifest = await (await fetch("manifest.json", { cache: "no-cache" })).json();
-  post("stage", { text: "Loading Python…" });
+  post("stage", { text: "Loading Python", step: 1 });
   const base = `https://cdn.jsdelivr.net/pyodide/v${manifest.pyodide}/full/`;
   importScripts(base + "pyodide.js");
   py = await loadPyodide({ indexURL: base });
-  post("stage", { text: "Loading PyMuPDF…" });
+  post("stage", { text: "Loading PyMuPDF", step: 2 });
   await py.loadPackage(manifest.packages);
-  post("stage", { text: "Loading HarfBuzz and zimankit…" });
+  post("stage", { text: "Loading HarfBuzz and zimankit", step: 3 });
   const micropip = py.pyimport("micropip");
   for (const path of manifest.wheels) {
     const name = path.split("/").pop();
     py.FS.writeFile("/tmp/" + name, await fetchBytes(path));
     await micropip.install("emfs:/tmp/" + name, { deps: false });
   }
-  post("stage", { text: "Loading KurdPDF…" });
+  post("stage", { text: "Loading KurdPDF", step: 4 });
   py.FS.writeFile("/tmp/kurdpdf.zip", await fetchBytes(manifest.bundle));
   py.FS.writeFile("/tmp/playground.py", await fetchBytes("playground.py"));
   await py.runPythonAsync(`
@@ -40,63 +41,39 @@ sys.path.insert(0, "/tmp")
 import playground
 `);
   api = py.pyimport("playground");
+  api.set_hooks((id, state, done, total) => post("job", { id, state, done, total }));
   post("ready", { version: manifest.version, commit: manifest.commit });
 }
 
-const handlers = {
-  async open({ bytes, password }) {
-    py.FS.writeFile("/tmp/input.pdf", new Uint8Array(bytes));
-    return JSON.parse(api.open_pdf(password || ""));
-  },
-  async wordlist({ bytes, name }) {
-    if (!bytes) {
-      api.clear_wordlist();
-      return {};
-    }
-    const safe = name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-80) || "wordlist.tsv";
-    const path = "/tmp/wordlist-" + safe;
-    py.FS.writeFile(path, new Uint8Array(bytes));
-    try {
-      return JSON.parse(api.set_wordlist(path));
-    } finally {
-      py.FS.unlink(path);
-    }
-  },
-  async convert({ pages, password, language, tables, orthography }) {
-    const progress = (done, total) => post("progress", { done, total });
-    const list = pages ? py.toPy(pages) : null;
-    try {
-      return JSON.parse(api.convert(list, password || "", language, tables, orthography, progress));
-    } finally {
-      if (list) list.destroy();
-    }
-  },
-  async texts({ swap }) {
-    return JSON.parse(api.texts(swap));
-  },
-  async save({ format, layer, furniture, separators, swap }) {
-    const out = api.save(format, layer, furniture, separators, swap);
-    const bytes = out.toJs();
-    out.destroy();
-    return { bytes };
-  },
-};
+function lastLine(err) {
+  const message = String(err && err.message ? err.message : err);
+  return message.trim().split("\n").filter(Boolean).pop() || message;
+}
 
 self.onmessage = async (event) => {
-  const { id, type, ...data } = event.data;
-  try {
-    if (type === "init") {
+  const { id, type, method, path, headers, body } = event.data;
+  if (type === "init") {
+    try {
       await init();
-      return;
+    } catch (err) {
+      post("failed", { error: lastLine(err) });
     }
-    const result = await handlers[type](data);
-    const transfer = result && result.bytes ? [result.bytes.buffer] : [];
-    post("reply", { id, result }, transfer);
+    return;
+  }
+  let reply;
+  try {
+    const out = api.request(method, path, JSON.stringify(headers || {}), body ? new Uint8Array(body) : undefined);
+    const [status, head, bytes] = out.toJs();
+    out.destroy();
+    reply = { id, status, headers: JSON.parse(head), body: bytes };
   } catch (err) {
-    const message = String(err && err.message ? err.message : err);
-    // a Python traceback: show its last line
-    const last = message.trim().split("\n").filter(Boolean).pop() || message;
-    if (type === "init") post("failed", { error: last });
-    else post("reply", { id, error: last });
+    const text = JSON.stringify({ error: lastLine(err) });
+    reply = { id, status: 500, headers: { "Content-Type": "application/json" }, body: new TextEncoder().encode(text) };
+  }
+  post("reply", reply, [reply.body.buffer]);
+  try {
+    api.run_pending(); // a conversion the request queued; the page sees its progress through "job"
+  } catch (err) {
+    post("job", { id: "", state: "failed", done: 0, total: 0, error: lastLine(err) });
   }
 };

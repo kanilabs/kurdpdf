@@ -4,29 +4,29 @@
 
 [Open the playground](try/index.html){ .md-button .md-button--primary }
 
-Drop a PDF and read its Kurdish text, then copy it or download it as TXT, Markdown, DOCX, ODT,
-RTF, HTML, LaTeX, EPUB or JSON. KurdPDF runs inside the page (Python compiled to WebAssembly
-with [Pyodide](https://pyodide.org), PyMuPDF and HarfBuzz), so **the PDF never leaves your
-computer**: nothing is uploaded. The first visit downloads the engine, about 30 MB; the browser
-keeps it for later visits.
+The playground is the web page of `kurdpdf web` itself: the same page editor (reorder, rotate,
+duplicate, merge pages from several PDFs, blank pages), the same converter with page images beside
+the text, fix checking, fonts and every export (PDF, a PDF per page, PNG or JPG pages, and the
+text as TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON). KurdPDF runs inside the page
+(Python compiled to WebAssembly with [Pyodide](https://pyodide.org), PyMuPDF and HarfBuzz), so
+**the PDF never leaves your computer**: nothing is uploaded. The first visit downloads the engine,
+about 30 MB; the browser keeps it for later visits.
 
 It reads what the installed KurdPDF reads (Unicode fonts, broken maps, presentation forms, legacy
 fonts such as Ali-K, Ali-A, Zanest and the Halabja family) with two differences:
 
 - **No OCR.** Tesseract does not run in a browser, so scanned pages come out empty. Use the
   local web page below or the command line for those.
-- **No glyph atlas.** PDFs whose fonts need the atlas (class C2) read worse than in an install
-  with one. A word list helps with look-alike letters: choose your word list file (any format
-  `kurdpdf lexicon import` reads) in the page; it stays in the browser too.
+- **No glyph atlas or word list.** PDFs whose fonts need the atlas (class C2) read worse than
+  in an install with them.
 
-Large books take a while: the page starts with the first 20 pages, and any range can be typed.
-The playground runs the current `main` branch.
+The playground is rebuilt from the current `main` branch, page and all, so it always matches
+`kurdpdf web`.
 
 ## The local web page
 
-KurdPDF's own web page does more: page images beside the text with synced scrolling, a page
-editor (reorder, rotate, merge), checking each spelling fix, and OCR. It runs on your computer
-too. Start it in one of three ways.
+The same page served by KurdPDF on your computer adds OCR, your glyph atlas and word list, and
+fonts installed on the computer. Start it in one of three ways.
 
 ### With Docker
 

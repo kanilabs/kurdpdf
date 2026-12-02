@@ -13,9 +13,10 @@
 - The repository carries both skills in `.agents/skills/` as well as `.claude/skills/`.
 - Documentation: an About page (the story, the name, the logo and its colours), the brand guide,
   an AI agents page, and `llms.txt` at the site root.
-- An in-browser playground on the documentation site (`/try/`): KurdPDF runs in Pyodide, the PDF
-  never leaves the computer, and the text downloads in all nine formats (no OCR, no atlas);
-  `scripts/playground-bundle.py` builds its bundle in the Docs workflow.
+- An in-browser playground on the documentation site (`/try/`): the page of `kurdpdf web` itself,
+  its API answered by `kurdpdf.web`'s own handler running in Pyodide, so the PDF never leaves the
+  computer (no OCR, no atlas or word list); `scripts/playground-bundle.py` builds it from
+  `web/index.html` in the Docs workflow and fails when a page change breaks it.
 - The documentation site sets left-to-right text in Manrope and Kurdish text in Sahel (loaded
   from jsDelivr for the Arabic-script ranges); the brand images were rendered again in Manrope.
 

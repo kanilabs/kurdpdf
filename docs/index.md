@@ -51,7 +51,7 @@ print(doc.pages[0].best_text())
 ## Where next
 
 - [Install](install.md): uv, pipx or a plain virtual environment, fonts for exported files, OCR.
-- [Playground](playground.md): [convert a PDF in your browser](try/index.html), nothing uploaded; or the full web page in Docker (`docker run -p 127.0.0.1:8765:8765 ghcr.io/kanilabs/kurdpdf`) or with `uvx kurdpdf web`.
+- [Playground](playground.md): [the `kurdpdf web` page in your browser](try/index.html), nothing uploaded; or the same page with OCR in Docker (`docker run -p 127.0.0.1:8765:8765 ghcr.io/kanilabs/kurdpdf`) or with `uvx kurdpdf web`.
 - [Usage](usage.md): converting, page tools, batches, the web page, glyph review, Python.
 - [Fonts and the glyph atlas](fonts-and-atlas.md): the font classes and how each is recovered.
 - [AI agents](agents.md): the ckb-pdf-to-text skill for Claude Code, Codex, Cursor, Gemini CLI and Copilot.

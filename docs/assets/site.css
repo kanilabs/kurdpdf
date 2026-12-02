@@ -12,3 +12,24 @@
   --md-accent-fg-color: #febd11;
   --md-typeset-a-color: #8fd1a6;
 }
+
+/* Type (brand.md): Manrope for left-to-right text, Sahel for right-to-left text. Sahel covers only
+   the Arabic-script ranges, so the browser takes it for Kurdish letters and Manrope for the rest. */
+@font-face {
+  font-family: "Sahel";
+  src: url("https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/Sahel.woff2") format("woff2");
+  font-weight: 100 500;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+@font-face {
+  font-family: "Sahel";
+  src: url("https://cdn.jsdelivr.net/gh/rastikerdar/sahel-font@v3.4.0/dist/Sahel-Bold.woff2") format("woff2");
+  font-weight: 600 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+FB50-FDFF, U+FE70-FEFF, U+200C-200F;
+}
+:root {
+  --md-text-font: "Sahel", "Manrope";
+  --md-code-font: "JetBrains Mono", "Sahel";
+}

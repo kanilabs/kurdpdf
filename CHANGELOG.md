@@ -13,6 +13,8 @@
 - The repository carries both skills in `.agents/skills/` as well as `.claude/skills/`.
 - Documentation: an About page (the story, the name, the logo and its colours), the brand guide,
   an AI agents page, and `llms.txt` at the site root.
+- The documentation site sets left-to-right text in Manrope and Kurdish text in Sahel (loaded
+  from jsDelivr for the Arabic-script ranges); the brand images were rendered again in Manrope.
 
 ## 0.1.0 (2026-12-01)
 

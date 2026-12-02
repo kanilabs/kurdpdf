@@ -34,6 +34,9 @@ theme:
   name: material
   logo: assets/logo.svg
   favicon: assets/logo.svg
+  font:
+    text: Manrope        # Latin text; Arabic-script text takes Sahel (assets/site.css)
+    code: JetBrains Mono
   icon:
     repo: fontawesome/brands/github
   palette:

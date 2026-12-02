@@ -1,6 +1,6 @@
 # Brand
 
-How KurdPDF looks and sounds. The images in [assets/](assets/) are made by
+How KurdPDF looks and sounds. The images in `docs/assets/` are made by
 `uv run python scripts/brand-images.py`; change the script, not the PNGs.
 
 ## Name

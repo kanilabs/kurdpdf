@@ -17,6 +17,14 @@ Copying text from many Kurdish PDFs gives Latin gibberish (`†òÔð ØíŠ†�
 
 <p align="center"><img src="https://raw.githubusercontent.com/kanilabs/kurdpdf/main/docs/assets/before-after.png" alt="Copied from the PDF: Latin gibberish. Read by KurdPDF: دەقی کوردی دروست" width="600"></p>
 
+## The story
+
+<img src="https://raw.githubusercontent.com/kanilabs/kurdpdf/main/docs/assets/logo.svg" alt="KurdPDF logo" width="96" align="right">
+
+Thousands of Kurdish books, theses, newspapers and school books exist only as PDFs whose text cannot be copied, searched, read aloud or used to build language tools, so people retype whole books by hand. KurdPDF reads what the PDF draws, not what it claims, and gives the text back as real Unicode Kurdish, on your own computer.
+
+The logo is a dark green page, open at the top, with a sun-yellow spike rising out of it: text lifted out of a PDF, whole. More on the name, the logo and its colours on the [About](https://kanilabs.github.io/kurdpdf/about/) page and in the [brand guide](https://kanilabs.github.io/kurdpdf/brand/).
+
 ## Features
 
 - **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family: Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin), wrong or missing ToUnicode maps, private-use and glyph-order maps, presentation forms in visual order, separate dot and mark glyphs, Windows printer-driver fonts, and scanned pages (OCR with Tesseract). Fonts are identified by glyph outlines, never by name.
@@ -66,6 +74,19 @@ for font in doc.fonts:
 print(doc.pages[0].best_text())
 ```
 
+## For AI agents
+
+KurdPDF ships an [Agent Skills](https://agentskills.io) skill, **ckb-pdf-to-text**, that teaches an agent to diagnose a Kurdish PDF, pick the right recovery for each font class, convert it and check the result.
+
+```sh
+kurdpdf skill install              # Claude Code (~/.claude/skills) and the shared ~/.agents/skills
+                                   # read by Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode
+kurdpdf skill install --project    # into this project only
+kurdpdf skill install --to DIR     # any other agent's skills folder
+```
+
+Agents working on this repository read [AGENTS.md](https://github.com/kanilabs/kurdpdf/blob/main/AGENTS.md), and find both skills (ckb-pdf-to-text and the kurdpdf-dev workflow) in `.agents/skills/` and `.claude/skills/`. The documentation has an index for language models at [llms.txt](https://kanilabs.github.io/kurdpdf/llms.txt). Details: [AI agents](https://kanilabs.github.io/kurdpdf/agents/).
+
 ## Font classes
 
 | Class | Meaning |
@@ -95,7 +116,7 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 
 **https://kanilabs.github.io/kurdpdf/**
 
-[Install](https://kanilabs.github.io/kurdpdf/install/) · [Usage](https://kanilabs.github.io/kurdpdf/usage/) · [Brand](https://github.com/kanilabs/kurdpdf/blob/main/docs/brand.md) · [Launch kit](https://github.com/kanilabs/kurdpdf/blob/main/docs/launch.md) · [Fonts and atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/) · [OCR](https://kanilabs.github.io/kurdpdf/ocr/) · [Architecture](https://kanilabs.github.io/kurdpdf/architecture/) · [Kurdish support checks](https://kanilabs.github.io/kurdpdf/kurdish-support/) · [Development](https://kanilabs.github.io/kurdpdf/development/) · [Changelog](https://kanilabs.github.io/kurdpdf/changelog/) · [Contributing](https://kanilabs.github.io/kurdpdf/contributing/). The full manual: `kurdpdf manual`.
+[Install](https://kanilabs.github.io/kurdpdf/install/) · [Usage](https://kanilabs.github.io/kurdpdf/usage/) · [AI agents](https://kanilabs.github.io/kurdpdf/agents/) · [About](https://kanilabs.github.io/kurdpdf/about/) · [Brand](https://kanilabs.github.io/kurdpdf/brand/) · [Launch kit](https://github.com/kanilabs/kurdpdf/blob/main/docs/launch.md) · [Fonts and atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/) · [OCR](https://kanilabs.github.io/kurdpdf/ocr/) · [Architecture](https://kanilabs.github.io/kurdpdf/architecture/) · [Kurdish support checks](https://kanilabs.github.io/kurdpdf/kurdish-support/) · [Development](https://kanilabs.github.io/kurdpdf/development/) · [Changelog](https://kanilabs.github.io/kurdpdf/changelog/) · [Contributing](https://kanilabs.github.io/kurdpdf/contributing/). The full manual: `kurdpdf manual`.
 
 ## Development
 

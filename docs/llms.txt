@@ -1,0 +1,26 @@
+# KurdPDF
+
+> KurdPDF converts Central Kurdish (Sorani, ckb) PDF text to TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB and JSON. It reads what the PDF draws, not what it claims: it classifies every font, identifies glyphs by their outlines with HarfBuzz, and recovers real Unicode Kurdish from legacy Latin-mapped fonts (Ali-K, Ali-A, Zanest, Halabja family), broken ToUnicode maps, presentation forms and scanned pages (Tesseract OCR). Python 3.14+, command line `kurdpdf` and library `from kurdpdf import KurdPDF`, GPL-3.0-or-later, runs offline.
+
+Install with `uv tool install kurdpdf` (or `pipx install kurdpdf`). Diagnose a PDF with `kurdpdf inspect book.pdf`, convert with `kurdpdf book.pdf --format txt,docx`. AI agents can install the ckb-pdf-to-text skill with `kurdpdf skill install`.
+
+## Docs
+
+- [Install](https://kanilabs.github.io/kurdpdf/install/): uv, pipx, pip, from source, fonts for exported files, optional atlas, word list and OCR model
+- [Usage](https://kanilabs.github.io/kurdpdf/usage/): commands, options, formats, page tools, the local web page, the Python API
+- [Fonts and the glyph atlas](https://kanilabs.github.io/kurdpdf/fonts-and-atlas/): font classes C1 to C6, legacy tables, the atlas, the word list
+- [OCR](https://kanilabs.github.io/kurdpdf/ocr/): Tesseract setup, when OCR runs, measured accuracy
+- [AI agents](https://kanilabs.github.io/kurdpdf/agents/): the skill, where each agent reads it, AGENTS.md
+
+## Agent resources
+
+- [ckb-pdf-to-text skill](https://raw.githubusercontent.com/kanilabs/kurdpdf/main/src/kurdpdf/data/skills/ckb-pdf-to-text/SKILL.md): how to diagnose and convert Kurdish PDFs with kurdpdf
+- [AGENTS.md](https://raw.githubusercontent.com/kanilabs/kurdpdf/main/AGENTS.md): instructions for coding agents working on the repository
+
+## Optional
+
+- [Architecture](https://kanilabs.github.io/kurdpdf/architecture/): the pipeline from PDF to layers
+- [About](https://kanilabs.github.io/kurdpdf/about/): the story, the name and the logo
+- [Changelog](https://kanilabs.github.io/kurdpdf/changelog/)
+- [Source](https://github.com/kanilabs/kurdpdf)
+- [PyPI](https://pypi.org/project/kurdpdf/)

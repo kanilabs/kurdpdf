@@ -53,6 +53,8 @@ print(doc.pages[0].best_text())
 - [Install](install.md): uv, pipx or a plain virtual environment, fonts for exported files, OCR.
 - [Usage](usage.md): converting, page tools, batches, the web page, glyph review, Python.
 - [Fonts and the glyph atlas](fonts-and-atlas.md): the font classes and how each is recovered.
+- [AI agents](agents.md): the ckb-pdf-to-text skill for Claude Code, Codex, Cursor, Gemini CLI and Copilot.
+- [About](about.md): the story, the name and the logo.
 - The full manual ships with the program: `kurdpdf manual`.
 
 KurdPDF is free software under the

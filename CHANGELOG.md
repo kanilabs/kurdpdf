@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- `kurdpdf skill install` installs the ckb-pdf-to-text skill for Claude Code (`~/.claude/skills`)
+  and for the agents that read the shared `~/.agents/skills` folder (Codex, Cursor, Gemini CLI,
+  GitHub Copilot, OpenCode); `--agent claude|agents` picks one. The skill names every legacy
+  family now read (Halabja, Mewlewi, Nali, Kerkuk, Mettin), driver and Quran page fonts, line
+  languages and glyph review, and carries license, compatibility and links in its frontmatter.
+- The repository carries both skills in `.agents/skills/` as well as `.claude/skills/`.
+- Documentation: an About page (the story, the name, the logo and its colours), the brand guide,
+  an AI agents page, and `llms.txt` at the site root.
+
 ## 0.1.0 (2026-12-01)
 
 First release.

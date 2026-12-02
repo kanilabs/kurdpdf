@@ -7,9 +7,8 @@ edit_uri: edit/main/docs/
 copyright: KurdPDF is free software under the GPL-3.0-or-later.
 strict: true
 
-# maintainer pages, kept in the repository but not on the site
+# maintainer page, kept in the repository but not on the site
 exclude_docs: |
-  brand.md
   launch.md
 
 nav:
@@ -20,6 +19,10 @@ nav:
       - Fonts and the glyph atlas: fonts-and-atlas.md
       - OCR: ocr.md
       - Architecture: architecture.md
+  - AI agents: agents.md
+  - About:
+      - The story and the logo: about.md
+      - Brand: brand.md
   - Project:
       - Changelog: changelog.md
       - Contributing: contributing.md

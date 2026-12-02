@@ -1,27 +1,11 @@
 # Launch kit
 
-Everything needed to introduce KurdPDF: the story, ready-to-post texts, the images and the
+Everything needed to introduce KurdPDF: ready-to-post texts, the images and the
 order of steps. Colours, fonts and voice are in [brand.md](brand.md).
 
 ## The story
 
-Thousands of Kurdish books, theses, newspapers and school books exist only as PDFs. Open one and
-copy a paragraph, and you often get `†òÔð ØíŠ†ñ` instead of `دەقی کوردی`: the book was set
-in a legacy font such as Ali-K that stores Kurdish letters under Latin codes. Other PDFs give
-reversed letters, empty boxes, or nothing at all because the pages are scans.
-
-So the text cannot be searched, quoted, read aloud by a screen reader, corrected or used to
-build Kurdish language tools. People retype whole books by hand.
-
-KurdPDF reads what the PDF draws, not what it claims. It looks at every font, identifies each
-glyph by its outline, and picks the recovery that fits: a table for legacy fonts, a reference
-atlas for broken maps, a Sorani word list for look-alike letters, OCR for scans. It checks its
-own work by shaping the text again and comparing it with the page. The result is real Unicode
-Kurdish, in the format you need, made on your own computer.
-
-It is free software (GPL-3.0-or-later), built in the open, and part of a small set of tools for
-Kurdish text: [zimankit](https://github.com/0xdolan/zimankit) supplies the Sorani spelling rules
-and word list that KurdPDF uses.
+The story to tell is on the [About](about.md) page; use its wording.
 
 ## What to say it does
 

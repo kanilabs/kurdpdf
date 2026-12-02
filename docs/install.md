@@ -59,9 +59,9 @@ fonts when they are installed and lets you pick others.
 
 ## AI coding agents
 
-`kurdpdf skill install` copies the ckb-pdf-to-text skill into `~/.claude/skills`, so Claude Code
-knows how to diagnose and convert Kurdish PDFs in every project (`--project` for one project,
-`--to DIR` for another agent's skills folder).
+`kurdpdf skill install` copies the ckb-pdf-to-text skill into `~/.claude/skills` (Claude Code)
+and `~/.agents/skills` (Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents), so
+they know how to diagnose and convert Kurdish PDFs in every project. See [AI agents](agents.md).
 
 ## After installing
 
@@ -74,7 +74,7 @@ improves a different case:
 | Word list | look-alike letters (ک/ك, ی/ي, ە/ه) | `kurdpdf lexicon import FILE` |
 | Tesseract and a `ckb` model | scanned pages, opaque fonts | see [ocr.md](ocr.md) |
 
-Legacy fonts (Ali-K, Ali-A, Zanest) need none of these: their tables ship with the package.
+Legacy fonts (Ali-K, Ali-A, Zanest, the Halabja family) need none of these: their tables ship with the package.
 
 User data goes in the platform's data folder (`~/.local/share/kurdpdf` on Linux,
 `~/Library/Application Support/kurdpdf` on macOS, `%LOCALAPPDATA%\kurdpdf` on Windows):

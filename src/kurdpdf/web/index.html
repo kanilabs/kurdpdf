@@ -682,6 +682,11 @@ td.n { font-variant-numeric: tabular-nums; }
           <label><input type="radio" name="cv-ocr" value="never">Never</label>
         </div>
       </fieldset>
+      <fieldset><legend>Language</legend>
+        <label class="field"><span>Arabic-script text</span>
+          <select id="cv-lang"><option value="auto" data-desc="Each line is identified: Kurdish, Persian, Arabic; Latin lines too">detect each line</option><option value="ckb" data-desc="Every Arabic-script line is Kurdish and gets the Kurdish spelling fixes">all Kurdish (Sorani)</option><option value="fa" data-desc="Every Arabic-script line is Persian: ی ک, ه and ZWNJ kept">all Persian</option><option value="ar" data-desc="Every Arabic-script line is Arabic and stays as written">all Arabic</option><option value="off" data-desc="No languages recorded; exports tag the text as Kurdish">off</option></select>
+        </label>
+      </fieldset>
       <p class="hint">Pages are read as they are shown here, turned and in this order. Results open in the Text tab, ready for TXT, Markdown, DOCX or JSON.</p>
       <p class="err" id="cv-error" hidden></p>
     </div>
@@ -1484,10 +1489,10 @@ $("cv-go").addEventListener("click", async () => {
   let list;
   try { list = scopePages("cv"); } catch (e) { showErr($("cv-error"), e.message); return; }
   if (!list.length) { showErr($("cv-error"), "no pages to convert"); return; }
-  const ocr = document.querySelector("input[name=cv-ocr]:checked").value;
+  const ocr = document.querySelector("input[name=cv-ocr]:checked").value, language = $("cv-lang").value;
   $("cv-go").disabled = true;
   try {
-    const res = await postJSON("/api/convert", {pages: list.map(ref), ocr, name: stemFor(list)});
+    const res = await postJSON("/api/convert", {pages: list.map(ref), ocr, language, name: stemFor(list)});
     S.job = (await res.json()).id;
     S.resultRefs = list.map((p) => Object.assign(ref(p), {label: indexOfKey(p.k) + 1, name: p.blank ? "blank" : (S.sources.get(p.src) || {}).name + " p. " + (p.page + 1)}));
     $("d-convert").close();
@@ -1569,11 +1574,11 @@ function saveReaderOpts() {
   try { localStorage.setItem(READER_KEY, JSON.stringify({pages: $("o-pages").checked, sync: $("o-sync").checked})); } catch (e) { /* blocked */ }
 }
 // brackets turned round in right-to-left lines, as text/brackets.py swap_brackets
-const SWAP = {"(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{"};
+const SWAP = {"(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "«": "»", "»": "«", "‹": "›", "›": "‹"};
 const RTL_LETTER = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 function rtlLine(line) { const m = line.match(/\p{L}/u); return !!m && RTL_LETTER.test(m[0]); }
 function swapping() { return $("brackets").value === "swap"; }
-function swapText(text) { return text.replace(/[()[\]{}]/g, (c) => SWAP[c]); }
+function swapText(text) { return text.replace(/[()[\]{}«»‹›]/g, (c) => SWAP[c]); }
 function layerLines(p, layer) {
   const pick = layer === "raw" ? p.raw : layer === "resolved" || layer === "review" ? (p.resolved ?? p.raw) : (p.text ?? p.resolved ?? p.raw);
   const lines = pick ? pick.split("\n") : [];
@@ -1595,6 +1600,7 @@ function tableNode(b, lines) {
   for (const row of grid) { const tr = document.createElement("tr"); for (const c of row) { const td = document.createElement("td"); td.textContent = c; tr.appendChild(td); } body.appendChild(tr); }
   t.appendChild(body); return t;
 }
+const BCP47 = {fas: "fa", arb: "ar", eng: "en", tur: "tr", urd: "ur", pus: "ps"};  // zimankit codes as BCP 47
 const isRtl = (text) => { const m = text.match(/[֐-ࣿיִ-﷿ﹰ-﻿]|[A-Za-zÀ-ɏ]/g) || []; return m.filter((c) => c > "֏").length * 2 >= m.length && m.length > 0; };
 function renderReader() {
   const res = S.result; if (!res) return;
@@ -1617,7 +1623,8 @@ function renderReader() {
       const text = lines.join("\n");
       div.className = "tblock k-" + (block ? (block.kind === "furniture" ? "furniture" : block.kind) : "raw");
       div.dir = block ? block.direction : (isRtl(text) ? "rtl" : "ltr");
-      if (div.dir === "rtl") div.lang = "ckb";
+      const lang = BCP47[block ? block.lang : ""] || (block && block.lang) || "";
+      if (lang) div.lang = lang; else if (div.dir === "rtl") div.lang = "ckb";
       const first = block ? block.start : 0;
       if (block && block.kind === "table" && block.cells && block.cells.length) div.appendChild(tableNode(block, review ? lines.map((l, n) => fixedLine(i, first + n, l)) : lines));
       else if (review) fixNodes(div, i, first, lines);

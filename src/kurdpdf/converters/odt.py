@@ -14,6 +14,7 @@ from xml.sax.saxutils import escape, quoteattr
 
 from .. import __version__
 from ..model import Document
+from ..text.language import RTL_TAGS, office_tag
 from .flow import Item, items
 
 DEFAULT_FONT = "Sahel"
@@ -73,27 +74,43 @@ def _styles(font: str) -> str:
 
 
 class _Auto:
-    """Automatic paragraph styles made on demand: (parent, rtl, page break) -> name."""
+    """Automatic paragraph styles made on demand: (parent, rtl, page break, language) -> name."""
 
     def __init__(self) -> None:
-        self.names: dict[tuple[str, bool, bool], str] = {}
+        self.names: dict[tuple[str, bool, bool, str], str] = {}
 
-    def __call__(self, parent: str, rtl: bool, brk: bool) -> str:
-        key = (parent, rtl, brk)
+    def __call__(self, parent: str, rtl: bool, brk: bool, lang: str = "") -> str:
+        key = (parent, rtl, brk, lang)
         if key not in self.names:
             self.names[key] = f"P{len(self.names) + 1}"
         return self.names[key]
 
     def xml(self) -> str:
         out = []
-        for (parent, rtl, brk), name in self.names.items():
+        for (parent, rtl, brk, lang), name in self.names.items():
             props = ' style:writing-mode="rl-tb" fo:text-align="start"' if rtl else ' style:writing-mode="lr-tb"'
             props += ' fo:break-before="page"' if brk else ""
             out.append(
                 f'<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}">'
-                f"<style:paragraph-properties{props}/></style:style>"
+                f"<style:paragraph-properties{props}/>{_language(lang)}</style:style>"
             )
         return "".join(out)
+
+
+def _language(lang: str) -> str:
+    """Text properties naming a block's language (BCP 47): the complex-script language for
+    Arabic-script languages, the Western one for Latin; nothing for Kurdish or an unknown one,
+    which the default style names."""
+    if not lang or lang == "ckb":
+        return ""
+    language, _, country = office_tag(lang, lang in RTL_TAGS).partition("-")
+    country = country.rpartition("-")[2]
+    attrs = (
+        f'style:language-complex="{language}" style:country-complex="{country or "none"}"'
+        if lang in RTL_TAGS
+        else f'fo:language="{language}" fo:country="{country or "none"}"'
+    )
+    return f"<style:text-properties {attrs}/>"
 
 
 def _p(tag: str, style: str, text: str, extra: str = "") -> str:
@@ -112,14 +129,14 @@ def _body(found: list[Item], auto: _Auto) -> tuple[str, int]:
         if item.kind == "table":
             tables += 1
             if brk:  # a page break needs a paragraph before the table
-                out.append(f'<text:p text:style-name="{auto("Standard", item.rtl, True)}"/>')
+                out.append(f'<text:p text:style-name="{auto("Standard", item.rtl, True, item.lang)}"/>')
             name = f"T{'r' if item.rtl else 'l'}"
             cols = max(len(r) for r in item.rows)
             cells = "".join(
                 "<table:table-row>"
                 + "".join(
                     f'<table:table-cell table:style-name="Cell" office:value-type="string">'
-                    f"{_p('p', auto('Table_20_Contents', item.rtl, False), cell)}</table:table-cell>"
+                    f"{_p('p', auto('Table_20_Contents', item.rtl, False, item.lang), cell)}</table:table-cell>"
                     for cell in row + [""] * (cols - len(row))
                 )
                 + "</table:table-row>"
@@ -132,9 +149,11 @@ def _body(found: list[Item], auto: _Auto) -> tuple[str, int]:
             continue
         if item.kind == "heading":
             parent = f"Heading_20_{item.level}"
-            out.append(_p("h", auto(parent, item.rtl, brk), item.text, f' text:outline-level="{item.level}"'))
+            out.append(
+                _p("h", auto(parent, item.rtl, brk, item.lang), item.text, f' text:outline-level="{item.level}"')
+            )
         elif item.kind == "list":
-            style = auto("Standard", item.rtl, brk)
+            style = auto("Standard", item.rtl, brk, item.lang)
             if not in_list or brk:
                 if in_list:
                     out.append("</text:list>")
@@ -145,7 +164,7 @@ def _body(found: list[Item], auto: _Auto) -> tuple[str, int]:
             out.append(f"<text:list-item{mark}>{_p('p', style, item.text)}</text:list-item>")
         else:
             parent = "Furniture" if item.kind == "furniture" else "Standard"
-            out.append(_p("p", auto(parent, item.rtl, brk), item.text))
+            out.append(_p("p", auto(parent, item.rtl, brk, item.lang), item.text))
     if in_list:
         out.append("</text:list>")
     return "".join(out), tables

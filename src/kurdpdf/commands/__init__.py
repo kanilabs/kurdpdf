@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ..errors import ConfigError, InputError
 from ..ocr.preprocess import parse_chain
+from ..text.language import parse_language
 from ..text.orthography import Orthography, parse_rules
 from .atlas import load_atlas
 
@@ -21,6 +22,14 @@ def extractor_options(args, cfg) -> dict:
     except ValueError as exc:
         raise InputError(str(exc)) from None
     enabled = cfg.orthography.enabled and not getattr(args, "no_orthography", False)
+    try:
+        parse_language(cfg.orthography.language)
+    except ValueError as exc:
+        raise ConfigError(f"[orthography] language: {exc}") from None
+    try:
+        language = parse_language(getattr(args, "language", None) or cfg.orthography.language)
+    except ValueError as exc:
+        raise InputError(str(exc)) from None
     threshold = args.min_verification if args.min_verification is not None else cfg.checks.min_verification
     if not 0 <= threshold <= 1:
         raise InputError(f"--min-verification must be between 0 and 1, not {threshold}")
@@ -54,4 +63,5 @@ def extractor_options(args, cfg) -> dict:
         "tessdata": Path(tessdata).expanduser() if tessdata else None,
         "ocr_preprocess": preprocess,
         "tables": not getattr(args, "no_tables", False),
+        "language": language,
     }

@@ -97,6 +97,7 @@ class Block:
     rows: int = 0  # table size, when kind is table
     cols: int = 0
     cells: list[tuple[int, int, int, int]] = field(default_factory=list)  # (row, col, start, end); col in reading order
+    lang: str = ""  # the language most of its lines are in (zimankit code: ckb, fas, arb, eng ...), "" unknown
 
 
 @dataclass(slots=True)
@@ -124,6 +125,7 @@ class Page:
     resolved: str | None = None  # text rebuilt from resolved glyphs in logical order (FR-48)
     text: str | None = None  # resolved text after the orthography rules (FR-03, FR-52)
     languages: dict[str, int] = field(default_factory=dict)  # lines per language (FR-54)
+    line_languages: list[str] = field(default_factory=list)  # one per line of ``resolved``; "" without letters
     coverage: float | None = None  # resolved glyphs / visible glyphs with an outline or a code (FR-25)
     sources: dict[str, int] = field(default_factory=dict)  # glyph count per resolution source
     verification: float | None = None  # shape-back score 0..1, None when nothing could be shaped (FR-50)

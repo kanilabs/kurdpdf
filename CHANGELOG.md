@@ -4,6 +4,16 @@
 
 First release.
 
+- Line languages: every line is identified (Kurdish, Persian, Arabic, English, ...) and short
+  lines take the language of their own script on the page, so a short English line no longer counts
+  as Kurdish and a Persian quote in a Kurdish book keeps its letters. `--language auto|ckb|fa|ar|off`
+  (config `[orthography] language`, web Convert dialog) forces one language for every Arabic-script
+  line or turns it off. JSON pages gain `line_languages` and blocks `lang`; HTML, EPUB, DOCX, ODT and
+  RTF tag each paragraph with its language. Rule `swap-brackets` and the web Brackets setting turn
+  « » ‹ › round too.
+- Census: leader runs (`.....` in a table of contents) no longer count as Latin characters. One
+  contents page made a Persian presentation-form font look like a Latin-mapped legacy font (C4), so
+  every other page drawn in it lost its text (KURDISH.pdf pages 1 and 5 together).
 - Web page: check the zimankit fixes one by one. A new layer choice underlines every word the
   orthography changes (`text/fixes.py`: resolved and text layers compared word by word). Apply or
   keep the original fix by fix, by click or keyboard; Fix all and Reset all; undo and redo

@@ -68,11 +68,15 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    ((ڕوانگە)ەوە, /-ەکە/) takes no hamza (rule `attached-suffix`). A word with the Arabic article
    or a hamza seat inside it and no Kurdish-only letter (السنة, فإذا) keeps its letters
    (rule `arabic-words`). A word-final ء stays ء (ضیاء, شیء), since Sorani never ends a word
-   with ئ (rule `final-hamza`). Rule `swap-brackets` (off by default) turns ( ) [ ] { } round in
+   with ئ (rule `final-hamza`). Rule `swap-brackets` (off by default) turns ( ) [ ] { } « » ‹ › round in
    right-to-left lines for books that set brackets the other way (`text/brackets.py`).
    Language ID runs on normalized text, so a Persian line such as نوشته‌ي can read as Sorani once its
    ه+ZWNJ becomes ە. A line with no Sorani-only letter that reads as another language as written
-   stays Sorani only when most of the page's other lines are Sorani (`_not_sorani`). Persian lines
+   stays Sorani only when the page's Sorani lines are legacy encoded and its other lines are not
+   mostly Persian (`_not_sorani`). Short or undecided lines take the commonest language of their own
+   script (Arabic script or Latin) on the page. `--language` (`text/language.py`) forces one language
+   for every Arabic-script line or turns line languages off; `Page.line_languages` and `Block.lang`
+   carry them to the exports, which write BCP 47, Office and RTF language tags per item. Persian lines
    take ی ک for Arabic ي ى ك and keep their ه and ZWNJ (rule `persian-letters`).
    Marks and kashida zimankit drops are put back on the letter they were written on.
 10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages

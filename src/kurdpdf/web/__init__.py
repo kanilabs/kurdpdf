@@ -35,6 +35,7 @@ from ..extract import OCR_MODES, KurdPDF
 from ..model import Document
 from ..text.brackets import swap_document
 from ..text.fixes import Fix, apply_fixes, find_fixes, fixes_json
+from ..text.language import parse_language
 from . import fonts, pwa
 from .editor import Workspace
 from .errors import RequestError
@@ -102,9 +103,19 @@ class App:
         self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="kurdpdf-job")
         self.workspace = Workspace(max(self.max_upload * 4, 512 * 1024 * 1024))
 
-    def submit(self, name: str, data: bytes, *, pages: list[int] | None, ocr: str, password: str | None) -> Job:
+    def submit(
+        self,
+        name: str,
+        data: bytes,
+        *,
+        pages: list[int] | None,
+        ocr: str,
+        password: str | None,
+        language: str | None = None,
+    ) -> Job:
         if ocr not in OCR_MODES:
             raise RequestError(HTTPStatus.BAD_REQUEST, f"ocr must be one of {', '.join(OCR_MODES)}")
+        language = _language(language, self.options.get("language", "auto"))
         if not data:
             raise RequestError(HTTPStatus.BAD_REQUEST, "the upload is empty")
         job = Job(secrets.token_hex(8), Path(name).name or "document.pdf")
@@ -115,10 +126,10 @@ class App:
                 if old.state in ("queued", "running"):
                     break
                 self.jobs.popitem(last=False)
-        self.pool.submit(self._run, job, data, pages, ocr, password)
+        self.pool.submit(self._run, job, data, pages, ocr, password, language)
         return job
 
-    def _run(self, job: Job, data: bytes, pages, ocr: str, password: str | None) -> None:
+    def _run(self, job: Job, data: bytes, pages, ocr: str, password: str | None, language: str = "auto") -> None:
         job.state = "running"
         folder = Path(tempfile.mkdtemp(prefix="kurdpdf-web-"))  # mode 0700
         try:
@@ -129,7 +140,7 @@ class App:
             def progress(done: int, total: int) -> None:
                 job.done, job.total = done, total
 
-            options = self.options | {"ocr": ocr}
+            options = self.options | {"ocr": ocr, "language": language}
             job.doc = KurdPDF(path, password, **options).extract(pages=pages, progress=progress)
             job.doc.path = job.name  # the client's file name, not the temporary path
             job.fixes = find_fixes(job.doc)
@@ -187,11 +198,12 @@ class App:
             body = body.encode()
         return body, TYPES[fmt], f"{Path(job.name).stem}.{fmt}"
 
-    def convert(self, name: str, pages, ocr: str) -> Job:
+    def convert(self, name: str, pages, ocr: str, language: str | None = None) -> Job:
         """A conversion job over a page list of the editor (pages of open PDFs, turned as shown)."""
         if ocr not in OCR_MODES:
             raise RequestError(HTTPStatus.BAD_REQUEST, f"ocr must be one of {', '.join(OCR_MODES)}")
-        return self.submit(name, self.workspace.pdf(pages), pages=None, ocr=ocr, password=None)
+        language = _language(language, self.options.get("language", "auto"))
+        return self.submit(name, self.workspace.pdf(pages), pages=None, ocr=ocr, password=None, language=language)
 
     def build(self, pages, fmt: str, name: str, dpi=150, metadata: dict | None = None) -> tuple[bytes, str, str]:
         """A page list as a PDF, a ZIP with a PDF per page, or page images: (body, content type, file name)."""
@@ -207,6 +219,16 @@ class App:
     def close(self) -> None:
         self.pool.shutdown(wait=False, cancel_futures=True)
         self.workspace.close_all()
+
+
+def _language(value, default: str) -> str:
+    """A request's ``language`` (auto, ckb, fa, ar, off), the server's choice when not given."""
+    if value is None or value == "":
+        return default
+    try:
+        return parse_language(value if isinstance(value, str) else repr(value))
+    except ValueError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, str(exc)) from None
 
 
 def safe_stem(name) -> str:
@@ -414,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
         if parts == ["api", "convert"]:
             req = self._read_json()
             ocr = req.get("ocr", app.options.get("ocr", "auto"))
-            job = app.convert(safe_stem(req.get("name")) + ".pdf", req.get("pages"), ocr)
+            job = app.convert(safe_stem(req.get("name")) + ".pdf", req.get("pages"), ocr, req.get("language"))
             self._json(HTTPStatus.ACCEPTED, {"id": job.id})
             return
         if url.path != "/api/jobs":
@@ -427,6 +449,7 @@ class Handler(BaseHTTPRequestHandler):
             pages=parse_pages((query.get("pages") or [""])[0]),
             ocr=(query.get("ocr") or [self.server.app.options.get("ocr", "auto")])[0],
             password=password,
+            language=(query.get("language") or [None])[0],
         )
         self._json(HTTPStatus.ACCEPTED, {"id": job.id})
 

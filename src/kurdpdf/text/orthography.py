@@ -27,6 +27,7 @@ from zimankit.shared_utils.normalizer import EMAIL_RE, EMOJI_RE, URL_RE
 from zimankit.skills_ckb.orthography import CkbOrthographyOptions, is_legacy_encoded, normalize
 
 from .brackets import swap_brackets
+from .language import ARABIC_SCRIPT, commonest, forced_code
 from .lexicon import Lexicon
 
 TATWEEL = "ـ"
@@ -58,7 +59,7 @@ RULES: dict[str, tuple[bool, str]] = {
     ),
     "final-hamza": (True, "a word-final ء stays ء (ضیاء, شیء, quoted Arabic), not ئ"),
     "persian-letters": (True, "Arabic ي ى ك to Persian ی ک in Persian lines (their ه and ZWNJ stay)"),
-    "swap-brackets": (False, "turn ( ) [ ] { } round in right-to-left lines (books set them the other way)"),
+    "swap-brackets": (False, "turn ( ) [ ] { } « » round in right-to-left lines (books set them the other way)"),
     "strip-harakat": (False, "remove Arabic short-vowel marks"),
     "strip-tatweel": (False, "remove tatweel (kashida)"),
 }
@@ -108,6 +109,7 @@ _ARTICLE = re.compile(r"^[^\u0621-\u06ff]*ال")  # an Arabic article word keeps
 # Arabic quoted in Kurdish lines: the article (also after و, and لل before two more letters) or a
 # hamza seat inside the word, which Kurdish writes as ئ. Not after ب ف ك (legacy باڵ, فاڵ, کاڵا
 # without their v), not after ل ا آ (legacy لأ, لآأ for ڵا: بهلأم, بلأو), not ؤ (the Arabic keyboard's ۆ)
+_ARABIC_SIGN = re.compile(r"[ةأإؤ]|(?<!\S)و?ال(?!له)")  # Arabic signs a Persian quote rarely shows
 _ARABIC_WORD = re.compile(r"^(?:و?ال|لل..)|[^لاآ][أإ]")
 _SHARED_SHAPES = str.maketrans("كيى", "کیی")  # one reading in Arabic and Sorani (``same_reading``)
 _WORD_RUN = re.compile("[\u0621-\u065f\u0670-\u06d3\u06d5]+")  # letters, marks, kashida
@@ -116,6 +118,7 @@ HAMZA = "\u0621"
 _FINAL_HAMZA = re.compile("\u0621(?=[\u064b-\u0652\u0670]*(?![\u0621-\u064a\u0671-\u06d3\u06d5\u0640]))")
 _HOLD = "\ue000"  # stands for a held \u0621 while zimankit reads the word; it passes through unchanged
 MIN_LID_WORDS = 3  # shorter lines take the page language
+ARABIC_LANGS = frozenset({"ckb", "fas", "arb", "hac", "urd", "pus"})  # languages zimankit names in Arabic script
 LID_SAMPLE = 4000  # characters of a font's text that ``sorani_rank`` reads
 
 
@@ -149,6 +152,7 @@ def parse_rules(items: list[str] | str | None, base: dict[str, bool] | None = No
 @dataclass(slots=True)
 class Orthography:
     rules: dict[str, bool] = field(default_factory=lambda: parse_rules(None))
+    language: str = "auto"  # auto, off, or ckb / fa / ar for every Arabic-script line (``text.language``)
     _medial: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
     _medial_lexicon: Lexicon | None = field(default=None, repr=False, compare=False)
     _known: dict[str, bool] = field(default_factory=dict, repr=False, compare=False)
@@ -171,16 +175,17 @@ class Orthography:
         text (rule ``legacy-heh-medial``) and which alef words are Arabic (rule ``arabic-initial``).
         Returns the text and the number of lines per language.
         """
-        if self.rules["legacy-arabic-letters"]:
-            text = self._stand_ins(text, lexicon)
+        text, found = self.page_lines(text, lexicon)
+        langs: dict[str, int] = {}
+        for lang in found:
+            if lang:
+                langs[lang] = langs.get(lang, 0) + 1
+        return text, langs
+
+    def page_lines(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None = None) -> tuple[str, list[str]]:
+        """Like :meth:`page`, but returns each line's language (zimankit code, "" without letters)."""
+        text, found = self._detect(text, lexicon)
         lines = text.split("\n")
-        found = _not_sorani([_identify(line) if len(line.split()) >= MIN_LID_WORDS else "" for line in lines], lines)
-        page_lang = _commonest(found) or _identify(text)
-        # short or undecided lines take the page language
-        found = [
-            lang or (page_lang if any(ch.isalpha() for ch in line) else "")
-            for line, lang in zip(lines, found, strict=True)
-        ]
         # legacy detection needs all the Kurdish text of the page, not single lines or words
         kurdish = "\n".join(line for line, lang in zip(lines, found, strict=True) if lang == "ckb")
         legacy = _legacy(kurdish)
@@ -193,11 +198,8 @@ class Orthography:
                 words = None
         options = self._options(legacy)
         arabic = self._arabic_words(kurdish, words if words is not None else lexicon)
-        langs: dict[str, int] = {}
         out = []
         for line, lang in zip(lines, found, strict=True):
-            if lang:
-                langs[lang] = langs.get(lang, 0) + 1
             if lang == "ckb":
                 line = self.line(line, options, arabic)
                 if words is not None:
@@ -208,7 +210,43 @@ class Orthography:
         text = "\n".join(out)
         if self.rules["swap-brackets"]:
             text = swap_brackets(text)
-        return text, langs
+        return text, found
+
+    def languages(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None = None) -> list[str]:
+        """Each line's language as :meth:`page_lines` decides it, without normalizing anything."""
+        return self._detect(text, lexicon)[1]
+
+    def _detect(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None) -> tuple[str, list[str]]:
+        """The page with the Arabic-keyboard stand-ins read (when Kurdish may be on it) and its line
+        languages. A forced language (``self.language``) is every Arabic-script line's; Latin lines
+        and an ``auto`` page are identified, and short or undecided lines take the page language."""
+        forced = forced_code(self.language)
+        if self.rules["legacy-arabic-letters"] and forced in ("", "ckb"):
+            text = self._stand_ins(text, lexicon)
+        lines = text.split("\n")
+        found = [
+            forced
+            if forced and ARABIC_SCRIPT.search(line)
+            else _identify(line)
+            if len(line.split()) >= MIN_LID_WORDS
+            else ""
+            for line in lines
+        ]
+        if not forced:
+            found = _not_sorani(found, lines)
+        # short or undecided lines take the page language of their script
+        arabic = [bool(ARABIC_SCRIPT.search(line)) for line in lines]
+        lettered = [any(ch.isalpha() for ch in line) for line in lines]
+        page_lang = {}
+        for script in (True, False):
+            mine = [i for i, a in enumerate(arabic) if a == script and lettered[i]]
+            lang = commonest([found[i] for i in mine if (found[i] in ARABIC_LANGS) == script])
+            if not lang and any(not found[i] for i in mine):
+                guess = _identify("\n".join(lines[i] for i in mine))
+                lang = guess if (guess in ARABIC_LANGS) == script else ""
+            page_lang[script] = forced if script and forced else lang
+        found = [lang or (page_lang[a] if has else "") for lang, a, has in zip(found, arabic, lettered, strict=True)]
+        return text, found
 
     def _stand_ins(self, text: str, lexicon: Lexicon | Callable[[], Lexicon] | None) -> str:
         """Kurdish letters for the Arabic stand-ins of a page typed on an Arabic keyboard.
@@ -414,21 +452,17 @@ def _legacy_by_words(text: str, lexicon: Lexicon) -> bool:
     return fixed >= MIN_LEGACY_WORDS and fixed > listed
 
 
-def _commonest(langs: list[str]) -> str:
-    counts: dict[str, int] = {}
-    for lang in langs:
-        if lang:
-            counts[lang] = counts.get(lang, 0) + 1
-    return max(counts, key=counts.get) if counts else ""
-
-
 def _not_sorani(found: list[str], lines: list[str]) -> list[str]:
     """Line languages with Persian lines that read as Sorani only after the letter mapping put back.
 
     Identification runs on normalized text, where Persian ه+ZWNJ+ی (نوشته‌ی) becomes Sorani ەی. A
     line identified as Sorani that holds no letter only Sorani writes and as written reads as Persian
-    stays Sorani only when the page's other lines are mostly Sorani (a legacy-encoded page); else it
-    is Persian (KURDISH.pdf, a Persian book). Lines that read as Arabic as written are left alone:
+    is Persian when the page's other lines are mostly Persian (KURDISH.pdf, a Persian book) or when
+    its Sorani lines are not legacy encoded (they write ە, so a Sorani line without any Sorani-only
+    letter is unlikely: a Persian quote in a Kurdish book) and it shows no Arabic sign (ة أ إ ؤ, an
+    article word: zimankit scores Arabic quotes such as أبو داود في سننه Persian too); on a
+    legacy-encoded page it stays Sorani.
+    Lines that read as Arabic as written are left alone:
     Kurdish typed on an Arabic keyboard (ة ث for ە پ) does (032, 052). A line identified as Hawrami
     without those letters (Hawrami writes them too) is Persian on a page whose other lines are.
     """
@@ -440,9 +474,16 @@ def _not_sorani(found: list[str], lines: list[str]) -> list[str]:
     if not doubtful:
         return found
     others = [lang for i, lang in enumerate(found) if lang and i not in doubtful]
-    if not others or max(set(others), key=others.count) != "fas" or others.count("ckb") >= others.count("fas"):
+    if not others:
         return found
-    return ["fas" if i in doubtful else lang for i, lang in enumerate(found)]
+    if max(set(others), key=others.count) == "fas" and others.count("ckb") < others.count("fas"):
+        return ["fas" if i in doubtful else lang for i, lang in enumerate(found)]
+    sorani = [line for i, line in enumerate(lines) if found[i] == "ckb" and i not in doubtful]
+    if not sorani or _legacy("\n".join(sorani)):
+        return found
+    # a Kurdish page that writes ە: Persian quotes, but not Arabic ones zimankit also scores Persian
+    quote = {i for i in doubtful if found[i] == "ckb" and not _ARABIC_SIGN.search(lines[i])}
+    return ["fas" if i in quote else lang for i, lang in enumerate(found)]
 
 
 def _identify_written(text: str) -> str:

@@ -49,6 +49,7 @@ class AtlasConfig:
 class OrthographyConfig:
     enabled: bool = True  # make the text layer with the zimankit rules (FR-52)
     rules: list[str] = field(default_factory=list)  # e.g. ["-initial-r", "+strip-harakat"] (FR-04)
+    language: str = "auto"  # auto, ckb, fa, ar or off: the language of Arabic-script lines (FR-54)
 
 
 @dataclass(slots=True)

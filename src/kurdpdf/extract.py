@@ -62,6 +62,7 @@ from .pdf.census import classify_font, has_symbol_cmap, reads_as_latin
 from .pdf.document import open_pdf
 from .pdf.runs import PdfFont, load_pdf_font, page_glyphs, split_subset
 from .text.ambiguity import MIN_HITS, choose_letters, settle
+from .text.language import parse_language
 from .text.lexicon import Lexicon, load_lexicon
 from .text.orthography import Orthography, sorani_rank, zimankit_version
 
@@ -449,6 +450,7 @@ class KurdPDF:
         ocr_provider: Provider | None = None,
         tables: bool = True,
         review_labels: dict[str, str] | str | Path | None = None,
+        language: str = "auto",
     ) -> None:
         if ocr not in OCR_MODES:
             raise ValueError(f"ocr must be one of {', '.join(OCR_MODES)}, not {ocr!r}")
@@ -467,6 +469,10 @@ class KurdPDF:
         self.review_labels = review_labels
         # True: the default rules; False or None: no text layer, the resolved layer is the best one
         self.orthography = Orthography() if orthography is True else (orthography or None)
+        # auto: identify each line; ckb/fa/ar: every Arabic-script line is that language; off: none
+        self.language = parse_language(language)
+        if self.orthography is not None:
+            self.orthography = replace(self.orthography, language="auto" if self.language == "off" else self.language)
         self._lexicon_arg = lexicon
         self._lexicon: Lexicon | None = None
         self.min_verification = min_verification
@@ -744,13 +750,29 @@ class KurdPDF:
         )
 
     def _text_layer(self, page: Page) -> None:
-        if self.orthography is not None and page.resolved:
+        """The text layer and the languages of the page's lines (FR-54)."""
+        if not page.resolved:
+            return
+        found: list[str] = []
+        if self.orthography is not None:
             try:
-                page.text, page.languages = self.orthography.page(page.resolved, lambda: self.lexicon)
+                page.text, found = self.orthography.page_lines(page.resolved, lambda: self.lexicon)
             except Exception as exc:  # the text layer is optional; the resolved layer stays
                 page.warnings.append(
                     ExtractionWarning("orthography-failed", f"orthography rules failed: {exc}", page.number)
                 )
+        elif self.language != "off":
+            try:
+                found = Orthography(language=self.language).languages(page.resolved, lambda: self.lexicon)
+            except Exception as exc:  # language ID only tags the text
+                page.warnings.append(
+                    ExtractionWarning("language-failed", f"language identification failed: {exc}", page.number)
+                )
+        page.languages = {}
+        for lang in found:
+            if lang:
+                page.languages[lang] = page.languages.get(lang, 0) + 1
+        page.line_languages = found if self.language != "off" else []
 
     def _ocr_page(self, doc, page: Page) -> list[LineBox] | None:
         """Whole-page OCR (FR-60). The resolved and text layers come from OCR; raw is kept.
@@ -768,7 +790,7 @@ class KurdPDF:
             return None
         page.ocr, page.method = info, PageMethod.OCR
         page.coverage = page.verification = None
-        page.text, page.languages = None, {}
+        page.text, page.languages, page.line_languages = None, {}, []
         page.warnings = [w for w in page.warnings if w.code not in OCR_REPLACES]
         page.resolved = "\n".join(ln.text for ln in lines)
         self._text_layer(page)

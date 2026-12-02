@@ -58,6 +58,7 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--review-labels FILE` | read glyphs as decided in `kurdpdf review` (`labels.json` or its folder) |
 | `--no-orthography` | no `text` layer; the resolved layer is the best one |
 | `--rules=-name,+name` | turn orthography rules off or on (see "Orthography") |
+| `--language LANG` | line languages: `auto` (detect), `ckb`, `fa`, `ar` (force for Arabic-script lines), `off` |
 | `--min-verification X` | shape-back score (0 to 1, default 0.8) below which lines and pages are reported |
 | `--strict` | exit code 6 when a page scores below `--min-verification`; files are still written |
 | `--ocr auto\|always\|never` | when to use OCR (default `auto`; `inspect` defaults to `never`); see "OCR" |
@@ -264,7 +265,17 @@ Methods: `unicode` (ToUnicode only, all checked), `recovered` (other sources wer
 ## Orthography
 
 The `text` layer is the resolved text after zimankit's Sorani orthography rules. It is made only
-for lines identified as Central Kurdish. Lines shorter than three words take the page's language.
+for lines identified as Central Kurdish. Lines shorter than three words take the language of their
+own script on the page (Arabic script or Latin). `--language` changes that:
+
+- `auto` (default): every line is identified (Kurdish, Persian, Arabic, English, ...).
+- `ckb`, `fa`, `ar`: every Arabic-script line is that language; Latin lines are still identified.
+  `ckb` normalizes them all; `fa` and `ar` leave them out of the Sorani rules (Persian takes ی ک).
+- `off`: no line or block languages; exports tag right-to-left text as Kurdish.
+
+Aliases: `ku`, `sorani`, `kurdish`, `persian`, `farsi`, `arabic`, `none`. In the config file:
+`[orthography] language = "fa"`. Exports tag each paragraph with its language (HTML and EPUB
+`lang`, DOCX and ODT language properties, RTF language IDs).
 The `raw` and `resolved` layers are never changed.
 
 These are always applied:
@@ -321,8 +332,8 @@ warning and are read by OCR when it is available (method `ocr`).
                   to_unicode, loadable, glyph_count, upem, tables, font_class, evidence,
                   pages, glyphs_used, distinct_fingerprints}],
        "pages": [{number, method, width, height, glyph_count, image_count,
-                  raw, resolved, text, languages, coverage, sources, verification,
-                  warnings, blocks: [{kind, start, end, direction, level, size, bbox, furniture,
+                  raw, resolved, text, languages, line_languages, coverage, sources, verification,
+                  warnings, blocks: [{kind, start, end, direction, lang, level, size, bbox, furniture,
                                      rows, cols, cells}],
                   ocr: null | {provider, model, confidence, lines, regions, preprocessing, raw},
                   glyphs?}],
@@ -336,7 +347,8 @@ There are three text layers:
 - `text` is the resolved text after the orthography rules.
 
 A layer that could not be made is `null`. Text output uses the most processed layer available.
-`languages` counts the page's lines per language.
+`languages` counts the page's lines per language; `line_languages` names each line's (ISO 639-3,
+"" for lines without letters, empty with `--language off`), and a block's `lang` is its lines' commonest.
 
 The JSON Schema ships with the package (`kurdpdf/data/kurdpdf.schema.json`).
 
@@ -413,6 +425,7 @@ Unknown keys are an error.
     [orthography]
     enabled = true
     rules = ["-initial-r"]
+    language = "auto"               # or ckb, fa, ar, off
 
     [lexicon]
     path = "/path/to/words.tsv.gz"   # default: the imported word list

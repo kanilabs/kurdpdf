@@ -2,9 +2,10 @@
 
 Many Kurdish books set brackets the other way round: the bracket that opens a phrase (on its
 right, read first) is the code point Unicode calls the closing one, so the text shows ``)یوسف(``
-where the page reads (یوسف) in standard order. Neither way is wrong in the PDF, so KurdPDF keeps the
-brackets as written and turns them round only when asked: the orthography rule ``swap-brackets``
-for the text layer, or :func:`swap_document` for one export (the web page's Brackets setting).
+where the page reads (یوسف) in standard order. Guillemets mirror the same way
+(``»دنیای ایرانی«``). Neither way is wrong in the PDF, so KurdPDF keeps the brackets as written
+and turns them round only when asked: the orthography rule ``swap-brackets`` for the text layer, or
+:func:`swap_document` for one export (the web page's Brackets setting).
 """
 
 from __future__ import annotations
@@ -14,8 +15,8 @@ from dataclasses import replace
 
 from ..model import Document
 
-PAIRS = "()[]{}"
-_SWAP = str.maketrans(PAIRS, ")(][}{")
+PAIRS = "()[]{}«»‹›"  # guillemets mirror in right-to-left text like brackets
+_SWAP = str.maketrans(PAIRS, ")(][}{»«›‹")
 
 
 def rtl_line(line: str) -> bool:
@@ -27,7 +28,7 @@ def rtl_line(line: str) -> bool:
 
 
 def swap_brackets(text: str) -> str:
-    """``text`` with ( ) [ ] { } turned round in every right-to-left line; other lines unchanged.
+    """``text`` with ( ) [ ] { } « » ‹ › turned round in every right-to-left line; other lines unchanged.
     Every bracket of such a line turns, Latin ones too, so a pair always stays a pair."""
     if not any(ch in PAIRS for ch in text):
         return text

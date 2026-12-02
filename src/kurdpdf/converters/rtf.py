@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from .. import __version__
 from ..model import Document
+from ..text.language import RTL_TAGS, lcid
 from .flow import Item, items, script_runs
 
 DEFAULT_FONT = "Sahel"
@@ -38,9 +39,13 @@ def escape(text: str) -> str:
     return "".join(out)
 
 
-def _runs(text: str, rtl: bool) -> str:
+def _runs(text: str, rtl: bool, lang: str = "") -> str:
+    """Runs split by script; ``lang`` (BCP 47) names the language of the runs in its script."""
+    arabic = lang in RTL_TAGS
+    alang = lcid(lang, True) if arabic else LCID
+    latin = f"\\lang{lcid(lang, False)}" if lang and not arabic and lcid(lang, False) else ""
     return "".join(
-        f"{{\\rtlch\\af1\\alang{LCID}\\f1 {escape(part)}}}" if part_rtl else f"{{\\ltrch\\f0 {escape(part)}}}"
+        f"{{\\rtlch\\af1\\alang{alang}\\f1 {escape(part)}}}" if part_rtl else f"{{\\ltrch{latin}\\f0 {escape(part)}}}"
         for part, part_rtl in script_runs(text, rtl)
     )
 
@@ -48,7 +53,7 @@ def _runs(text: str, rtl: bool) -> str:
 def _para(item: Item, text: str, brk: bool, extra: str = "") -> str:
     direction = "\\rtlpar\\qr" if item.rtl else "\\ltrpar\\ql"
     page = "\\pagebb" if brk else ""
-    return f"\\pard\\plain{direction}{page}\\sa120\\fs24\\afs28{extra} {_runs(text, item.rtl)}\\par\n"
+    return f"\\pard\\plain{direction}{page}\\sa120\\fs24\\afs28{extra} {_runs(text, item.rtl, item.lang)}\\par\n"
 
 
 def _table(item: Item, brk: bool) -> str:
@@ -63,7 +68,7 @@ def _table(item: Item, brk: bool) -> str:
         )
         direction = "\\rtlpar\\qr" if item.rtl else "\\ltrpar\\ql"
         cells = "".join(
-            f"\\pard\\plain\\intbl{direction}\\fs24\\afs28 {_runs(cell, item.rtl)}\\cell "
+            f"\\pard\\plain\\intbl{direction}\\fs24\\afs28 {_runs(cell, item.rtl, item.lang)}\\cell "
             for cell in row + [""] * (cols - len(row))
         )
         out.append(f"{head}\n{cells}\\row\n")

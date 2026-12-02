@@ -400,3 +400,12 @@ def test_web_keep_token(tmp_path, monkeypatch):
     for _ in range(2):
         assert main(["web", "--port", "0", "--no-browser", "--keep-token"]) == 0
     assert seen[0] == seen[1] == (tmp_path / "web-token").read_text().strip()
+
+
+def test_convert_takes_a_language(server, latin_pdf):
+    src = json.loads(open_source(server, latin_pdf.read_bytes())[1])["id"]
+    pages = [{"src": src, "page": 1, "rot": 0}]
+    res, data = post_json(server, "/api/convert", {"pages": pages, "ocr": "never", "language": "fa"})
+    assert res.status == 202, data
+    assert wait(server, json.loads(data)["id"])["state"] == "done"
+    assert post_json(server, "/api/convert", {"pages": pages, "language": "xx"})[0].status == 400

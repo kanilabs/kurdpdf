@@ -26,6 +26,7 @@ LEGACY_NAME = re.compile(
 )
 OPAQUE_NAME = re.compile(r"(^|[+ ])MSTT31", re.I)
 
+_LEADERS = re.compile(r"([.\-_·…])\1{3,}")  # dot leaders and rules: four or more of one mark
 SHARE_BAD = 0.2  # U+FFFD, private use, controls
 SHARE_PRESENTATION = 0.2  # of Arabic-script characters
 SHARE_HIGH_LATIN = 0.15  # Latin-1 supplement among Latin characters: legacy Kurdish encodings
@@ -83,7 +84,14 @@ def classify_font(
     symbol_cmap: bool = False,
     font_type: str = "",
 ) -> tuple[FontClass, str]:
-    """Return the font class and a short human-readable reason."""
+    """Return the font class and a short human-readable reason.
+
+    Leader runs (``.....`` in a table of contents) are left out: one page of leaders would otherwise
+    outweigh a Persian font's letters and make it a Latin-mapped legacy font (KURDISH.pdf page 5).
+    """
+    letters = _LEADERS.sub("", chars)
+    if letters.strip():  # a font that draws only leaders keeps them (a dots font is Latin, not unused)
+        chars = letters
     s = text_stats(chars)
     total = s["total"]
     if total == 0:

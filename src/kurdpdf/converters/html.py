@@ -11,7 +11,7 @@ from html import escape
 
 from .. import __version__
 from ..model import Document
-from .flow import Item, items, rtl_share
+from .flow import Item, items, main_lang, rtl_share
 
 DEFAULT_FONT = "Sahel"
 LATIN_FONT = "Manrope"
@@ -40,7 +40,8 @@ def stylesheet(font: str = DEFAULT_FONT) -> str:
 
 
 def _attrs(item: Item) -> str:
-    return ' dir="rtl" lang="ckb"' if item.rtl else ' dir="ltr"'
+    lang = item.lang or (LANG if item.rtl else "")
+    return f' dir="{"rtl" if item.rtl else "ltr"}"' + (f' lang="{lang}"' if lang else "")
 
 
 def _item(item: Item) -> str:
@@ -108,7 +109,7 @@ def to_html(
     style = stylesheet(font or DEFAULT_FONT) + "ol.plain{list-style:none;padding-inline-start:1rem}"
     body = "\n".join(s for _, s in page_sections(found, page_separators))
     return (
-        f'<!doctype html>\n<html lang="{LANG if rtl else "en"}" dir="{"rtl" if rtl else "ltr"}">\n<head>\n'
+        f'<!doctype html>\n<html lang="{main_lang(found, rtl)}" dir="{"rtl" if rtl else "ltr"}">\n<head>\n'
         '<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         f'<meta name="generator" content="KurdPDF {__version__}">\n'
         + (f'<meta name="author" content="{author}">\n' if author else "")

@@ -85,7 +85,7 @@
     "page": {
       "type": "object",
       "required": ["number", "method", "width", "height", "glyph_count", "image_count", "raw", "resolved", "text",
-                   "languages", "coverage", "sources", "verification", "warnings", "blocks"],
+                   "languages", "line_languages", "coverage", "sources", "verification", "warnings", "blocks"],
       "additionalProperties": false,
       "properties": {
         "number": {"type": "integer", "minimum": 1},
@@ -98,6 +98,11 @@
         "resolved": {"$ref": "#/$defs/nullableString"},
         "text": {"$ref": "#/$defs/nullableString"},
         "languages": {"$ref": "#/$defs/counts"},
+        "line_languages": {
+          "description": "The language of each line of resolved and text (ISO 639-3 as zimankit names it: ckb, fas, arb, eng ...); empty for a line without letters, and an empty list under --language off.",
+          "type": "array",
+          "items": {"type": "string"}
+        },
         "coverage": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "sources": {"$ref": "#/$defs/counts"},
         "verification": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
@@ -109,7 +114,8 @@
     },
     "block": {
       "type": "object",
-      "required": ["kind", "start", "end", "direction", "level", "size", "bbox", "furniture", "rows", "cols", "cells"],
+      "required": ["kind", "start", "end", "direction", "level", "size", "bbox", "furniture", "rows", "cols", "cells",
+                   "lang"],
       "additionalProperties": false,
       "properties": {
         "kind": {"enum": ["paragraph", "heading", "list", "table", "furniture"]},
@@ -126,7 +132,8 @@
           "description": "Table cells: [row, column in reading order, first line, one past the last line].",
           "type": "array",
           "items": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 4, "maxItems": 4}
-        }
+        },
+        "lang": {"description": "The language most of the block's lines are in (as line_languages), empty when unknown.", "type": "string"}
       }
     },
     "glyph": {

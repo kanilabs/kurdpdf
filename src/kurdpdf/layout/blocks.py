@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from statistics import median
 
 from ..model import Block, Page
+from ..text.language import commonest
 from .order import Cell, Line
 
 GAP = 1.6  # a line gap above this many typical line pitches starts a block
@@ -254,4 +255,7 @@ def structure(pages: list[tuple[Page, list[LineBox]]]) -> None:
     mark_furniture(pages)
     for page, boxes in pages:
         page.blocks = page_blocks(boxes)
+        if page.line_languages:
+            for block in page.blocks:
+                block.lang = commonest(page.line_languages[block.start : block.end])
     mark_headings(pages)

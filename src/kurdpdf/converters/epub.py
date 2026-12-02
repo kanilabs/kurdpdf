@@ -14,8 +14,8 @@ from html import escape
 
 from .. import __version__
 from ..model import Document
-from .flow import items, rtl_share
-from .html import DEFAULT_FONT, LANG, page_sections, stylesheet
+from .flow import items, main_lang, rtl_share
+from .html import DEFAULT_FONT, page_sections, stylesheet
 
 CONTAINER = (
     '<?xml version="1.0" encoding="UTF-8"?>\n'
@@ -45,7 +45,7 @@ def to_epub(
 ) -> bytes:
     found = items(doc, layer, furniture)
     rtl = rtl_share(found) >= 0.5
-    lang = LANG if rtl else "en"
+    lang = main_lang(found, rtl)
     title = escape(doc.metadata.get("title") or doc.path.rsplit("/", 1)[-1].rsplit(".", 1)[0] or "KurdPDF", quote=False)
     author = escape(doc.metadata.get("author", ""), quote=False)
     sections = page_sections(found, page_separators) or [(1, '<section class="page"></section>')]

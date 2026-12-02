@@ -11,6 +11,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from ..model import Document
+from ..text.language import bcp47
 from . import _bullet, join_lines, page_parts, table_grid
 
 
@@ -24,6 +25,7 @@ class Item:
     bullet: bool = False  # list item whose bullet character was taken off
     rows: list[list[str]] = field(default_factory=list)  # tables
     first: bool = False  # first item of its page
+    lang: str = ""  # BCP 47 tag of the block's language (ckb, fa, ar, en ...), "" when unknown
 
 
 def direction(text: str) -> bool | None:
@@ -61,19 +63,25 @@ def items(doc: Document, layer: str = "best", furniture: bool = True) -> list[It
     last_rtl = True
     for page in doc.pages:
         start = len(out)
+        # line languages follow the resolved and text layers, not the raw one
+        langs = page.line_languages if layer != "raw" else []
         for block, lines in page_parts(page, layer, furniture):
             if block is not None and block.kind == "table":
                 rows = table_grid(block, lines)
                 if any(any(cell for cell in row) for row in rows):
                     last_rtl = block.direction == "rtl"
-                    out.append(Item(page.number, "table", rtl=last_rtl, rows=rows))
+                    out.append(Item(page.number, "table", rtl=last_rtl, rows=rows, lang=bcp47(block.lang)))
                 continue
             pieces = (
-                [("line", line.strip(), 0) for line in lines if line.strip()]
+                [
+                    ("line", line.strip(), 0, langs[i] if len(langs) == len(lines) else "")
+                    for i, line in enumerate(lines)
+                    if line.strip()
+                ]
                 if block is None
-                else [(block.kind, join_lines(lines), block.level)]
+                else [(block.kind, join_lines(lines), block.level, block.lang)]
             )
-            for kind, text, level in pieces:
+            for kind, text, level, lang in pieces:
                 if not text:
                     continue
                 rtl = direction(text)
@@ -83,6 +91,7 @@ def items(doc: Document, layer: str = "best", furniture: bool = True) -> list[It
                     rtl = block.direction == "rtl"
                 last_rtl = rtl
                 item = Item(page.number, kind, text, rtl, min(max(level, 1), 3) if kind == "heading" else 0)
+                item.lang = bcp47(lang)
                 if kind == "list":
                     bare = _bullet(text)
                     item.bullet = bare != text.lstrip()
@@ -95,3 +104,13 @@ def items(doc: Document, layer: str = "best", furniture: bool = True) -> list[It
 
 def rtl_share(found: list[Item]) -> float:
     return sum(i.rtl for i in found) / len(found) if found else 1.0
+
+
+def main_lang(found: list[Item], rtl: bool) -> str:
+    """The document's language: the tag most of the text is in (by characters), else Kurdish for
+    right-to-left and English for left-to-right documents."""
+    size: dict[str, int] = {}
+    for item in found:
+        if item.lang and item.rtl == rtl:
+            size[item.lang] = size.get(item.lang, 0) + len(item.text) + sum(len(c) for r in item.rows for c in r)
+    return max(size, key=size.get) if size else ("ckb" if rtl else "en")

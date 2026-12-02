@@ -19,6 +19,7 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 
 from ..model import Document
+from ..text.language import RTL_TAGS, bcp47, office_tag
 from . import _bullet, join_lines, page_parts, table_grid
 from .flow import direction as _direction
 from .flow import script_runs
@@ -80,12 +81,12 @@ def _insert(parent, tag: str, successors: tuple[str, ...]):
     return child
 
 
-def _complex(rpr, font: str) -> None:
-    """Complex-script font and Kurdish language on a run or style ``w:rPr``."""
+def _complex(rpr, font: str, lang: str = LANG) -> None:
+    """Complex-script font and language (Kurdish unless named) on a run or style ``w:rPr``."""
     fonts = rpr.get_or_add_rFonts()
     fonts.attrib.pop(qn("w:cstheme"), None)  # a theme font would win over the named one
     fonts.set(qn("w:cs"), font)
-    _insert(rpr, "w:lang", RPR_AFTER_LANG).set(qn("w:bidi"), LANG)
+    _insert(rpr, "w:lang", RPR_AFTER_LANG).set(qn("w:bidi"), lang)
 
 
 def _style_fonts(out, font: str) -> None:
@@ -104,18 +105,23 @@ def _style_fonts(out, font: str) -> None:
         normal.get_or_add_rFonts().set(qn(slot), LATIN_FONT)
 
 
-def _fill(paragraph, text: str, rtl: bool, font: str) -> None:
+def _fill(paragraph, text: str, rtl: bool, font: str, lang: str = "") -> None:
+    """Runs split by script; ``lang`` (BCP 47, the block's language) tags the runs of its script:
+    Arabic-script runs in ``w:lang/@w:bidi`` (Kurdish when unknown), Latin runs in ``@w:val``."""
     if rtl:
         _insert(paragraph._p.get_or_add_pPr(), "w:bidi", PPR_AFTER_BIDI)
+    arabic = lang in RTL_TAGS
     for part, part_rtl in script_runs(text, rtl):
         run = paragraph.add_run(part)
         if part_rtl:
             run.font.rtl = True
             run.font.complex_script = True
-            _complex(run._r.get_or_add_rPr(), font)
+            _complex(run._r.get_or_add_rPr(), font, office_tag(lang if arabic else "", True))
+        elif lang and not arabic:
+            _insert(run._r.get_or_add_rPr(), "w:lang", RPR_AFTER_LANG).set(qn("w:val"), office_tag(lang, False))
 
 
-def _table(out, grid: list[list[str]], rtl: bool, font: str) -> None:
+def _table(out, grid: list[list[str]], rtl: bool, font: str, lang: str = "") -> None:
     """A bordered table; right to left tables put the first column on the right (``w:bidiVisual``)."""
     table = out.add_table(rows=len(grid), cols=len(grid[0]))
     table.style = "Table Grid"
@@ -125,7 +131,7 @@ def _table(out, grid: list[list[str]], rtl: bool, font: str) -> None:
         for c, text in enumerate(row):
             if text:
                 cell_rtl = _direction(text)
-                _fill(table.cell(r, c).paragraphs[0], text, rtl if cell_rtl is None else cell_rtl, font)
+                _fill(table.cell(r, c).paragraphs[0], text, rtl if cell_rtl is None else cell_rtl, font, lang)
 
 
 def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: str = DEFAULT_FONT) -> bytes:
@@ -143,6 +149,7 @@ def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: 
     last_rtl = True
     for page in doc.pages:
         parts = page_parts(page, layer, furniture)
+        langs = page.line_languages if layer != "raw" else []
         if not any(any(line.strip() for line in lines) for _, lines in parts):
             continue
         paragraphs = []
@@ -152,18 +159,22 @@ def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: 
                 if not paragraphs and break_before:  # the page break needs a paragraph before the table
                     paragraphs.append(out.add_paragraph())
                 rtl = block.direction == "rtl"
-                _table(out, table_grid(block, lines), rtl, font)
+                _table(out, table_grid(block, lines), rtl, font, bcp47(block.lang))
                 placed = True
                 last_rtl = rtl
                 rtl_count += rtl
                 total += 1
                 continue
             items = (
-                [(None, line.strip()) for line in lines if line.strip()]
+                [
+                    (None, line.strip(), langs[i] if len(langs) == len(lines) else "")
+                    for i, line in enumerate(lines)
+                    if line.strip()
+                ]
                 if block is None
-                else [(block, join_lines(lines))]
+                else [(block, join_lines(lines), block.lang)]
             )
-            for blk, text in items:
+            for blk, text, lang in items:
                 if not text:
                     continue
                 rtl = _direction(text)
@@ -181,7 +192,7 @@ def render(doc: Document, *, layer: str = "best", furniture: bool = True, font: 
                     text = bare
                 else:
                     p = out.add_paragraph()
-                _fill(p, text, rtl, font)
+                _fill(p, text, rtl, font, bcp47(lang))
                 paragraphs.append(p)
                 rtl_count += rtl
                 total += 1

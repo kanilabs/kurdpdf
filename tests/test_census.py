@@ -64,3 +64,11 @@ def test_symbol_cmap_latin_words_are_latin():
     assert cls("!Ä#Ä!≠#∫&!Ä∫&∫&'∂≥≥∫!≠&∫*!!∫", symbol_cmap=True) == FontClass.C4
     assert cls("xQzTkWbRmNvLpHgFdSjKcVbXzQwRtY", symbol_cmap=True) == FontClass.C4
     assert cls("compounding and derivation inflection", name="Ali_K_Sahifa", symbol_cmap=True) == FontClass.C4
+
+
+def test_dot_leaders_do_not_make_a_presentation_font_latin():
+    # a table of contents page: few letters, long leader runs (KURDISH.pdf page 5)
+    toc = "ﺗﻄﺎﺑﻖ اﻓﻌﺎل ﻣﺘﻌﺪدي " + "." * 400 + " 18 ﺯﻣﺎﻥ ﮔﺬﺷﺘﻪ " + "." * 400 + " 19"
+    assert cls(toc, symbol_cmap=True) == FontClass.C3
+    assert cls("The grammar of the language " + "." * 40 + " 7", symbol_cmap=True) == FontClass.LATIN
+    assert cls("….. …… " + "." * 30) == FontClass.LATIN  # a font drawing only leaders

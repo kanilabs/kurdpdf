@@ -111,6 +111,8 @@ def test_brackets_turn_round_in_right_to_left_lines_only_when_asked():
     assert swapped[1] == "see (page 4) [here]"  # a left-to-right line keeps its brackets
     assert swap_brackets("(١٨٩٣) ساڵی [کورد]") == ")١٨٩٣( ساڵی ]کورد["  # the first letter decides
     assert swap_brackets("") == "" and swap_brackets("١٢ (٣)") == "١٢ (٣)"  # no letter: kept
+    assert swap_brackets("» دنیاي ایراني« و ›کورد‹") == "« دنیاي ایراني» و ‹کورد›"  # guillemets too
+    assert swap_brackets("«quoted»") == "«quoted»"
 
 
 def test_legacy_spelling_is_identified_as_kurdish():
@@ -458,3 +460,60 @@ def test_heh_spellings_count_teh_marbuta_as_ae():
     # word lists fold ة into ە, so ەة would pass as the ەە that Sorani does not write
     assert heh_spellings("بەهة") == []
     assert heh_spellings("بههة") == ["بەهة"]
+
+
+# -- line languages ----------------------------------------------------------------------------------
+
+MIXED = (
+    "ئەم کتێبە باسی مێژووی کوردستان دەکات و زۆر گرنگە\n"
+    "این کتاب درباره تاریخ ایران نوشته شده است و بسیار مهم است\n"
+    "This book is about the history of the region and its people\n"
+    "Page two\n"
+    "کتێب\n"
+    "هذا الكتاب عن تاريخ المنطقة وهو كتاب مهم جدا للقراء"
+)
+
+
+def test_parse_language_aliases_and_errors():
+    from kurdpdf.text.language import bcp47, lcid, office_tag, parse_language
+
+    assert [parse_language(v) for v in (None, "", "Farsi", "persian", "ku", "Sorani", "arabic", "none")] == [
+        "auto", "auto", "fa", "fa", "ckb", "ckb", "ar", "off"
+    ]  # fmt: skip
+    with pytest.raises(ValueError, match="unknown language"):
+        parse_language("klingon")
+    assert bcp47("fas") == "fa" and bcp47("ckb") == "ckb" and bcp47("") == ""
+    assert office_tag("fa", True) == "fa-IR" and office_tag("", True) == "ku-Arab-IQ"
+    assert office_tag("de", False) == "de"
+    assert lcid("ar", True) == 1025 and lcid("", True) == 1170 and lcid("", False) == 0
+
+
+def test_mixed_page_line_languages():
+    text, found = Orthography().page_lines(MIXED, None)
+    # short lines take the page language of their own script: "Page two" is English, کتێب Kurdish
+    assert found == ["ckb", "fas", "eng", "eng", "ckb", "arb"]
+    lines = text.split("\n")
+    assert lines[1] == MIXED.split("\n")[1]  # a Persian quote in a Kurdish book: no ئ added
+    assert lines[5] == MIXED.split("\n")[5]  # Arabic stays as written
+
+
+def test_forced_language_applies_to_arabic_script_lines_only():
+    _, fa = Orthography(language="fa").page_lines(MIXED, None)
+    assert fa == ["fas", "fas", "eng", "eng", "fas", "fas"]
+    text, ckb = Orthography(language="ckb").page_lines(MIXED, None)
+    assert ckb == ["ckb", "ckb", "eng", "eng", "ckb", "ckb"]
+    assert "ئایران" in text and "الکتاب" in text  # every Arabic-script line is normalized as Sorani
+    text, ar = Orthography(language="ar").page_lines(MIXED, None)
+    assert ar[1] == "arb" and text.split("\n")[5] == MIXED.split("\n")[5]
+
+
+def test_language_option_in_extract(tmp_path, sorani_font, ref_atlas):  # noqa: F811
+    path = _shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE)
+    doc = KurdPDF(path, atlas=ref_atlas).extract()
+    assert set(doc.pages[0].line_languages) == {"ckb"} and doc.pages[0].blocks[0].lang == "ckb"
+    off = KurdPDF(path, atlas=ref_atlas, language="off").extract()
+    assert off.pages[0].line_languages == [] and all(not b.lang for b in off.pages[0].blocks)
+    plain = KurdPDF(path, atlas=ref_atlas, orthography=False).extract()
+    assert set(plain.pages[0].line_languages) == {"ckb"}  # detected without normalizing
+    with pytest.raises(ValueError):
+        KurdPDF(path, language="xx")

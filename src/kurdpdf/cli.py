@@ -134,6 +134,13 @@ def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
         help="read ruled tables as ordinary lines instead of table cells. Example: --no-tables",
     )
     p.add_argument(
+        "--language",
+        metavar="LANG",
+        help="language of the text: auto identifies every line (Kurdish, Persian, Arabic, English ...); "
+        "ckb, fa or ar makes every Arabic-script line that language (Latin lines are still identified); "
+        "off records no line languages and tags exports as Kurdish. Default auto. Example: --language fa",
+    )
+    p.add_argument(
         "--rules",
         metavar="LIST",
         help=f"turn orthography rules off (-name) or on (+name): {', '.join(RULES)}. "

@@ -22,8 +22,17 @@ kurdpdf book.pdf --format odt,rtf,tex --font Vazirmatn  # LibreOffice, Word (RTF
 kurdpdf book.pdf --layer resolved              # without the orthography rules
 kurdpdf book.pdf --no-furniture                # without page numbers and running headers
 kurdpdf book.pdf --rules +swap-brackets        # turn ( ) round in right-to-left lines: )یوسف( -> (یوسف)
+kurdpdf book.pdf --language fa                 # every Arabic-script line is Persian (auto, ckb, fa, ar, off)
 kurdpdf book.pdf --no-tables                   # ruled tables as plain lines, not cells
 ```
+
+Each line's language is detected (`--language auto`, the default): Kurdish lines are normalized,
+Persian and Arabic lines keep their letters (Persian takes ی ک), English lines are left alone, and
+the exports tag each paragraph with its language so spell checkers and screen readers pick the right
+one. Lines shorter than three words take the language of their own script on the page. Force one
+language for every Arabic-script line with `ckb`, `fa` or `ar` when detection gets a book wrong;
+`off` records no languages and tags all right-to-left text as Kurdish. In the config file:
+`[orthography] language = "auto"`.
 
 Existing files are not replaced unless you pass `--overwrite` (exit code 5 otherwise).
 

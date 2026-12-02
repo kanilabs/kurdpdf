@@ -379,3 +379,38 @@ def test_export_dispatch_and_font_names():
     for bad in ("x}\\input{/etc/passwd", 'a"b', "", "x" * 70):
         with pytest.raises(ValueError):
             export(doc, "tex", font=bad)
+
+
+def _mixed_doc() -> Document:
+    one = page(1, text="ئەمە دێڕێکی کوردییە\nاین فارسی است\nEnglish line")
+    one.text = one.resolved
+    one.line_languages = ["ckb", "fas", "eng"]
+    one.blocks = [Block("paragraph", 0, 1, "rtl", lang="ckb"), Block("paragraph", 1, 2, "rtl", lang="fas"),
+                  Block("paragraph", 2, 3, "ltr", lang="eng")]  # fmt: skip
+    return Document(path="m.pdf", page_count=1, metadata={}, fonts=[], pages=[one])
+
+
+def test_exports_tag_each_block_with_its_language():
+    from kurdpdf.converters import to_html, to_odt, to_rtf
+
+    html = to_html(_mixed_doc())
+    assert '<html lang="ckb" dir="rtl">' in html
+    assert '<p dir="rtl" lang="fa">این فارسی است</p>' in html and '<p dir="ltr" lang="en">English line</p>' in html
+    body = _xml(to_docx(_mixed_doc(), font=FONT), "word/document.xml")
+    assert 'w:bidi="fa-IR"' in body and 'w:bidi="ku-Arab-IQ"' in body and 'w:val="en-US"' in body
+    rtf = to_rtf(_mixed_doc(), font=FONT)
+    assert "\\alang1065" in rtf and "\\alang1170" in rtf and "\\lang1033" in rtf
+    content = _xml(to_odt(_mixed_doc(), font=FONT), "content.xml")
+    assert 'style:language-complex="fa"' in content and 'fo:language="en"' in content
+
+
+def test_exports_without_languages_tag_rtl_text_kurdish():
+    from kurdpdf.converters import to_html
+
+    doc = _mixed_doc()
+    doc.pages[0].line_languages = []
+    for block in doc.pages[0].blocks:
+        block.lang = ""
+    html = to_html(doc)
+    assert '<p dir="rtl" lang="ckb">این فارسی است</p>' in html and '<p dir="ltr">English line</p>' in html
+    assert "fa-IR" not in _xml(to_docx(doc, font=FONT), "word/document.xml")

@@ -349,13 +349,18 @@ def test_halabja_family_fonts_read_through_their_legacy_table():
     # corpus/041 sets HalabjaRegular (and its +1/+2 subsets with reassigned codes), 024 NaliRegular:
     # one byte encoding drawn by different designs
     corpus = REAL_PDFS / "corpus"
-    for pattern, page, words in (("041_*.pdf", 31, ("بەتەواوی", "زمانناسە")), ("024_*.pdf", 10, ("خەیاڵات", "بەڵام"))):
+    for pattern, page, words in (
+        ("041_*.pdf", 31, ("بەتەواوی", "زمانناسە")),
+        ("024_*.pdf", 10, ("خەیاڵات", "بەڵام", "ڕۆمانەدا", "ژیانی")),
+    ):
         path = next(corpus.glob(pattern), None)
         if path is None:
             pytest.skip(f"corpus/{pattern} is not available")
         doc = KurdPDF(path, ocr="never").extract(pages=[page])
         c4 = [f for f in doc.fonts if f.font_class == FontClass.C4]
-        assert c4 and all("legacy table halabja" in f.evidence and "by fingerprint" in f.evidence for f in c4)
+        # a +2 subset drawing only ڕ ژ ۆ (census: Latin ˙ ˛ ˘) is read by its name and outlines
+        how = ("by fingerprint", "every outline in the table")
+        assert c4 and all("legacy table halabja" in f.evidence and any(h in f.evidence for h in how) for f in c4)
         text = doc.pages[0].resolved.replace("ـ", "")
         assert doc.pages[0].coverage >= 0.99 and all(w in text for w in words)
 

@@ -36,6 +36,7 @@ from .glyphs.legacy import (
     driver_cover,
     driver_gids,
     driver_text,
+    family_from_name,
     gid_order,
     identify,
     load_tables,
@@ -71,6 +72,7 @@ NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontCl
 MIN_COVERAGE = 0.6  # below this the resolved layer is not used and the page stays raw (FR-25)
 MIN_VERIFICATION = 0.8  # shape-back score below which a line or page is reported (FR-51)
 MIN_LINE_GLYPHS = 5  # shorter lines are too noisy to report on their own
+_ARABIC_LETTER = re.compile("[\u0621-\u064a\u0671-\u06d5]")  # a letter of the Arabic block
 MARK_PAIR_CLASSES = {FontClass.C1, FontClass.C2, FontClass.C3}  # fonts whose own marks are read (not legacy)
 OCR_MODES = ("auto", "always", "never")  # FR-60
 REGION_UNRESOLVED = 0.1  # a line with more unresolved glyphs than this share is read by OCR ...
@@ -353,6 +355,13 @@ def _legacy_tables(
     confirmed: dict[tuple, tuple[LegacyTable, dict[int, int]]] = {}  # family orders read in other driver fonts
     for fi in infos:
         font = fonts[fi.xref]
+        if fi.font_class == FontClass.LATIN:
+            table = _named_subset(font, fi, tables)
+            if table is not None:
+                fi.font_class = FontClass.C4
+                fi.evidence += f"; legacy table {table.family} v{table.version} (by name, every outline in the table)"
+                found[fi.xref] = table
+            continue
         if fi.font_class not in (FontClass.C1, FontClass.C2, FontClass.C4, FontClass.C5):
             continue
         table, how = identify(font.fingerprints, f"{font.basefont} {fi.internal_name or ''}", tables)
@@ -402,6 +411,23 @@ def _legacy_tables(
     for fi, driver, drawn, fingerprint in waiting:
         _driver_fallback(fi, fonts[fi.xref], driver, drawn, fingerprint, confirmed, found)
     return found
+
+
+def _named_subset(font: PdfFont, fi: FontInfo, tables: dict[str, LegacyTable]) -> LegacyTable | None:
+    """The family table of a font the census read as Latin whose name hints a legacy family and
+    whose every drawn outline that table holds, at least one an Arabic letter: a subset too small
+    to reach ``MIN_VOTES`` (a producer splits one design into "+1", "+2" subsets; MettinRegular+2
+    draws only ڕ, mapped to ˙). A real Latin font shares no outline with the family."""
+    family = family_from_name(f"{font.basefont} {fi.internal_name or ''}", tables)
+    if family is None or not font.fingerprints:
+        return None
+    table = tables[family]
+    slots = [table.fingerprints.get(fp) for fp in font.fingerprints]
+    if any(s is None for s in slots):
+        return None
+    if not any(_ARABIC_LETTER.search(table.slots[s][0]) for s in slots if s in table.slots):
+        return None
+    return table
 
 
 def _driver_fallback(fi, font, driver, drawn, fingerprint, confirmed, found) -> None:

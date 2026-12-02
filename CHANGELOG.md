@@ -4,6 +4,9 @@
 
 First release.
 
+- Mettin (Halabja-family) fonts are read, and tiny subsets of a legacy family that draw only ڕ ژ ۆ
+  are read through its table (هاوڕێ باخەوان, ژیانی, ڕێگای); an Arabic word with a Kurdish suffix
+  attached after a bracket keeps its letters and kashidas (أســاطیــر الأولین, not الئولین).
 - Web page: opening a PDF shows the Convert to text dialog right away (cancel it to edit the pages
   first).
 - Web reader: hovering over the page images shows zoom controls (zoom out and in, 100%, fit width,

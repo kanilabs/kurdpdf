@@ -374,6 +374,12 @@ class Orthography:
             if quoted and _arabic_word(part):
                 out.append(_as_written(part, options, keep_harakat, keep_tatweel))
                 continue
+            if quoted and suffix and options.add_initial_hamza and (found := list(_SUFFIX.finditer(part))):
+                head = part[: found[0].start()]
+                if _arabic_word(head):  # (أساطیر الأولین)ە: an Arabic word before a Kurdish suffix
+                    out.append(_as_written(head, options, keep_harakat, keep_tatweel))
+                    out.append(_suffixed_token(part, found, options, keep_harakat, keep_tatweel, arabic, len(head)))
+                    continue
             pieces = []
             pos = 0
             for m in _PROTECTED.finditer(part):  # URLs, e-mail addresses and emoji pass through
@@ -589,10 +595,11 @@ def _suffixed_token(
     keep_harakat: bool,
     keep_tatweel: bool,
     arabic: frozenset[str],
+    start: int = 0,
 ) -> str:
     """A token holding suffixes written apart from their word ((ڕوانگە)ەوە): the suffixes are
-    normalized without the initial ئ, the rest of the token as usual."""
-    out, pos = [], 0
+    normalized without the initial ئ, the rest of the token as usual (from ``start`` on)."""
+    out, pos = [], start
     for m in found:
         if m.start() > pos:
             out.append(_word(token[pos : m.start()], options, keep_harakat, keep_tatweel, arabic))

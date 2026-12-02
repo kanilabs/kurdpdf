@@ -63,9 +63,26 @@ def test_halabja_family_table():
     assert h.slots[byte_slot(0x3F)] == ("ـ", "")  # the narrow kashida stub
     assert h.slots[byte_slot(0x41)] == ("ش", "medi") and h.slots[byte_slot(0xAB)] == ("ا", "isol")
     assert len(h.fingerprints) > 600  # six designs, their +1/+2 subsets labelled by glyph
-    for name in ("ABCDEF+HalabjaRegular", "MewlewiRegular+1", "NaliRegular", "KerkukRegular"):
+    for name in ("ABCDEF+HalabjaRegular", "MewlewiRegular+1", "NaliRegular", "KerkukRegular", "MettinRegular+2"):
         assert family_from_name(name) == "halabja"
+    # Mettin (kurdistan.pdf running heads): the +1/+2 subsets labelled from renders by glyph
+    mettin = {"e9531595752f7987b6c8": "ک", "d11e616cd7ba1587b1cf": "م", "f89c8d414f3e340942ce": ":"}
+    mettin["be1061b453d6a7659382"] = "ڕ"
+    assert {fp: h.slots[h.fingerprints[fp]][0] for fp in mettin} == mettin
     assert family_from_name("UnikurdNali") is None and family_from_name("Unikurd Nali Regular") is None
+
+
+def test_tiny_named_legacy_subset_reads_through_its_family_table():
+    from kurdpdf.extract import _named_subset
+
+    tables = load_tables()
+    info = SimpleNamespace(internal_name="")
+    rr = SimpleNamespace(basefont="ABCDEF+MettinRegular+2", fingerprints={"be1061b453d6a7659382"})  # only ڕ
+    assert _named_subset(rr, info, tables) is tables["halabja"]
+    stray = SimpleNamespace(basefont="ABCDEF+MettinRegular+2", fingerprints={"be1061b453d6a7659382", "00" * 10})
+    assert _named_subset(stray, info, tables) is None  # an outline the table does not hold
+    times = SimpleNamespace(basefont="Times-Roman", fingerprints={"be1061b453d6a7659382"})
+    assert _named_subset(times, info, tables) is None  # no family name
 
 
 def test_table_roundtrip(tmp_path):

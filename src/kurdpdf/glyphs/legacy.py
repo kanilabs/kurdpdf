@@ -59,8 +59,8 @@ NAME_HINTS = {
     "ali-k": r"ali[-_ ]?k(?![a-z])|^al_k",
     "ali-a": r"ali[-_ ]?a(?![a-z])|^al_a",
     "zanest": r"zanest",
-    # one byte encoding drawn by six designs; "Unikurd Nali" and other Unicode fonts are not it
-    "halabja": r"(?:^|\+)(?:halabja|mewlewi|kerkuk|diyarbekir|nesrin|nali)regular",
+    # one byte encoding drawn by seven designs; "Unikurd Nali" and other Unicode fonts are not it
+    "halabja": r"(?:^|\+)(?:halabja|mewlewi|kerkuk|diyarbekir|nesrin|nali|mettin)regular",
 }
 HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from reference fonts
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.

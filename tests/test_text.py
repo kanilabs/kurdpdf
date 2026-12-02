@@ -288,6 +288,13 @@ def test_arabic_article_and_hamza_seat_words_keep_their_letters():
     assert o.line(kurdish) == off.line(kurdish) and o.line("کتێبة") == "کتێبە"
     assert Orthography(parse_rules("strip-harakat")).line("الدوْلَةُ") == "الدولة"
     assert off.line("الدوْلَةُ") == "الدوْلَەُ"
+    # kurdistan p. 10: a Kurdish suffix after the closing bracket keeps the Arabic word before it
+    assert "الأولین(ە،" in o.line("هەموو )أســاطیــر الأولین(ە، واتە")
+    words = Lexicon(words={"هەموو": 9, "واتە": 9, "ئەفسانە": 9})
+    line = "شتانەی تۆ باسی دەکەیت هەموو )أســاطیــر الأولین(ە، واتە ئەفسانەی"
+    assert ")أســاطیــر الأولین(ە،" in o.page(line, words)[0]  # kashidas kept, no ئ
+    assert o.line("(القرآن الكريم)ەوە") == "(القرآن الکریم)ەوە"
+    assert off.line("الأولین)ە") == "الئولین)ە"
 
 
 # -- word list ----------------------------------------------------------------------------------

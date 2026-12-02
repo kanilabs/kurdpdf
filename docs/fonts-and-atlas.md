@@ -112,7 +112,7 @@ font in an Ali-A design takes Ali-K's letters when Ali-K is the order the docume
 (ث read as پ): the word list cannot tell the two families apart.
 
 The Halabja family (HalabjaRegular, MewlewiRegular, KerkukRegular, DiyarbekirRegular,
-NesrinRegular, NaliRegular) is one byte encoding drawn by six designs. Its outlines match no
+NesrinRegular, NaliRegular, MettinRegular) is one byte encoding drawn by seven designs. Its outlines match no
 Unicode font, so its table was read from renders of the glyphs, not derived (`HAND_LABELLED`).
 Ligatures such as نج, لم and ڵا sit at their own codes, and 0x3F is a short kashida. Producers
 split these fonts into extra subsets (`HalabjaRegular+1`, `+2`) with reassigned codes; those

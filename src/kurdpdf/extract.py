@@ -12,6 +12,7 @@ with many unresolved glyphs (method ``mixed``). Without Tesseract these stay as 
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -21,7 +22,7 @@ import pymupdf
 
 from .errors import InputError
 from .glyphs.atlas import Atlas, default_atlas
-from .glyphs.charset import SORANI_LETTERS, is_arabic_letter
+from .glyphs.charset import SORANI_LETTERS, is_arabic_letter, is_presentation_form
 from .glyphs.dots import DOTS, body_letters, collect_evidence, dot_font, unread_side
 from .glyphs.faces import face_names
 from .glyphs.fingerprint import FingerprintCache, outline_fingerprint
@@ -89,6 +90,10 @@ UNKNOWN_FOUND = 10  # atlas-read glyphs a U+FFFD font needs before its unread gl
 DRIVER_KNOWN = 3  # listed words (3+ letters) a reading of a driver-downloaded font needs ...
 DRIVER_SHARE = 0.25  # ... and their share of its words, with an imported word list (it lists rare junk too)
 _LETTER_RUN = re.compile(r"[^\W\d_]{3,}")
+MAP_WORDS = 3  # more listed words a family table's reading of a Unicode font needs than its map's ...
+MAP_RATIO = 1.25  # ... and how many times as many
+_STAND_INS = str.maketrans("ثضطذظؤةىيك", "پچگژڤۆەییک")  # Arabic-keyboard stand-ins and shapes, in the map's favour
+_HARAKAT = re.compile("[\u064b-\u0652]")
 OCR_REPLACES = {"scanned", "low-coverage", "invisible-text"}  # page warnings a successful page OCR answers
 
 
@@ -369,9 +374,20 @@ def _legacy_tables(
             if how != "fingerprint":
                 continue
             share, total = map_agreement(table, by_font.get(fi.xref, {}))
-            if total < MAP_MIN or share >= MAP_AGREE:
+            if total >= MAP_MIN and share < MAP_AGREE:
+                fi.evidence += (
+                    f"; ToUnicode agrees with the {table.family} outlines for only {share:.0%} of {total} glyphs"
+                )
+            elif share < 1 and font.face is not None and lexicon is not None:
+                mapped, read = _map_and_table_words(font, table, lexicon())
+                if read < mapped + MAP_WORDS or read < MAP_RATIO * mapped:
+                    continue
+                fi.evidence += (
+                    f"; ToUnicode agrees with the {table.family} outlines for {share:.0%} of {total} glyphs "
+                    f"and the word list knows {read} words of the table's reading, {mapped} of the map's"
+                )
+            else:
                 continue
-            fi.evidence += f"; ToUnicode agrees with the {table.family} outlines for only {share:.0%} of {total} glyphs"
         drawn = (gid_labels or {}).get(fi.xref)
         fingerprint = _fingerprinter(font.face) if font.face is not None else None
         driver = driver_gids(font.face) if table is None and fi.font_class == FontClass.C5 and font.face else None
@@ -411,6 +427,31 @@ def _legacy_tables(
     for fi, driver, drawn, fingerprint in waiting:
         _driver_fallback(fi, fonts[fi.xref], driver, drawn, fingerprint, confirmed, found)
     return found
+
+
+def _map_and_table_words(font: PdfFont, table: LegacyTable, lexicon: Lexicon) -> tuple[int, int]:
+    """Listed words of a font's text read through its ToUnicode map and through its family table:
+    (map, table). A small Ali-K font with an Arabic map that is right for most letters but gives
+    marks for ن and the wrong letter for خ ک ش (005's Ali_K_Samik headings) is too small for
+    ``map_agreement`` to decide. The map's stand-ins (ث for پ, ة for ە, ى ك) count as the Kurdish letter
+    and its harakat are left out, presentation forms are read as their letters; glyphs the table
+    does not know (its marks too) are left out the same way, so neither reading is cut into short
+    pieces the other is not (032's Zanest title drawn out of order). Each text is also read
+    reversed (visual order) and the better direction counts."""
+    fingerprint = _fingerprinter(font.face)
+    table_text = []
+    for gid in font.sample:
+        fp = fingerprint(gid)
+        slot = table.fingerprints.get(fp) if fp else None
+        table_text.append(" " if fp is None else table.slots.get(slot, ("",))[0])
+    mapped = "".join(unicodedata.normalize("NFKC", c) if is_presentation_form(c) else c for c in "".join(font.chars))
+    mapped = _HARAKAT.sub("", mapped.translate(_STAND_INS))
+
+    def known(text: str) -> int:
+        text = text.replace("\u0640", "")
+        return max(sum(lexicon.frequency(w) > 0 for w in _LETTER_RUN.findall(t)) for t in (text, text[::-1]))
+
+    return known(mapped), known("".join(table_text))
 
 
 def _named_subset(font: PdfFont, fi: FontInfo, tables: dict[str, LegacyTable]) -> LegacyTable | None:

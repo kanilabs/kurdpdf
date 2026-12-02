@@ -165,16 +165,33 @@ def test_ruled_tables_become_table_blocks():
     assert shapes == {"rezman.pdf": [(6, 4)], "کوردی پۆلی نۆیەم.pdf": [(12, 4)]}
 
 
-def test_alik_font_with_arabic_map_in_wrong_order_reads_through_legacy_table():
+def test_alik_font_with_arabic_map_in_wrong_order_reads_through_legacy_table(word_list):
     path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
     if path is None:
         pytest.skip("corpus/005 is not available")
-    doc = KurdPDF(path, ocr="never").extract(pages=[30, 31, 32])
+    doc = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[30, 31, 32])
     sahifa = next(f for f in doc.fonts if f.xref == 16)
     assert sahifa.font_class == FontClass.C4 and "legacy table ali-k" in sahifa.evidence
     assert all(f.font_class == FontClass.C1 for f in doc.fonts if f.xref in (5, 33))  # their maps agree
     text = doc.pages[-1].resolved
     assert "هەموو" in text and "ئێوەوەیە" in text
+
+
+def test_alik_font_whose_arabic_map_mostly_agrees_reads_through_legacy_table(word_list):
+    # corpus/005 page 1: Ali_K_Traditional agrees with the table above MAP_AGREE, but the word list
+    # knows many more words of the table's reading; its brackets keep the map's logical values
+    path = next((REAL_PDFS / "corpus").glob("005_*.pdf"), None)
+    if path is None:
+        pytest.skip("corpus/005 is not available")
+    text = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[1]).pages[0].text
+    assert "ئەم کتێبەی بەردەستتان کۆکراوەی شەش کتێبە" in text and "نووسراوە" in text
+    assert "بەناوی (ئایا قورئان پارێزراوە)؟" in text
+    # Ali_K_Samik's headings (about 90 glyphs on these pages; on pages 30-32 alone too few words to decide)
+    doc = KurdPDF(path, lexicon=word_list, ocr="never").extract(pages=[32, 699])
+    samik = next(f for f in doc.fonts if "Samik" in f.name)
+    assert samik.font_class == FontClass.C4 and "word list knows" in samik.evidence
+    assert "خاوەن کتێبەکان بە قورئان دڵخۆشن" in doc.pages[0].text
+    assert "پەکخستنی شاهێدی دان" in doc.pages[1].text
 
 
 def test_separate_dot_glyphs_fold_into_their_letters():

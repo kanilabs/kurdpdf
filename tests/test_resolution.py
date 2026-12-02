@@ -520,3 +520,16 @@ def test_mixed_line_with_numbers_and_brackets(tmp_path, sorani_font, ref_atlas):
 def test_without_atlas_text_layer_is_kept(tmp_path, sorani_font):
     page = KurdPDF(_shaped(tmp_path / "s.pdf", sorani_font, SORANI_SAMPLE), atlas=Atlas()).extract().pages[0]
     assert page.raw  # nothing is lost when no reference font is available
+
+
+def test_legacy_bracket_keeps_the_logical_value_its_arabic_map_gives():
+    # corpus/005: Ali_K_Traditional's Arabic map gives "(" where the Ali-K table names the ")" drawn
+    from kurdpdf.glyphs.legacy import LegacyTable
+
+    table = LegacyTable("toy", 1, {0x29: (")", ""), 0x28: ("(", "")}, fingerprints={"fp-a": 0x29, "fp-b": 0x28})
+    ctx = FontContext(1, FontClass.C4, None, legacy=table)
+    resolver = Resolver(Atlas(), {}, {1: ctx})
+    mapped = glyph("", 10, source=None, fp="fp-a", unicode="(")
+    latin = glyph("", 20, source=None, fp="fp-b", unicode="(")  # a Latin byte map: the drawn shape
+    resolver.resolve_page([mapped, latin])
+    assert [(g.chars, g.source) for g in (mapped, latin)] == [("(", "tounicode"), ("(", "legacy")]

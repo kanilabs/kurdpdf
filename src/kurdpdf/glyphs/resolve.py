@@ -366,6 +366,12 @@ class Resolver:
         hit = table.slots.get(slot)
         if hit is None:
             return False
+        value = clean_unicode(g.unicode)
+        if hit[0] in MIRROR and value == MIRROR[hit[0]]:
+            # an Arabic map of a legacy font gives the logical bracket where the table names the
+            # shape drawn (005's Ali_K_Traditional): the map's value needs no mirroring
+            self._set(g, value, "tounicode", 0.9, "")
+            return True
         self._set(g, hit[0], "legacy", 0.9, hit[1])
         return True
 

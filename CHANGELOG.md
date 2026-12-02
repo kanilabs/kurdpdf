@@ -4,6 +4,9 @@
 
 First release.
 
+- Ali-K fonts written with an Arabic map that is right for most letters are read through the Ali-K
+  table when the word list knows more of that reading (کۆکراوەی, نووسراوە, دڵخۆشن instead of
+  کۆکساوەی, نووضساوە, دلَخۆشٔ); their brackets keep the map's direction.
 - Mettin (Halabja-family) fonts are read, and tiny subsets of a legacy family that draw only ڕ ژ ۆ
   are read through its table (هاوڕێ باخەوان, ژیانی, ڕێگای); an Arabic word with a Kurdish suffix
   attached after a bracket keeps its letters and kashidas (أســاطیــر الأولین, not الئولین).

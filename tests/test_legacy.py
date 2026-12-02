@@ -85,6 +85,29 @@ def test_tiny_named_legacy_subset_reads_through_its_family_table():
     assert _named_subset(times, info, tables) is None  # no family name
 
 
+def test_small_unicode_legacy_font_takes_its_table_when_the_word_list_reads_it(monkeypatch):
+    # corpus/005: Ali_K_Samik headings (about 70 glyphs, too few for map_agreement) map ن to marks
+    # and خ ک to د ن; the Ali-K table reads them and the word list knows its words
+    import kurdpdf.extract as extract
+    from kurdpdf.text.lexicon import Lexicon
+
+    letters = "خاوەنکردستیس"
+    table = LegacyTable(
+        "toy", 1, {i: (ch, "") for i, ch in enumerate(letters)}, fingerprints={f"f{i}": i for i in range(len(letters))}
+    )
+    monkeypatch.setattr(extract, "_fingerprinter", lambda face: lambda gid: None if gid == 99 else f"f{gid}")
+    text = "خاوەن کوردستان نووسین " * 2
+    sample = [99 if ch == " " else letters.index(ch) for ch in text]
+    wrong = str.maketrans({"خ": "د", "ن": "\u0655", "ک": "ن"})
+    font = SimpleNamespace(face=object(), sample=sample, chars=list(text.translate(wrong)))
+    words = Lexicon({w: 5 for w in ("خاوەن", "کوردستان", "نووسین")})
+    mapped, read = extract._map_and_table_words(font, table, words)
+    assert (mapped, read) == (0, 6) and read >= mapped + extract.MAP_WORDS
+    font.chars = list(text)  # an honest map reads as many words: the font stays Unicode
+    mapped, read = extract._map_and_table_words(font, table, words)
+    assert read < mapped + extract.MAP_WORDS
+
+
 def test_table_roundtrip(tmp_path):
     table = LegacyTable(
         "demo", 2, {0x41: ("ا", "isol")}, {0xF8: "below"}, {"ab" * 10: 0x41}, "demo", orders=[{3: 0x20, 4: 0x21}]

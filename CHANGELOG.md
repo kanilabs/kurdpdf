@@ -4,6 +4,9 @@
 
 First release.
 
+- Web reader: hovering over the page images shows zoom controls (zoom out and in, 100%, fit width,
+  whole page; Ctrl + wheel and the `+` `-` `0` keys), and each page offers buttons to show it whole,
+  copy its text or save it as an image. Zoomed pages load sharper images.
 - Landscape sheets that hold two book pages side by side are read one page after the other
   (right page, then left) instead of joining both pages into each line. Running heads and page numbers
   padded with blank filler glyphs across the middle no longer hide the gap between the pages.

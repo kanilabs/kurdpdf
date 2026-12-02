@@ -320,6 +320,10 @@ def test_editor_page_markup(server):
     assert ' style="' not in html and " onclick=" not in html  # the CSP blocks inline styles and handlers
     # Close and the logo go back to the start page; Open replaces the pages instead of adding to them
     assert 'id="b-close"' in html and 'id="b-home"' in html and 'id="d-close"' in html
+    # the reader's page view: zoom controls shown over the pages, page actions over each page
+    for control in ("pz-out", "pz-level", "pz-in", "pz-width", "pz-page"):
+        assert f'id="{control}"' in html
+    assert "function pageTools(" in html and "function setPagesZoom(" in html
 
 
 def test_pages_render_turned(server, three_pages):
@@ -330,6 +334,8 @@ def test_pages_render_turned(server, three_pages):
     assert res.status == 200
     pix = pymupdf.Pixmap(data)
     assert pix.width == 200 and pix.height < pix.width  # a portrait page turned to landscape
+    pix = pymupdf.Pixmap(request(server, "GET", f"/api/sources/{src}/pages/0?width=2400")[1])
+    assert pix.width == 2400  # zoomed page views ask for sharp images
     assert request(server, "GET", f"/api/sources/{src}/pages/0?width=200&rot=45")[0].status == 400
     assert request(server, "GET", f"/api/sources/{src}/pages/0?width=200&rot=x")[0].status == 400
 

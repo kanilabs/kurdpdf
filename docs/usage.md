@@ -86,7 +86,10 @@ config section.
 
 In the Text tab, turn on **Pages** to see each page image beside its text, and **Sync** to scroll
 both together; click a paragraph to mark it on the page, or a place on the page to jump to its
-text. **Fonts and text size…** (menu, or the Aa button) picks the right-to-left font (Sahel,
+text. Hover over the pages for the zoom controls: zoom out and in (or Ctrl + wheel, and `+` `-`
+with the pages focused), the zoom level (click it for 100%), **Fit width** (`0`) and **Whole page**;
+the zoom is remembered. Each page also shows buttons to show the whole page, copy that page's text
+and save the page as an image. **Fonts and text size…** (menu, or the Aa button) picks the right-to-left font (Sahel,
 Vazirmatn, Estedad, any installed Arabic font, or a font file you load) and the left-to-right font
 (Manrope); the choice and loaded files stay in your browser until you remove them or clear its
 site data. **Save as…** lists every format; for Word's old `.doc`, save RTF and open it in Word.

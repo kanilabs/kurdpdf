@@ -171,11 +171,25 @@ svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-widt
 .reader { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 .reader.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .pagescol, .textcol { position: relative; overflow: auto; min-height: 0; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: var(--radius); }
-.pagescol { display: none; background: var(--canvas); padding: 12px; }
-.reader.split .pagescol { display: block; }
+.pagescol { background: var(--canvas); padding: 12px; flex: 1; }
+.pagesbox { display: none; position: relative; min-height: 0; min-width: 0; }
+.reader.split .pagesbox { display: flex; }
+.ptools { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 3px;
+          background: var(--panel); border: 1px solid var(--line); border-radius: 999px; box-shadow: var(--paper-shadow);
+          opacity: 0; transition: opacity .15s; pointer-events: none; }
+.pagesbox:hover .ptools, .ptools:focus-within { opacity: 1; pointer-events: auto; }
+.ptools .btn { height: 32px; border-radius: 999px; }
+.ptools .btn.icon { width: 32px; }
+.ptools #pz-level { min-width: 58px; padding: 0 6px; font-variant-numeric: tabular-nums; }
+.ptools .btn[aria-pressed="true"] { color: var(--accent); }
+.pact { position: sticky; top: 8px; right: 8px; width: max-content; margin: 8px 8px 0 auto; display: flex; gap: 4px; opacity: 0; transition: opacity .15s; pointer-events: none; cursor: default; z-index: 1; }
+.spaper:hover .pact, .pact:focus-within { opacity: 1; pointer-events: auto; }
+.pact .btn.icon { width: 32px; height: 32px; background: var(--panel); border: 1px solid var(--line); box-shadow: var(--paper-shadow); }
+@media (hover: none) { .ptools { opacity: 1; pointer-events: auto; } .pact { opacity: .85; pointer-events: auto; } }
 .textcol { background: var(--panel); padding: 4px 16px 24px; font-family: var(--kurdish); font-size: var(--text-size); line-height: 1.95; }
 .spage { margin: 0 auto 16px; max-width: 900px; }
 .spage .cap, .tpage .cap { font: 600 12px/1.4 var(--ui-font); color: var(--muted); margin: 0 0 6px; }
+.spage .cap { position: sticky; left: 0; width: max-content; max-width: 100%; }
 .spaper { position: relative; width: 100%; background: #fff; box-shadow: var(--paper-shadow); cursor: crosshair; }
 .spaper img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .spaper.blank::after { content: "blank"; position: absolute; inset: 0; display: grid; place-items: center; color: #9aa39d; font-size: 12px; }
@@ -357,6 +371,7 @@ td.n { font-variant-numeric: tabular-nums; }
   .res-tools .field { min-width: 0; flex: 1 1 140px; }
   .reader.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
   .pagescol { padding: 8px; }
+  .ptools { bottom: 8px; }
   .textcol { padding: 2px 10px 16px; }
   .resizer { display: none; }
   .nav { border-right: 0; }
@@ -543,7 +558,7 @@ td.n { font-variant-numeric: tabular-nums; }
           <button role="tab" data-sub="fonts" aria-selected="false">Fonts</button>
           <button role="tab" data-sub="warnings" aria-selected="false">Warnings</button>
         </div>
-        <div data-subpanel="text"><div class="reader" id="reader"><div class="pagescol" id="pagescol" aria-label="PDF pages"></div><div class="textcol" id="textcol" tabindex="0" aria-label="Converted text"></div></div></div>
+        <div data-subpanel="text"><div class="reader" id="reader"><div class="pagesbox"><div class="pagescol" id="pagescol" tabindex="0" aria-label="PDF pages"></div><div class="ptools" role="toolbar" aria-label="Page view"><button class="btn icon ghost" id="pz-out" title="Zoom out (−)" aria-label="Zoom out"><svg class="i"><use href="#i-zout"/></svg></button><button class="btn ghost" id="pz-level" title="Actual size (100%)">100%</button><button class="btn icon ghost" id="pz-in" title="Zoom in (+)" aria-label="Zoom in"><svg class="i"><use href="#i-zin"/></svg></button><button class="btn icon ghost" id="pz-width" title="Fit the width (0)" aria-label="Fit the width" aria-pressed="true"><svg class="i"><use href="#i-fit"/></svg></button><button class="btn icon ghost" id="pz-page" title="Show whole pages" aria-label="Show whole pages" aria-pressed="false"><svg class="i"><use href="#i-page"/></svg></button></div></div><div class="textcol" id="textcol" tabindex="0" aria-label="Converted text"></div></div></div>
         <div data-subpanel="pages" hidden><div class="table-wrap"><table id="pages-table"></table></div></div>
         <div data-subpanel="fonts" hidden><div class="table-wrap"><table id="fonts-table"></table></div></div>
         <div data-subpanel="warnings" hidden><div class="table-wrap"><table id="warnings-table"></table></div></div>
@@ -765,7 +780,7 @@ td.n { font-variant-numeric: tabular-nums; }
         <dt><kbd>Ctrl</kbd> <kbd>D</kbd></dt><dd>Duplicate</dd>
         <dt><kbd>Del</kbd></dt><dd>Delete</dd>
         <dt><kbd>PageUp</kbd> <kbd>PageDown</kbd></dt><dd>Previous / next page</dd>
-        <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Zoom in · out · fit</dd>
+        <dt><kbd>+</kbd> <kbd>−</kbd> <kbd>0</kbd></dt><dd>Zoom in · out · fit (the opened page, or the page images when they have focus)</dd>
         <dt><kbd>N</kbd> · <kbd>P</kbd></dt><dd>Checking zimankit fixes: next · previous fix</dd>
         <dt><kbd>A</kbd> · <kbd>K</kbd></dt><dd>Checking zimankit fixes: apply · keep the original (then the next fix)</dd>
         <dt><kbd>?</kbd></dt><dd>This list</dd>
@@ -1600,7 +1615,7 @@ const readerOpts = (() => { try { return JSON.parse(localStorage.getItem(READER_
 $("o-pages").checked = !!readerOpts.pages;
 $("o-sync").checked = !!readerOpts.sync;
 function saveReaderOpts() {
-  try { localStorage.setItem(READER_KEY, JSON.stringify({pages: $("o-pages").checked, sync: $("o-sync").checked})); } catch (e) { /* blocked */ }
+  try { localStorage.setItem(READER_KEY, JSON.stringify({pages: $("o-pages").checked, sync: $("o-sync").checked, zoom: R.zoom})); } catch (e) { /* blocked */ }
 }
 // brackets turned round in right-to-left lines, as text/brackets.py swap_brackets
 const SWAP = {"(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{", "«": "»", "»": "«", "‹": "›", "›": "‹"};
@@ -1669,6 +1684,7 @@ function renderReader() {
     paper.style.aspectRatio = (p.width || 595) + " / " + (p.height || 842);
     spage.append(scap, paper); pfrag.appendChild(spage);
     R.pages.push({t: tpage, s: spage, paper, w: p.width || 595, h: p.height || 842, ref: r, loaded: false});
+    paper.appendChild(pageTools(i));
   });
   tc.replaceChildren(tfrag); pc.replaceChildren(pfrag);
   tc.scrollTop = 0; pc.scrollTop = 0;
@@ -1791,6 +1807,7 @@ function layoutReader() {
   $("o-sync").disabled = !split;
   if (R.observer) { R.observer.disconnect(); R.observer = null; }
   if (!split) return;
+  applyZoom(false);
   R.observer = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) loadSheet(R.pages[+e.target.dataset.i]);
   }, {root: $("pagescol"), rootMargin: "600px 0px"});
@@ -1799,11 +1816,14 @@ function layoutReader() {
 function loadSheet(pg) {
   if (!pg || pg.loaded || pg.ref.blank || pg.ref.src === undefined) return;
   pg.loaded = true;
-  const width = bucket(pg.paper.clientWidth * (devicePixelRatio || 1), 200, 2000);
+  const width = sheetWidth(pg); pg.lw = width;
   pageImage(pg.ref.src, pg.ref.page, width, false, pg.ref.rot || 0).then((url) => {
-    const img = document.createElement("img"); img.alt = ""; img.src = url; pg.paper.prepend(img);
-  }).catch(() => { pg.loaded = false; pg.paper.classList.add("blank"); });
+    const img = document.createElement("img"); img.alt = "";
+    img.addEventListener("load", () => { for (const old of qsa("img", pg.paper)) if (old !== img) old.remove(); }, {once: true});
+    img.src = url; pg.paper.prepend(img);  // a sharper image replaces the old one once it has loaded
+  }).catch(() => { pg.loaded = false; if (!pg.paper.querySelector("img")) pg.paper.classList.add("blank"); });
 }
+function sheetWidth(pg) { return bucket(pg.paper.clientWidth * (devicePixelRatio || 1), 200, 2400); }
 function selectBlock(n, from) {
   const b = R.blocks[n]; if (!b) return;
   if (R.on !== null && R.blocks[R.on]) R.blocks[R.on].el.classList.remove("on");
@@ -1905,6 +1925,118 @@ $("o-pages").addEventListener("change", () => {
 });
 $("o-sync").addEventListener("change", () => { saveReaderOpts(); if ($("o-sync").checked) syncFromText(); });
 addEventListener("resize", () => { if (S.result && $("o-pages").checked && $("o-sync").checked) syncFromText(); });
+// ---------------------------------------------------------------- page view: zoom and page actions
+// R.zoom is "width" (pages fill the column, at most 900 px), "page" (a whole page in view) or a
+// scale of the fitted width. Highlights and sync work in shares of a page, so any width keeps them.
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
+const ZOOM_RANGE = [0.25, 4];
+R.zoom = readerOpts.zoom === "page" || (typeof readerOpts.zoom === "number" && readerOpts.zoom >= ZOOM_RANGE[0] && readerOpts.zoom <= ZOOM_RANGE[1]) ? readerOpts.zoom : "width";
+R.scale = 1;
+function columnWidth() {  // the pages column's content width
+  const pc = $("pagescol"), cs = getComputedStyle(pc);
+  return Math.max(100, pc.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight));
+}
+function fitWidth() { return Math.min(900, columnWidth()); }
+function zoomScale() {
+  if (R.zoom === "width") return 1;
+  if (typeof R.zoom === "number") return R.zoom;
+  const pc = $("pagescol"), cs = getComputedStyle(pc);
+  const pg = R.pages[topOf(pc, R.pages.map((p) => p.s))] || R.pages[0];
+  if (!pg) return 1;
+  const cap = pg.s.firstChild.offsetHeight + 6;
+  const room = pc.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - cap - 16;
+  return Math.max(ZOOM_RANGE[0], Math.min(columnWidth(), room * pg.w / pg.h) / fitWidth());
+}
+function applyZoom(keep = true) {
+  const pc = $("pagescol");
+  R.scale = zoomScale();
+  $("pz-level").textContent = Math.round(R.scale * 100) + "%";
+  $("pz-out").disabled = R.scale <= ZOOM_RANGE[0] + 1e-3;
+  $("pz-in").disabled = R.scale >= ZOOM_RANGE[1] - 1e-3;
+  $("pz-width").setAttribute("aria-pressed", R.zoom === "width"); $("pz-page").setAttribute("aria-pressed", R.zoom === "page");
+  if (!R.pages.length || !$("o-pages").checked) return;
+  let anchor = null;
+  if (keep) {  // the page at the top and how far into it, and the middle of the view across
+    const pg = R.pages[topOf(pc, R.pages.map((p) => p.s))];
+    anchor = [pg, (pc.scrollTop - yIn(pc, pg.s)) / Math.max(1, pg.s.offsetHeight), (pc.scrollLeft + pc.clientWidth / 2) / Math.max(1, pc.scrollWidth)];
+  }
+  const fit = R.zoom === "width", px = Math.round(fitWidth() * R.scale) + "px";
+  for (const pg of R.pages) { pg.s.style.width = fit ? "" : px; pg.s.style.maxWidth = fit ? "" : "none"; }
+  if (anchor) {
+    const [pg, f, cx] = anchor;
+    R.quiet.pages = performance.now() + 150;
+    pc.scrollTop = yIn(pc, pg.s) + f * pg.s.offsetHeight;
+    pc.scrollLeft = cx * pc.scrollWidth - pc.clientWidth / 2;
+  }
+  for (const pg of R.pages) if (pg.loaded && pg.lw && sheetWidth(pg) > pg.lw * 1.15) pg.loaded = false;  // sharper images
+  if (R.observer) for (const pg of R.pages) { R.observer.unobserve(pg.s); R.observer.observe(pg.s); }
+}
+function setPagesZoom(z) {
+  if (typeof z === "number") z = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], Math.round(z * 100) / 100));
+  R.zoom = z; saveReaderOpts(); applyZoom();
+}
+function pagesZoomStep(dir) {
+  const s = R.scale;
+  const next = dir > 0 ? ZOOM_STEPS.find((x) => x > s + 0.01) ?? s * 1.25 : [...ZOOM_STEPS].reverse().find((x) => x < s - 0.01) ?? s / 1.25;
+  setPagesZoom(next);
+}
+$("pz-out").addEventListener("click", () => pagesZoomStep(-1));
+$("pz-in").addEventListener("click", () => pagesZoomStep(1));
+$("pz-level").addEventListener("click", () => setPagesZoom(1));
+$("pz-width").addEventListener("click", () => setPagesZoom("width"));
+$("pz-page").addEventListener("click", () => setPagesZoom("page"));
+let wheelZoom = 0;
+$("pagescol").addEventListener("wheel", (e) => {  // Ctrl + wheel, and pinching on a touchpad
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault();
+  const target = (typeof R.zoom === "number" ? R.zoom : R.scale) * Math.exp(-e.deltaY * (e.deltaMode ? 0.05 : 0.0015));
+  R.zoom = Math.min(ZOOM_RANGE[1], Math.max(ZOOM_RANGE[0], target));
+  cancelAnimationFrame(wheelZoom);
+  wheelZoom = requestAnimationFrame(() => setPagesZoom(R.zoom));
+}, {passive: false});
+$("pagescol").addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === "+" || e.key === "=") pagesZoomStep(1);
+  else if (e.key === "-") pagesZoomStep(-1);
+  else if (e.key === "0") setPagesZoom("width");
+  else return;
+  e.preventDefault(); e.stopPropagation();  // not the page grid's zoom
+});
+let pagesWidth = 0;
+new ResizeObserver(() => {  // a fitted zoom follows the column; a fixed zoom keeps its scale of the fitted width
+  const w = $("pagescol").clientWidth;
+  if (!w || Math.abs(w - pagesWidth) < 2) return;
+  pagesWidth = w; applyZoom();
+}).observe($("pagescol"));
+function sheetName(pg) {
+  const base = ((S.sources.get(pg.ref.src) || {}).name || "page").replace(/\.pdf$/i, "").replace(/[\\/:*?"<>|]+/g, "_");
+  return base + "-p" + (pg.ref.page + 1);
+}
+function pageTools(i) {  // the buttons over a page when the pointer is on it
+  const box = document.createElement("div"); box.className = "pact";
+  const add = (icon, label, run) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn icon"; b.title = label; b.setAttribute("aria-label", label);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.setAttribute("class", "i");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use"); use.setAttribute("href", "#" + icon);
+    svg.appendChild(use); b.appendChild(svg);
+    b.addEventListener("click", (e) => { e.stopPropagation(); run(); });
+    box.appendChild(b);
+  };
+  add("i-page", "Show the whole page", () => { setPagesZoom("page"); reveal($("pagescol"), "pages", yIn($("pagescol"), R.pages[i].s), 0); });
+  add("i-copy", "Copy this page's text", async () => {
+    const text = qsa(".tblock", R.pages[i].t).map((el) => el.textContent).join("\n\n");
+    if (!text.trim()) { toast("No text on this page"); return; }
+    try { await navigator.clipboard.writeText(text); toast("Page text copied"); } catch (e) { toast("Copying is blocked here; select the text instead"); }
+  });
+  const pg = R.pages[i];
+  if (!pg.ref.blank && pg.ref.src !== undefined) add("i-image", "Save this page as an image", async () => {
+    try {
+      const r = await api(`/api/sources/${pg.ref.src}/pages/${pg.ref.page}?width=2400` + (pg.ref.rot ? `&rot=${pg.ref.rot}` : ""));
+      await saveBlob(await r.blob(), sheetName(pg) + ".jpg");
+    } catch (e) { fail(e); }
+  });
+  return box;
+}
 function loadText() { renderReader(); }
 $("layer").addEventListener("change", loadText);
 $("furniture").addEventListener("change", loadText);

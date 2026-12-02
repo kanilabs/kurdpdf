@@ -593,20 +593,31 @@ def _skill_parser(sub) -> None:
         help="install the KurdPDF skill for AI coding agents",
         description="Install the ckb-pdf-to-text skill (how to diagnose and convert Kurdish PDFs with "
         "kurdpdf) so Claude Code and other agents that read SKILL.md folders use it in any project.",
-        epilog="examples:\n  kurdpdf skill install                 # ~/.claude/skills (every project)\n"
-        "  kurdpdf skill install --project       # ./.claude/skills (this project)\n"
-        "  kurdpdf skill install --to ~/.codex/skills\n  kurdpdf skill show",
+        epilog="examples:\n  kurdpdf skill install                 # ~/.claude/skills and ~/.agents/skills\n"
+        "  kurdpdf skill install --project       # ./.claude/skills and ./.agents/skills\n"
+        "  kurdpdf skill install --agent agents  # only the shared folder (Codex, Cursor, Gemini CLI, Copilot)\n"
+        "  kurdpdf skill install --to ~/.gemini/skills\n  kurdpdf skill show",
     )
     sk_sub = sk.add_subparsers(dest="skill_command", metavar="action", required=True)
     si = sk_sub.add_parser(
         "install",
-        help="copy the skill into a skills folder",
-        description="Copy the skill into a skills folder.",
-        epilog="example:\n  kurdpdf skill install --project",
+        help="copy the skill into skills folders",
+        description="Copy the skill into skills folders: Claude Code's (.claude/skills) and the shared one\n"
+        "that Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and other agents\nread (.agents/skills).",
+        epilog="examples:\n  kurdpdf skill install --project\n  kurdpdf skill install --agent claude",
+    )
+    si.add_argument(
+        "--agent",
+        choices=("all", "claude", "agents"),
+        default="all",
+        help="which folders: claude (.claude/skills), agents (.agents/skills) or all (default). "
+        "Example: --agent agents",
     )
     where = si.add_mutually_exclusive_group()
-    where.add_argument("--project", action="store_true", help="install into ./.claude/skills. Example: --project")
-    where.add_argument("--to", metavar="DIR", help="skills folder to install into. Example: --to ~/.codex/skills")
+    where.add_argument(
+        "--project", action="store_true", help="install into this project, not the home folder. Example: --project"
+    )
+    where.add_argument("--to", metavar="DIR", help="any other skills folder. Example: --to ~/.gemini/skills")
     si.add_argument("--overwrite", action="store_true", help="replace an installed copy. Example: --overwrite")
     sk_sub.add_parser(
         "show", help="print the skill", description="Print the skill.", epilog="example:\n  kurdpdf skill show"

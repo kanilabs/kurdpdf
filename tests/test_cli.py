@@ -225,6 +225,20 @@ def test_pages_extract_and_convert(tmp_path):
     assert "Page 2" in (text / "book-pages-2.txt").read_text() and (text / "book-pages-2.md").exists()
 
 
+def test_skill_install_agents(tmp_path, monkeypatch):
+    home, project = tmp_path / "home", tmp_path / "project"
+    project.mkdir()
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.chdir(project)
+    assert main(["--raw", "skill", "install"]) == 0
+    for folder in (".claude", ".agents"):
+        assert (home / folder / "skills" / "ckb-pdf-to-text" / "SKILL.md").is_file()
+    assert main(["--raw", "skill", "install", "--project", "--agent", "agents"]) == 0
+    assert (project / ".agents" / "skills" / "ckb-pdf-to-text" / "SKILL.md").is_file()
+    assert not (project / ".claude").exists()
+    assert main(["--raw", "skill", "install", "--project", "--agent", "agents"]) == 5
+
+
 def test_skill_install(tmp_path, capsys):
     dest = tmp_path / "skills"
     assert main(["--raw", "skill", "install", "--to", str(dest)]) == 0

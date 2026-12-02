@@ -42,7 +42,7 @@ Run spike scripts with `uv run python -I <absolute path>`. Downloaded files are 
 
 ## CLI
 
-Every parser uses `cli.HelpParser` with an epilog of examples (`RawDescriptionHelpFormatter`); add an example line when you add a command or option. Page tools live in `commands/pages.py` and never write over their input. The user-facing skill is `src/kurdpdf/data/skills/ckb-pdf-to-text` (shipped in the wheel; `.claude/skills/ckb-pdf-to-text` is a symlink to it).
+Every parser uses `cli.HelpParser` with an epilog of examples (`RawDescriptionHelpFormatter`); add an example line when you add a command or option. Page tools live in `commands/pages.py` and never write over their input. The user-facing skill is `src/kurdpdf/data/skills/ckb-pdf-to-text` (shipped in the wheel; `.claude/skills/ckb-pdf-to-text` and `.agents/skills/ckb-pdf-to-text` are symlinks to it). This skill's real file is `.agents/skills/kurdpdf-dev`; `.claude/skills/kurdpdf-dev` links to it. Skills follow the Agent Skills format (`SKILL.md` with `name` and `description`), which Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and OpenCode read.
 
 ## Phases
 

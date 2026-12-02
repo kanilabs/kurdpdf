@@ -1,6 +1,11 @@
 ---
 name: ckb-pdf-to-text
-description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON with kurdpdf, cut or merge PDF pages, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
+description: Convert Central Kurdish (Sorani, ckb) PDFs to text, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON with kurdpdf, cut or merge PDF pages, and diagnose why Kurdish text comes out broken (Latin gibberish from Ali-K/Ali-A/Zanest/Halabja fonts, reversed or disconnected letters, U+FFFD boxes, scanned pages). Use when the user wants text from a Kurdish/Arabic-script PDF or reports garbled Kurdish output.
+license: GPL-3.0-or-later
+compatibility: Needs Python 3.14+ and the kurdpdf package (uv tool install kurdpdf). Tesseract with a ckb model is optional, for scanned pages. Works offline.
+metadata:
+  homepage: https://kanilabs.github.io/kurdpdf/
+  source: https://github.com/kanilabs/kurdpdf
 ---
 
 # Converting Central Kurdish PDFs to text
@@ -13,7 +18,7 @@ kurdpdf --version
 kurdpdf lexicon import zimankit-lexicon-*.tar.zst   # optional word list, settles look-alike letters
 ```
 
-From a source checkout: `uv sync`, then prefix commands with `uv run`.
+From a source checkout: `uv sync`, then prefix commands with `uv run`. Full documentation: https://kanilabs.github.io/kurdpdf/ (an index for agents at https://kanilabs.github.io/kurdpdf/llms.txt).
 
 ## 1. Diagnose first
 
@@ -31,9 +36,9 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 |---|---|---|
 | Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
 | `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
-| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Mewlewi, Halabja, Zanest) | C4 | Convert normally. Ali-K, Ali-A and Zanest are read through shipped legacy tables: `inspect` evidence says `legacy table ali-k v1 (by fingerprint)`. Evidence `no legacy table matched` (Mewlewi, Halabja) means the text stays unresolved with an `unresolved` warning; report the font names. |
+| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Zanest, Halabja, Mewlewi, Nali, Kerkuk, Mettin) | C4 | Convert normally. These families are read through shipped legacy tables: `inspect` evidence says e.g. `legacy table ali-k v1 (by fingerprint)`, `by glyph order` or `by name`. Evidence `no legacy table matched` means an unknown design: its text stays unresolved with an `unresolved` warning; report the font name and `kurdpdf inspect --json`, not the book. |
 | `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode are settled with the imported word list (`wordlist-needed` warning without one). |
-| `font-c5` warning: MSTT31 or Type 3 font | C5 | Lines with many unresolved glyphs are read by OCR (method `mixed`, or `ocr` when most lines need it). Needs Tesseract and a Central Kurdish model. |
+| `font-c5` warning: MSTT31 or Type 3 font, or a Quran page font (QCF…) that draws whole words | C5 | MSTT31 fonts a Windows printer driver downloaded are often still read through a legacy table's glyph order (they then show as C4). The rest: lines with many unresolved glyphs are read by OCR (method `mixed`, or `ocr` when most lines need it). Needs Tesseract and a Central Kurdish model. |
 | `font-c6` warning: font not embedded or not loadable | C6 | Low coverage pages are read by OCR when Tesseract is installed; otherwise the raw layer is kept. |
 | method `no-text` with warning `scanned` | C7 | Scanned page. Install Tesseract and a ckb model (`--tessdata DIR` or `~/.local/share/kurdpdf/tessdata`); the page then gets method `ocr`. `ocr-unavailable` means Tesseract or the model is missing; `ocr-model` means an Arabic/Persian fallback was used and ڕ ڵ ۆ ێ ە will be wrong. |
 | method `no-text` with warning `invisible-text` | — | Only an invisible (OCR) layer; its quality is unknown. `--ocr always` reads the page again. |
@@ -51,6 +56,8 @@ kurdpdf convert book.pdf --pages 1,3,5-7 --page-separators
 kurdpdf convert locked.pdf --password ...          # or KURDPDF_PASSWORD=...
 kurdpdf convert scans/ --ocr always --tessdata ~/tessdata   # OCR every page; --ocr never turns it off
 ```
+
+Languages: each line is identified (Sorani, Persian, Arabic, English…); `--language ckb|fa|ar|off` forces one for Arabic-script lines. Quoted Arabic keeps its spelling.
 
 Fonts: Kurdish text is named Sahel and Latin text Manrope by default; `--font Vazirmatn` changes the Kurdish one. For a Word `.doc`, write RTF and save it from Word.
 
@@ -108,4 +115,5 @@ for f in doc.fonts:
 - Never commit or upload the user's PDFs. They are private test material.
 - Report the classes found and what is not recoverable yet. Do not present broken text as a result.
 - The `text` layer (zimankit orthography) is a separate layer. `raw` and `resolved` are never normalized. Use `--layer resolved` or `--no-orthography` for the untouched recovered text, and `--rules=-name` to turn off a single rule.
+- Glyphs that stay unread can be labelled by a person: `kurdpdf review scan book.pdf`, then `kurdpdf review serve` (a local page); convert again with `--review-labels temp/review`.
 - An `ambiguous` warning means look-alike letters were left on the Sorani default. Importing a word list (`kurdpdf lexicon import`) usually settles them.

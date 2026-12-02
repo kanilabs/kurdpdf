@@ -154,12 +154,15 @@ formats, or `all`), into `--text-out DIR` or next to them, with `--ocr`, `--laye
 
 ### skill
 
-    kurdpdf skill install [--project | --to DIR] [--overwrite]
+    kurdpdf skill install [--agent all|claude|agents] [--project | --to DIR] [--overwrite]
     kurdpdf skill show
 
 Copies the ckb-pdf-to-text skill (how to diagnose and convert Kurdish PDFs with kurdpdf) into
-`~/.claude/skills` for every project, `./.claude/skills` with `--project`, or any skills folder an
-agent reads with `--to` (for example `~/.codex/skills`).
+`~/.claude/skills` (Claude Code) and `~/.agents/skills` (the shared folder that Codex, Cursor,
+Gemini CLI, GitHub Copilot, OpenCode and other agents read), for every project. `--project`
+installs into `./.claude/skills` and `./.agents/skills`, `--agent claude` or `--agent agents`
+picks one of the two, and `--to DIR` names any other skills folder (for example
+`~/.gemini/skills`). The skill is a plain `SKILL.md` in the Agent Skills format.
 
 ### review
 

@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KurdPDF Playground</title>
+<meta name="description" content="Convert a Central Kurdish PDF to text in your browser. The file never leaves your computer.">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../"><img src="../assets/logo.svg" alt="" width="32" height="32"><span>Kurd<b>PDF</b></span></a>
+  <span class="crumb">Playground</span>
+  <nav><a href="../usage/">Docs</a><a href="https://github.com/kanilabs/kurdpdf">GitHub</a></nav>
+</header>
+
+<main>
+  <section class="intro">
+    <h1>Kurdish text from a PDF, in your browser</h1>
+    <p>KurdPDF runs here, inside this page. Your PDF is read on your own computer and is never uploaded.
+      The first visit downloads the engine (about 30 MB); later visits use the browser's copy.</p>
+    <p class="ku" lang="ckb" dir="rtl">دەقی کوردی لە PDF دەربهێنە، لەناو وێبگەڕەکەتدا. فایلەکەت بۆ هیچ شوێنێک نانێردرێت.</p>
+  </section>
+
+  <section id="drop" class="drop" tabindex="0" role="button" aria-describedby="drop-hint">
+    <input id="file" type="file" accept="application/pdf,.pdf" hidden>
+    <svg viewBox="0 0 24 24" width="40" height="40" aria-hidden="true"><path d="M12 3v12m0-12-4 4m4-4 4 4M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <strong>Drop a PDF here or choose one</strong>
+    <span id="drop-hint">Kurdish (Sorani), Persian or Arabic text; legacy fonts such as Ali-K and Zanest too</span>
+  </section>
+
+  <section id="setup" class="panel" hidden>
+    <div class="file-row">
+      <div><strong id="file-name"></strong> <span id="file-pages" class="muted"></span></div>
+      <button id="other" class="link" type="button">Choose another PDF</button>
+    </div>
+    <div id="password-row" class="field" hidden>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="off">
+    </div>
+    <div class="options">
+      <div class="field">
+        <label for="pages">Pages</label>
+        <input id="pages" type="text" inputmode="numeric" placeholder="all" spellcheck="false">
+        <small id="pages-hint" class="muted">For example 1-10, 15. Empty for all.</small>
+      </div>
+      <div class="field">
+        <label for="language">Language</label>
+        <select id="language">
+          <option value="auto">Detect per line</option>
+          <option value="ckb">Central Kurdish</option>
+          <option value="fa">Persian</option>
+          <option value="ar">Arabic</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="field checks">
+        <label><input id="orthography" type="checkbox" checked> Kurdish spelling rules</label>
+        <label><input id="tables" type="checkbox" checked> Tables</label>
+      </div>
+      <div class="field">
+        <label for="wordlist">Word list <span class="muted">(optional)</span></label>
+        <input id="wordlist" type="file" accept=".tsv,.gz,.csv,.txt,.parquet">
+        <small class="muted">Tells look-alike letters apart: <bdi lang="ckb">ک ك</bdi>, <bdi lang="ckb">ی ي</bdi>, <bdi lang="ckb">ە ه</bdi>.</small>
+        <small id="wordlist-hint" class="muted" aria-live="polite"></small>
+      </div>
+    </div>
+    <div class="actions">
+      <button id="convert" class="primary" type="button" disabled>Convert</button>
+      <div class="progress" hidden><div class="track"><div id="bar"></div></div><span id="progress-text"></span></div>
+    </div>
+  </section>
+
+  <p id="status" class="status" role="status" aria-live="polite"></p>
+  <div id="error" class="error" role="alert" hidden><strong id="error-text"></strong><span id="error-hint"></span></div>
+
+  <section id="result" hidden>
+    <div class="toolbar">
+      <div class="seg" role="radiogroup" aria-label="Text layer">
+        <button type="button" role="radio" aria-checked="true" data-layer="best">Normalized</button>
+        <button type="button" role="radio" aria-checked="false" data-layer="resolved">As printed</button>
+      </div>
+      <label class="check" title="Books set in legacy fonts often store brackets the other way round"><input id="swap" type="checkbox"> Turn brackets round</label>
+      <button id="copy" type="button">Copy text</button>
+      <span class="spacer"></span>
+      <label class="sr" for="format">Format</label>
+      <select id="format">
+        <option value="txt">Text (.txt)</option>
+        <option value="md">Markdown (.md)</option>
+        <option value="docx">Word (.docx)</option>
+        <option value="odt">LibreOffice (.odt)</option>
+        <option value="rtf">RTF (.rtf)</option>
+        <option value="html">HTML (.html)</option>
+        <option value="tex">LaTeX (.tex)</option>
+        <option value="epub">EPUB (.epub)</option>
+        <option value="json">JSON (.json)</option>
+      </select>
+      <button id="save" class="primary" type="button">Download</button>
+    </div>
+    <details id="notes" class="notes">
+      <summary id="notes-summary"></summary>
+      <div id="fonts"></div>
+      <ul id="warnings"></ul>
+    </details>
+    <div id="pages-out"></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>No OCR here: scanned pages need the <a href="../install/">installed KurdPDF</a> with Tesseract, or the
+    <a href="../playground/">local web page and Docker image</a>. Free software under the GPL-3.0-or-later.
+    <span id="build" class="muted"></span></p>
+</footer>
+</body>
+</html>

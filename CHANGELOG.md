@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Footnotes: smaller lines under a short separator rule low on the page, starting with a note
+  number or an asterisk, are `footnote` blocks (JSON, HTML and EPUB `class="footnote"`, the web
+  reader), one block per numbered note; page numbers under them stay furniture.
+- Running heads and footers that differ from page to page by a misread or changed letter are
+  found by similarity on the letters' shapes, not only by exact repetition; lines also found in
+  the body or set larger than it (chapter titles) are not taken.
+
 - Docker image `ghcr.io/kanilabs/kurdpdf` (amd64 and arm64): the web page by default, the whole
   CLI otherwise, Tesseract with the Arabic and Persian models, user data in the `/data` volume;
   `compose.yaml`; a Playground page in the documentation.

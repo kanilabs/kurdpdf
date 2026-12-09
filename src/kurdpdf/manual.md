@@ -364,9 +364,12 @@ same blocks apply; the `raw` layer has none). `start` and `end` are line indexes
   larger than the line pitch, or where the size or direction changes.
 - `heading`: at most 3 lines set at least 15% larger than the body text; `level` 1–3 by size.
 - `list`: a line that starts with a bullet or a number such as `1-`, `٢.` or `3)`.
+- `footnote`: smaller lines under a short separator rule in the lower half of the page, the first
+  starting with a note number or an asterisk (`1`, `(١)`, `[2]`, `*`); a new block at each
+  numbered note. HTML and EPUB mark them `class="footnote"`; the other formats write paragraphs.
 - `furniture`: `page-number`, `header-footer` (the same line in the top or bottom 12% of several
-  pages; digits do not count) or `repeated` (on at least half the pages). Kept unless
-  `--no-furniture`.
+  pages, or nearly the same when a letter differs from page to page; digits do not count) or
+  `repeated` (on at least half the pages). Kept unless `--no-furniture`.
 - `table`: a grid drawn with lines on the page. `rows` and `cols` give its size and `cells` lists
   `[row, column, start, end]`, with columns in reading order (the first one is on the right in a
   right-to-left table) and `start`/`end` as line indexes. Grids that touch the page edge (page

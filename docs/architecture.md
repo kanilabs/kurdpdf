@@ -80,7 +80,8 @@ open_pdf ─► census (pass 1) ─► font classes, map checks, legacy tables
    take ی ک for Arabic ي ى ك and keep their ه and ZWNJ (rule `persian-letters`).
    Marks and kashida zimankit drops are put back on the letter they were written on.
 10. **Structure** (`layout/blocks.py`): paragraphs, headings, lists, tables and furniture, using all pages
-    (running headers are found by repetition).
+    (running headers are found by repetition, or by similar letter shapes when a letter differs from page
+    to page); footnotes are the smaller lines under a short separator rule, starting with a note number.
 11. **Export** (`converters/`): TXT, Markdown, DOCX and JSON. The JSON Schema is
     `data/kurdpdf.schema.json`.
 

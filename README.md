@@ -27,10 +27,10 @@ The logo is a dark green page, open at the top, with a sun-yellow spike rising o
 
 ## Features
 
-- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family: Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin), wrong or missing ToUnicode maps, private-use and glyph-order maps, presentation forms in visual order, separate dot and mark glyphs, Windows printer-driver fonts, and scanned pages (OCR with Tesseract). Fonts are identified by glyph outlines, never by name.
+- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family: Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin, Mettin), wrong or missing ToUnicode maps, private-use and glyph-order maps, presentation forms in visual order, separate dot and mark glyphs, Windows printer-driver fonts, and scanned pages (OCR with Tesseract). Fonts are identified by glyph outlines, never by name.
 - **Checked, not guessed**: each page is shaped again with HarfBuzz and compared with the glyphs drawn; look-alike letters (ک/ك, ی/ي, ە/ه) are settled with a Sorani word list you import; glyphs nothing can read are reported, never invented.
 - **Nine formats**: TXT, Markdown, DOCX (Word), ODT (LibreOffice), RTF, HTML, LaTeX (polyglossia, Sorani), EPUB and JSON (with a JSON Schema). Right-to-left paragraphs, Sahel for Kurdish and Manrope for Latin text by default (`--font` picks another).
-- **Page structure**: paragraphs, headings, lists and ruled tables kept; page numbers and running heads left out on request; two-column and two-page spreads read in order.
+- **Page structure**: paragraphs, headings, lists, footnotes and ruled tables kept; page numbers and running heads (also ones with a misread letter) left out on request; two-column and two-page spreads read in order.
 - **Faithful layers**: the raw and resolved text stay as the PDF draws it; a separate orthography layer (zimankit's Sorani rules) normalizes only Kurdish lines, and every rule can be turned off.
 - **Page tools**: `kurdpdf pages` shows, extracts, splits, merges, turns, deletes and renders pages, and can convert what it cuts.
 - **A local web page** (`kurdpdf web`): a PDF page editor, a reader with page images beside the text and synced scrolling, fonts you choose (kept in your browser), and Save as… in every format. Installable as an app.
@@ -116,9 +116,10 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 ## Known limits
 
 - Without an atlas built from fonts like the ones in your PDFs, broken text layers (C2) can only be partly recovered.
-- Legacy families other than Ali-K, Ali-A, Zanest and the Halabja family (Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin) are not read yet.
+- Legacy families other than Ali-K, Ali-A, Zanest and the Halabja family (Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin, Mettin) are not read yet.
 - OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](https://kanilabs.github.io/kurdpdf/ocr/).
 - Tables without ruling lines are read as lines, row by row; tables printed sideways are not recognised.
+- Footnotes are found only under a drawn separator rule; notes set apart by space alone stay paragraphs.
 
 ## Roadmap
 

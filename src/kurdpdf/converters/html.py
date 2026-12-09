@@ -32,6 +32,8 @@ def stylesheet(font: str = DEFAULT_FONT) -> str:
         "section.page+section.page{border-top:1px solid #ccd5cf;margin-top:2rem;padding-top:1rem}"
         ".pageno{color:#5d6b62;font-size:.85em}"
         ".furniture{color:#5d6b62;font-size:.85em}"
+        ".footnote{font-size:.85em;margin:.3rem 0}"
+        ":not(.footnote)+.footnote{border-top:1px solid #ccd5cf;padding-top:.5rem;margin-top:1.5rem}"
         "table{border-collapse:collapse;margin:1rem 0}"
         "td{border:1px solid #9aa79f;padding:.25rem .5rem;vertical-align:top}"
         "@media (prefers-color-scheme:dark){body{color:#e4ebe6;background:#141915}"
@@ -48,8 +50,8 @@ def _item(item: Item) -> str:
     text = escape(item.text, quote=False)
     if item.kind == "heading":
         return f"<h{item.level}{_attrs(item)}>{text}</h{item.level}>"
-    if item.kind == "furniture":
-        return f'<p class="furniture"{_attrs(item)}>{text}</p>'
+    if item.kind in ("furniture", "footnote"):
+        return f'<p class="{item.kind}"{_attrs(item)}>{text}</p>'
     if item.kind == "table":
         rows = "".join(
             "<tr>" + "".join(f"<td>{escape(cell, quote=False)}</td>" for cell in row) + "</tr>" for row in item.rows

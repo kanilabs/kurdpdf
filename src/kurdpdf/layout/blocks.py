@@ -7,7 +7,11 @@ layer, which has the same lines) and give each group a role. Rules:
   indented first line, or after a short line that ends a paragraph of full lines;
 * a block is a heading when its font size is clearly above the document's body size;
 * furniture is found across pages: page numbers and lines repeated in the top or bottom margin,
-  and lines repeated anywhere on most pages (a site address as a watermark).
+  and lines repeated anywhere on most pages (a site address as a watermark). Margin lines that
+  repeat with small differences (a misread letter, a chapter number) are matched by their
+  letter shapes without dots (``_shape_key``) and ``difflib`` similarity;
+* footnotes are the smaller lines under a short rule drawn in the lower part of the page
+  (``tables.find_rules``), each note a block of its own when it starts with a note number.
 """
 
 from __future__ import annotations
@@ -15,6 +19,7 @@ from __future__ import annotations
 import re
 from collections import Counter
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 from statistics import median
 
 from ..model import Block, Page
@@ -29,6 +34,12 @@ HEADING_MAX_LINES = 3
 HEADING_MAX_CHARS = 200
 MARGIN = 0.12  # top and bottom share of the page height where headers and footers live
 WATERMARK_SHARE = 0.5
+SIMILAR = 0.85  # difflib ratio of shape keys at which two margin lines are one running head
+SIMILAR_MAX_CHARS = 50  # longer margin lines are text, not running heads
+AWAY_SHARE = 1 / 3  # a running head's text found outside the margins at most this often
+FOOT_SIZE = 0.9  # footnotes are set at most this share of the body size (corpus: 0.66-0.83)
+FOOT_LINES = 0.5  # lines under a separator are footnotes only when they are fewer than this share (corpus: up to 0.39)
+RULE_GAP = 1.0  # points a line's ink may reach above the rule it sits under
 
 # Decorative bullets of symbol fonts (phase 39) count too; signs that carry meaning (✓ ✗ ☑ ☒) do not.
 BULLETS = "•·▪●○■□◦‣⁃–—-*❑❒❖➢◆◇⬥⬧⧫⇨◻❍"
@@ -39,6 +50,16 @@ _LIST = re.compile(
     rf"|[\(\[]\d{{1,3}}[\)\]]\s|[{_LETTERS}]\s?[-–)]\s+\S)"
 )
 _DIGITS = re.compile(r"\d+")
+# a footnote that starts with its number: (1) 1- 1. ¹ [1] 1 text
+_NOTE = re.compile(r"^\W{0,2}(?:\d{1,3}|[¹²³⁰-⁹]{1,3})(?:\s*[.)\]\-:–]|\s)")
+_NOTE_START = re.compile(_NOTE.pattern + r"|^\s*[*†‡]")  # what the first note under a rule starts with
+_PAGE_LABEL = re.compile(r"^\W*(?:page|pg|p|ل|لاپەڕە|لاپه‌ڕه|صفحة|صفحه)\.?\s*\d{1,4}\W*$", re.IGNORECASE)
+# letters that differ only by dots or a small mark share one shape: a key for matching lines that
+# repeat with one misread letter. Matching only; text is never changed.
+# each group reads as its first letter: the dotless tooth, then the Sorani letters by their bare shape
+_SHAPE_GROUPS = "ٮبپتثنیيئىێ حجچخ دذ رزژڕ سش صض طظ عغ فقڤ کكگ لڵ وۆؤ هەةھ اآأإ"
+_SHAPES = str.maketrans({ch: group[0] for group in _SHAPE_GROUPS.split() for ch in group[1:]})
+_NOT_LETTER = re.compile(r"[\W\d_]+")
 _SPACES = re.compile(r"\s+")
 
 
@@ -56,6 +77,8 @@ class LineBox:
     rtl: bool
     furniture: str = ""
     cell: Cell | None = None
+    rule: tuple[float, float, float] | None = None  # the lowest separator rule above the line (x0, x1, y)
+    footnote: bool = False
 
 
 def line_boxes(lines: list[Line]) -> list[LineBox]:
@@ -85,12 +108,67 @@ def line_boxes(lines: list[Line]) -> list[LineBox]:
     return out
 
 
+def attach_rules(boxes: list[LineBox], rules: list[tuple[float, float, float]]) -> None:
+    """Give each line outside tables the lowest separator rule (``tables.find_rules``) above it."""
+    for b in boxes:
+        if b.cell is None and b.bottom > b.top:
+            above = [r for r in rules if r[2] <= b.top + RULE_GAP]
+            b.rule = max(above, key=lambda r: r[2]) if above else None
+
+
 def is_list_item(text: str) -> bool:
     return bool(_LIST.match(text))
 
 
 def _key(text: str) -> str:
     return _SPACES.sub(" ", _DIGITS.sub("#", text)).strip()
+
+
+def _page_number(key: str) -> bool:
+    return "#" in key and not any(ch.isalpha() for ch in key) and len(key) <= 12
+
+
+def _shape_key(text: str) -> str:
+    return _NOT_LETTER.sub("", text).translate(_SHAPES)
+
+
+def _similar_heads(pages: list[tuple[Page, list[LineBox]]], edges: dict[int, list[LineBox]], repeat: int) -> None:
+    """Mark margin lines that repeat on ``repeat`` pages or more with small differences.
+
+    Lines are clustered greedily by the ``difflib`` ratio of their shape keys; a cluster is a
+    running head unless its text also turns up away from the margins (``AWAY_SHARE``), and lines
+    set larger than the body (chapter titles at the top of a page) never join one."""
+    body = body_size(pages)
+    clusters: list[tuple[str, list[tuple[int, LineBox]]]] = []
+    for page, _ in pages:
+        for b in edges[page.number]:
+            key = _shape_key(b.text)
+            if b.furniture or len(key) < 2 or len(b.text) > SIMILAR_MAX_CHARS or (body and b.size > SIZE_STEP * body):
+                continue
+            for head, members in clusters:
+                m = SequenceMatcher(None, head, key, autojunk=False)
+                if m.real_quick_ratio() >= SIMILAR and m.quick_ratio() >= SIMILAR and m.ratio() >= SIMILAR:
+                    members.append((page.number, b))
+                    break
+            else:
+                clusters.append((key, [(page.number, b)]))
+    found = [(head, members) for head, members in clusters if len({n for n, _ in members}) >= repeat]
+    if not found:
+        return
+    away: Counter[str] = Counter()
+    for page, boxes in pages:
+        margin = {id(b) for b in edges[page.number]}
+        for b in boxes:
+            if id(b) in margin or b.cell is not None:
+                continue
+            key = _shape_key(b.text)
+            for head, _ in found:
+                if len(key) >= 2 and SequenceMatcher(None, head, key, autojunk=False).ratio() >= SIMILAR:
+                    away[head] += 1
+    for head, members in found:
+        if away[head] <= AWAY_SHARE * len(members):
+            for _, b in members:
+                b.furniture = "header-footer"
 
 
 def mark_furniture(pages: list[tuple[Page, list[LineBox]]]) -> None:
@@ -100,30 +178,36 @@ def mark_furniture(pages: list[tuple[Page, list[LineBox]]]) -> None:
     any_keys: Counter[str] = Counter()
     for page, boxes in pages:
         top, bottom = page.height * MARGIN, page.height * (1 - MARGIN)
-        flow = [b for b in boxes if b.cell is None]  # table cells are never furniture
+        flow = [b for b in boxes if b.cell is None and not b.footnote]  # table cells are never furniture
         edges[page.number] = [b for b in flow if b.bottom <= top or b.top >= bottom]
         margin_keys.update({_key(b.text) for b in edges[page.number]})
         any_keys.update({_key(b.text) for b in flow})
     n = len(pages)
     repeat = 2 if n <= 4 else 3
-    for page, boxes in pages:
+    for page, _ in pages:
         for b in edges[page.number]:
             key = _key(b.text)
-            if "#" in key and not any(ch.isalpha() for ch in key) and len(key) <= 12:
+            if _page_number(key):
                 b.furniture = "page-number"
             elif margin_keys[key] >= repeat:
                 b.furniture = "header-footer"
-        if n >= 3:
-            for b in boxes:
-                key = _key(b.text)
-                if b.cell is None and not b.furniture and len(key) > 1 and any_keys[key] >= max(3, WATERMARK_SHARE * n):
+    _similar_heads(pages, edges, repeat)
+    if n < 3:
+        return
+    for _, boxes in pages:
+        for b in boxes:
+            key = _key(b.text)
+            if b.cell is None and not b.furniture and not b.footnote and len(key) > 1:
+                if any_keys[key] >= max(3, WATERMARK_SHARE * n):
                     b.furniture = "repeated"
 
 
 def _breaks(prev: LineBox, cur: LineBox, pitch: float, col: tuple[float, float]) -> bool:
     if prev.cell or cur.cell:  # a table is one block
         return prev.cell is None or cur.cell is None or prev.cell.table != cur.cell.table
-    if prev.furniture or cur.furniture or prev.rtl != cur.rtl:
+    if prev.furniture or cur.furniture or prev.rtl != cur.rtl or prev.footnote != cur.footnote:
+        return True
+    if cur.footnote and _NOTE.match(cur.text):
         return True
     if max(prev.size, cur.size) > SIZE_STEP * min(prev.size, cur.size):
         return True
@@ -170,7 +254,15 @@ def page_blocks(boxes: list[LineBox]) -> list[Block]:
         if first.cell is not None:
             out.append(_table_block(idx, members))
             continue
-        kind = "furniture" if first.furniture else "list" if is_list_item(first.text) else "paragraph"
+        kind = (
+            "furniture"
+            if first.furniture
+            else "footnote"
+            if first.footnote
+            else "list"
+            if is_list_item(first.text)
+            else "paragraph"
+        )
         out.append(
             Block(
                 kind=kind,
@@ -250,8 +342,45 @@ def mark_headings(pages: list[tuple[Page, list[LineBox]]]) -> None:
         block.level = min(ranks.index(round(block.size * 2) / 2) + 1, 3)
 
 
+def _page_label(text: str) -> bool:
+    return _page_number(_key(text)) or bool(_PAGE_LABEL.match(text.strip()))
+
+
+def mark_footnotes(pages: list[tuple[Page, list[LineBox]]]) -> None:
+    """Lines under a footnote separator: the lowest rule of a page with text above it, inside the
+    text's width, whose lines below are fewer than ``FOOT_LINES`` of the page's and set at most
+    ``FOOT_SIZE`` of the body size (a rule under a heading or above a table has body text below),
+    and whose first line below starts with a note marker (a number or an asterisk): colophons, contents
+    lines and exercises under a rule are no notes. Page numbers and labels ("Page 12") never are."""
+    body = body_size(pages)
+    if not body:
+        return
+    for _, boxes in pages:
+        flow = [b for b in boxes if b.cell is None and b.bottom > b.top and not _page_label(b.text)]
+        if not flow:
+            continue
+        left, right = min(b.x0 for b in flow), max(b.x1 for b in flow)
+        for rule in sorted({b.rule for b in flow if b.rule}, key=lambda r: -r[2]):
+            x0, x1, y = rule
+            slack = median(b.size for b in flow)
+            if x0 < left - slack or x1 > right + slack:
+                continue
+            below = [b for b in flow if b.top >= y - RULE_GAP]
+            if not below or len(below) == len(flow) or len(below) >= FOOT_LINES * len(flow):
+                continue
+            if median(b.size for b in below) > FOOT_SIZE * body:
+                continue
+            if not _NOTE_START.match(min(below, key=lambda b: b.top).text.strip()):
+                break
+            for b in below:
+                if b.size <= FOOT_SIZE * body:
+                    b.footnote = True
+            break
+
+
 def structure(pages: list[tuple[Page, list[LineBox]]]) -> None:
     """Set ``Page.blocks`` for every page that has resolved lines."""
+    mark_footnotes(pages)  # first: notes that repeat from page to page are no running footers
     mark_furniture(pages)
     for page, boxes in pages:
         page.blocks = page_blocks(boxes)

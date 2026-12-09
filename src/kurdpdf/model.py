@@ -86,7 +86,7 @@ class Block:
     The resolved and text layers have the same lines, so one block list serves both.
     """
 
-    kind: str  # paragraph, heading, list, table, furniture
+    kind: str  # paragraph, heading, list, table, footnote, furniture
     start: int  # first line (0-based) of ``Page.resolved`` / ``Page.text``
     end: int  # one past the last line
     direction: str  # rtl or ltr

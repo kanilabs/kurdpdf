@@ -25,6 +25,10 @@ EDGE = 1.0  # points: a grid this close to the page edge is a frame
 MIN_FILLED = 3
 FILLED_SHARE = 0.5
 FRAME_MIN = 24.0  # points: smaller rectangles box a word or a mark, not a text frame
+RULE_MIN, RULE_MAX = 0.1, 0.45  # share of the page width a footnote separator spans (corpus: 0.17-0.36)
+RULE_THICK = 2.0  # points: thicker bars are boxes, not rules
+RULE_SLOPE = 0.5  # points of rise allowed along a stroked rule
+RULE_TOP = 0.5  # footnote separators are looked for in the lower half of the page (corpus: from 0.54)
 
 
 @dataclass(slots=True)
@@ -62,6 +66,31 @@ def find_frames(page) -> list[tuple[float, float, float, float]]:
             rect = item[1] if item[0] == "re" else item[1].rect if item[0] == "qu" else None
             if rect is not None and rect.width >= FRAME_MIN and rect.height >= FRAME_MIN:
                 out.add((round(rect.x0, 1), round(rect.y0, 1), round(rect.x1, 1), round(rect.y1, 1)))
+    return sorted(out)
+
+
+def find_rules(page) -> list[tuple[float, float, float]]:
+    """Short horizontal rules in the lower part of the page, (x0, x1, y): candidate footnote
+    separators (``blocks.mark_footnotes`` keeps the ones with smaller text under them). A stroked
+    line or a filled bar at most ``RULE_THICK`` thick, ``RULE_MIN``–``RULE_MAX`` of the page width
+    long, below ``RULE_TOP`` of its height."""
+    if page.rotation:
+        return []
+    width, height = page.rect.width, page.rect.height
+    out = set()
+    for drawing in page.get_drawings():
+        for item in drawing["items"]:
+            if item[0] == "l":
+                a, b = item[1], item[2]
+                if abs(a.y - b.y) > RULE_SLOPE or (drawing.get("width") or 0) > RULE_THICK:
+                    continue
+                x0, x1, y = min(a.x, b.x), max(a.x, b.x), (a.y + b.y) / 2
+            elif item[0] == "re" and item[1].height <= RULE_THICK:
+                x0, x1, y = item[1].x0, item[1].x1, (item[1].y0 + item[1].y1) / 2
+            else:
+                continue
+            if RULE_MIN * width <= x1 - x0 <= RULE_MAX * width and y > RULE_TOP * height:
+                out.add((round(x0, 1), round(x1, 1), round(y, 1)))
     return sorted(out)
 
 

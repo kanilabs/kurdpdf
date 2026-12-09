@@ -18,7 +18,7 @@ from . import _bullet, join_lines, page_parts, table_grid
 @dataclass
 class Item:
     page: int
-    kind: str  # heading, paragraph, list, table, furniture or line (a page without blocks)
+    kind: str  # heading, paragraph, list, table, footnote, furniture or line (a page without blocks)
     text: str = ""
     rtl: bool = True
     level: int = 0  # headings: 1-3

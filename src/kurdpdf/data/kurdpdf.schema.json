@@ -118,7 +118,7 @@
                    "lang"],
       "additionalProperties": false,
       "properties": {
-        "kind": {"enum": ["paragraph", "heading", "list", "table", "furniture"]},
+        "kind": {"enum": ["paragraph", "heading", "list", "table", "footnote", "furniture"]},
         "start": {"type": "integer", "minimum": 0},
         "end": {"type": "integer", "minimum": 1},
         "direction": {"enum": ["rtl", "ltr"]},

@@ -51,9 +51,9 @@ from .glyphs.near import near_entries, outline, reference_loader
 from .glyphs.resolve import FontContext, Resolver, clean_unicode, document_labels, draws_nothing, normalize_value
 from .glyphs.symbols import symbol_for
 from .glyphs.verify import Verifier
-from .layout.blocks import LineBox, line_boxes, structure
+from .layout.blocks import LineBox, attach_rules, line_boxes, structure
 from .layout.order import order_page
-from .layout.tables import find_frames, find_grids
+from .layout.tables import find_frames, find_grids, find_rules
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
 from .ocr import OcrError, Provider
 from .ocr import provider as ocr_provider
@@ -990,6 +990,15 @@ class KurdPDF:
             page.warnings.append(ExtractionWarning("frames-failed", f"frame detection failed: {exc}", page.number))
             return []
 
+    @staticmethod
+    def _rules(pdf_page, page: Page) -> list:
+        """Footnote separator candidates; a failure only means no footnotes on the page."""
+        try:
+            return find_rules(pdf_page)
+        except Exception as exc:
+            page.warnings.append(ExtractionWarning("rules-failed", f"rule detection failed: {exc}", page.number))
+            return []
+
     def _choose_letters(
         self,
         doc,
@@ -1168,6 +1177,7 @@ class KurdPDF:
                     return ocr_boxes
             read = self._ocr_lines(doc, page, lines, weak, weak_boxes)
         boxes = line_boxes(lines)
+        attach_rules(boxes, self._rules(doc[n - 1], page))
         page.resolved = "\n".join(b.text for b in boxes)
         self._verify(page, [ln for i, ln in enumerate(lines) if i not in read], verifier)
         self._text_layer(page)

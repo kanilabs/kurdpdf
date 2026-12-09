@@ -7,15 +7,17 @@ import json
 import zipfile
 
 import docx
+import pymupdf
 import pytest
 from docx.oxml.ns import qn
 
 from kurdpdf import Document, KurdPDF, Page, PageMethod
 from kurdpdf.cli import main
-from kurdpdf.converters import FORMATS, SCHEMA, to_dict, to_docx, to_markdown, to_txt
+from kurdpdf.converters import FORMATS, SCHEMA, to_dict, to_docx, to_html, to_markdown, to_txt
 from kurdpdf.converters.docx import LANG, script_runs
-from kurdpdf.layout.blocks import LineBox, page_blocks, structure
+from kurdpdf.layout.blocks import LineBox, attach_rules, page_blocks, structure
 from kurdpdf.layout.order import order_page
+from kurdpdf.layout.tables import find_rules
 from kurdpdf.model import Block
 
 from .conftest import SORANI_SAMPLE
@@ -119,6 +121,241 @@ def test_single_page_keeps_body_lines():
     boxes = [box("ناونیشان", 40), box("دەق", 200), box("دەق", 220)]
     structure([(p, boxes)])
     assert [b.kind for b in p.blocks] == ["paragraph", "paragraph"]  # nothing repeats, nothing removed
+
+
+def test_running_heads_with_a_misread_letter_are_furniture():
+    pages = []
+    heads = ["مێژووی کورد", "مێژووی کورد", "مێژوویی کورد", "مێژووی كورد", "میژووی کورد"]  # OCR-like slips
+    for n, head in enumerate(heads, 1):
+        p = page(n)
+        boxes = [box(head, 40, x0=250, x1=350, size=10), box("دەقی لاپەڕە " + "ب" * n, 200)]
+        pages.append((p, boxes))
+    structure(pages)
+    for p, _ in pages:
+        assert (p.blocks[0].kind, p.blocks[0].furniture) == ("furniture", "header-footer")
+
+
+def test_margin_lines_also_found_in_the_body_or_set_large_are_no_running_heads():
+    pages = []
+    for n in range(1, 6):
+        p = page(n)
+        boxes = [
+            box("پێشەکی " + "بتنیث"[n - 1], 40, size=10),  # one dotted letter differs: no exact repeat
+            box("بەشی " + "بتنیث"[n - 1], 60, size=24),  # chapter titles at the top, set large
+            box("پێشەکی " + "بتنیث"[n - 1], 300, size=10),  # the same text in the body of each page
+            box("دەقی لاپەڕە " + "ج" * n, 320),
+            box("دەقی لاپەڕە " + "د" * n, 340),
+        ]
+        pages.append((p, boxes))
+    structure(pages)
+    for p, _ in pages:
+        assert all(b.kind != "furniture" for b in p.blocks)
+        assert p.blocks[1].kind == "heading"
+
+
+# -- footnotes -------------------------------------------------------------------------------------
+
+
+def _footnote_page(n=1, rule=(400.0, 500.0, 600.0), note_size=9.0, first="(١) سەرچاوەی یەکەم، لاپەڕە ١٠", folio=None):
+    p = page(n)
+    body = "دەقی بڕگەکە " * 4
+    boxes = [box(body, 100 + 20 * i) for i in range(10)]
+    boxes += [
+        box(first, 620, size=note_size),
+        box("درێژەی تێبینی یەکەم", 634, size=note_size),
+        box("(٢) سەرچاوەی دووەم", 648, size=note_size),
+        box(folio or str(n), 780, x0=290, x1=310, size=8),
+    ]
+    attach_rules(boxes, [rule] if rule else [])
+    return p, boxes
+
+
+def test_smaller_lines_under_a_rule_are_footnotes_one_block_per_note():
+    pages = [_footnote_page(n) for n in range(1, 4)]
+    structure(pages)
+    for p, _ in pages:
+        kinds = [b.kind for b in p.blocks]
+        assert kinds[-3:] == ["footnote", "footnote", "furniture"]
+        first, second = p.blocks[-3], p.blocks[-2]
+        assert (first.end - first.start, second.end - second.start) == (2, 1)
+        assert p.blocks[-1].furniture == "page-number"  # notes repeating page to page are no footers
+
+
+def test_no_footnotes_without_a_rule_or_when_text_under_it_is_body_size():
+    for p, boxes in (_footnote_page(rule=None), _footnote_page(note_size=12.0)):
+        structure([(p, boxes)])
+        assert "footnote" not in [b.kind for b in p.blocks]
+
+
+def test_text_under_a_rule_without_a_note_marker_is_no_footnote():
+    p, boxes = _footnote_page(first="دەزگای چاپ و بڵاوکردنەوە")  # a colophon under a rule
+    structure([(p, boxes)])
+    assert "footnote" not in [b.kind for b in p.blocks]
+
+
+def test_page_labels_under_footnotes_stay_furniture():
+    pages = [_footnote_page(n, folio=f"Page {n + 300}") for n in range(1, 4)]
+    structure(pages)
+    for p, boxes in pages:
+        assert p.blocks[-1].kind == "furniture" and not boxes[-1].footnote
+
+
+@pytest.mark.parametrize(
+    "first",
+    ["* تێبینی وەرگێڕ", "¹ سەرچاوەکە", "[1] - ل ٧١", "١ - شیعرێکی حاجی قادر", "1. Oxford, 2012"],
+)
+def test_note_markers_that_start_footnotes(first):
+    p, boxes = _footnote_page(first=first)
+    structure([(p, boxes)])
+    assert [b.kind for b in p.blocks][-3:-1] == ["footnote", "footnote"]
+
+
+def test_a_year_at_the_start_of_a_note_line_starts_no_new_note():
+    p, boxes = _footnote_page()
+    boxes[11].text = "٢٠١٥ چاپی دووەم"  # continues note one: four digits are no note number
+    structure([(p, boxes)])
+    notes = [b for b in p.blocks if b.kind == "footnote"]
+    assert [b.end - b.start for b in notes] == [2, 1]
+
+
+def test_footnotes_on_a_left_to_right_page():
+    p = page()
+    boxes = [box("Body text of the paragraph " * 3, 100 + 20 * i, rtl=False) for i in range(10)]
+    boxes += [box("1 Oxford English Dictionary, 2012.", 620, size=9, rtl=False), box("7", 780, x0=290, x1=310, size=8)]
+    attach_rules(boxes, [(100.0, 220.0, 600.0)])
+    structure([(p, boxes)])
+    assert [b.kind for b in p.blocks][-2:] == ["footnote", "furniture"]
+
+
+def test_the_lowest_rule_separates_footnotes_text_between_rules_stays():
+    p, boxes = _footnote_page()
+    boxes[5:5] = [box("خشتەی خوارەوە", 450, size=10)]  # small caption under a higher rule
+    attach_rules(boxes, [(400.0, 500.0, 430.0), (400.0, 500.0, 600.0)])
+    structure([(p, boxes)])
+    caption = next(b for b in boxes if b.text == "خشتەی خوارەوە")
+    assert not caption.footnote
+    assert sum(b.footnote for b in boxes) == 3
+
+
+def test_no_footnotes_when_most_of_the_page_is_under_the_rule():
+    p = page()
+    boxes = [box("دەقی بڕگەکە " * 4, 100 + 20 * i) for i in range(3)]
+    boxes += [box(f"({i}) تێبینی", 620 + 14 * i, size=9) for i in range(1, 6)]
+    attach_rules(boxes, [(400.0, 500.0, 600.0)])
+    structure([(p, boxes)])
+    assert "footnote" not in [b.kind for b in p.blocks]
+
+
+def test_table_cells_under_a_rule_are_no_footnotes():
+    p, boxes = _footnote_page()
+    from kurdpdf.layout.order import Cell
+
+    for row, b in enumerate(boxes[10:13]):
+        b.cell = Cell(table=0, row=row, col=0, rows=3, cols=1)
+    attach_rules(boxes, [(400.0, 500.0, 600.0)])
+    structure([(p, boxes)])
+    assert not any(b.footnote for b in boxes)
+
+
+@pytest.mark.parametrize("folio", ["لاپەڕە ١٢", "ل ٥", "pg. 37", "- 14 -"])
+def test_page_labels_in_kurdish_and_latin_are_no_footnotes(folio):
+    p, boxes = _footnote_page(folio=folio)
+    structure([(p, boxes)])
+    assert not boxes[-1].footnote
+
+
+def test_find_rules_skips_thick_bars_vertical_and_slanted_lines():
+    pdf = pymupdf.open()
+    pg = pdf.new_page(width=600, height=800)
+    pg.draw_rect(pymupdf.Rect(380, 600, 500, 604), fill=(0, 0, 0), width=0)  # 4 pt bar: a box
+    pg.draw_line((380, 620), (380, 740), width=0.6)  # vertical
+    pg.draw_line((380, 650), (500, 660), width=0.6)  # slanted
+    pg.draw_line((380, 700), (500, 700), width=4)  # stroke too thick
+    pg.draw_line((380, 760), (420, 760), width=0.6)  # too short
+    assert find_rules(pg) == []
+
+
+def test_find_rules_finds_nothing_on_a_turned_page():
+    pdf = pymupdf.open()
+    pg = pdf.new_page(width=600, height=800)
+    pg.draw_line((380, 600), (500, 600), width=0.6)
+    pg.set_rotation(90)
+    assert find_rules(pg) == []
+
+
+def test_a_rule_detection_failure_is_a_warning(monkeypatch):
+    from kurdpdf import extract
+
+    def boom(_):
+        raise RuntimeError("bad drawing")
+
+    monkeypatch.setattr(extract, "find_rules", boom)
+    p = page()
+    assert extract.KurdPDF._rules(None, p) == []
+    assert [w.code for w in p.warnings] == ["rules-failed"]
+
+
+def test_footnotes_found_in_a_generated_pdf(tmp_path):
+    path = tmp_path / "notes.pdf"
+    pdf = pymupdf.open()
+    pg = pdf.new_page(width=595, height=842)
+    for i in range(20):
+        pg.insert_text((72, 90 + 18 * i), f"Body line {i} of the chapter text, set in the body size.", fontsize=12)
+    pg.draw_line((72, 700), (220, 700), width=0.5)
+    pg.insert_text((72, 716), "1 Oxford English Dictionary, Oxford, 2012.", fontsize=9)
+    pg.insert_text((72, 728), "2 Body Decoration, London, 2012.", fontsize=9)
+    pdf.save(path)
+    doc = KurdPDF(path).extract()
+    kinds = [b.kind for b in doc.pages[0].blocks]
+    assert kinds.count("footnote") == 2 and kinds[0] == "paragraph"
+    assert '"footnote"' in doc.to_json()
+
+
+def test_headings_sharing_a_word_at_the_top_of_pages_are_no_running_head():
+    pages = []
+    for n, head in enumerate(["بەرکەوتنی چاو", "بەرکەوتنی سووک", "بەرکەوتنی گەرما"], 1):
+        p = page(n)
+        boxes = [box(head, 60)] + [box(f"دەقی لاپەڕەی {n} " * 4, 120 + 20 * i) for i in range(12)]
+        pages.append((p, boxes))
+    structure(pages)
+    for p, _ in pages:
+        assert p.blocks[0].kind != "furniture"
+
+
+def test_footnote_blocks_export_as_paragraphs_in_text_formats():
+    p, boxes = _footnote_page()
+    structure([(p, boxes)])
+    p.text = p.resolved = "\n".join(b.text for b in boxes)
+    doc = Document(path="x.pdf", page_count=1, metadata={}, fonts=[], pages=[p])
+    assert "(٢) سەرچاوەی دووەم" in to_txt(doc)
+    assert "(٢) سەرچاوەی دووەم" in to_markdown(doc)
+    texts = [para.text for para in docx.Document(io.BytesIO(to_docx(doc))).paragraphs]
+    assert "(٢) سەرچاوەی دووەم" in texts
+
+
+def test_a_rule_beside_the_text_is_no_separator():
+    p, boxes = _footnote_page(rule=(520.0, 580.0, 600.0))  # outside the text's width
+    structure([(p, boxes)])
+    assert "footnote" not in [b.kind for b in p.blocks]
+
+
+def test_find_rules_reads_short_strokes_and_bars_low_on_the_page():
+    pdf = pymupdf.open()
+    pg = pdf.new_page(width=600, height=800)
+    pg.draw_line((380, 600), (500, 600), width=0.6)  # separator
+    pg.draw_rect(pymupdf.Rect(380, 650, 500, 651), fill=(0, 0, 0), width=0)  # filled bar
+    pg.draw_line((380, 200), (500, 200), width=0.6)  # too high
+    pg.draw_line((50, 700), (550, 700), width=0.6)  # too long
+    pg.draw_rect(pymupdf.Rect(380, 720, 500, 740), width=0.6)  # a box, not a rule
+    assert find_rules(pg) == [(380.0, 500.0, 600.0), (380.0, 500.0, 650.5)]
+
+
+def test_html_marks_footnotes():
+    p, boxes = _footnote_page()
+    structure([(p, boxes)])
+    p.text = p.resolved = "\n".join(b.text for b in boxes)
+    doc = Document(path="x.pdf", page_count=1, metadata={}, fonts=[], pages=[p])
+    assert to_html(doc).count('class="footnote"') == 2
 
 
 # -- columns ---------------------------------------------------------------------------------------
@@ -318,7 +555,6 @@ def test_rtf_escapes_unicode_and_marks_rtl_runs():
 
 
 def test_html_sections_lists_tables_and_escaping():
-    from kurdpdf.converters import to_html
 
     page = to_html(_table_doc(), page_separators=True)
     assert page.startswith("<!doctype html>") and '<html lang="ckb" dir="rtl">' in page

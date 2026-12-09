@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-09)
 
 - Footnotes: smaller lines under a short separator rule low on the page, starting with a note
   number or an asterisk, are `footnote` blocks (JSON, HTML and EPUB `class="footnote"`, the web

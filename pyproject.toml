@@ -1,6 +1,6 @@
 [project]
 name = "kurdpdf"
-version = "0.1.0"
+version = "0.2.0"
 description = "Convert Central Kurdish (Sorani) PDFs to text, Markdown, DOCX and JSON, with HarfBuzz glyph recovery"
 readme = "README.md"
 authors = [

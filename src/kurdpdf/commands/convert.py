@@ -146,11 +146,27 @@ def _convert_one(src, args, cfg, out, options, formats, out_dir, strict, targets
     for p in written:
         out.info(f"  wrote {p}")
     low = [p.number for p in doc.pages if p.verification is not None and p.verification < options["min_verification"]]
-    if strict and low:  # FR-51: the files are written, but the run fails
-        exc = VerificationError(
-            f"{src}: page(s) {', '.join(map(str, low))} scored below "
-            f"{options['min_verification']:.2f} on shape-back verification"
-        )
+    # silent corruption: Latin letters changed in trusted fonts, or too few words any list knows
+    suspect = {
+        code: [p.number for p in doc.pages if any(w.code == code for w in p.warnings)]
+        for code in ("latin-mismatch", "low-known-words")
+    }
+    if strict and (low or any(suspect.values())):  # FR-51: the files are written, but the run fails
+        reasons = []
+        if low:
+            reasons.append(
+                f"page(s) {', '.join(map(str, low))} scored below "
+                f"{options['min_verification']:.2f} on shape-back verification"
+            )
+        if suspect["latin-mismatch"]:
+            pages = ", ".join(map(str, suspect["latin-mismatch"]))
+            reasons.append(f"page(s) {pages} changed Latin text the PDF reports")
+        if suspect["low-known-words"]:
+            pages = ", ".join(map(str, suspect["low-known-words"]))
+            reasons.append(
+                f"page(s) {pages} have under {options.get('min_known_words', 0.5):.0%} words the word lists know"
+            )
+        exc = VerificationError(f"{src}: {'; '.join(reasons)}")
         failed.append((src, exc))
         out.error(str(exc), exc.hint)
         return None

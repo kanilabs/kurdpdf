@@ -214,6 +214,159 @@ def test_single_glyph_spans_of_a_font_left_out(tmp_path):
         assert match_span_font(span, fonts) is embedded
 
 
+def _stand_in_atlas(tmp_path, monkeypatch, ttf):
+    from kurdpdf.glyphs.atlas import build
+
+    atlas, _ = build([ttf])
+    atlas.save(tmp_path / "atlas.json.gz")
+    monkeypatch.setenv("KURDPDF_ATLAS", str(tmp_path / "atlas.json.gz"))
+
+
+def test_latin_agreement_of_two_fonts_with_one_name(tmp_path, monkeypatch):
+    ttf = _latin_ttf()
+    _stand_in_atlas(tmp_path, monkeypatch, ttf)
+    page = KurdPDF(_stand_in_pdf(tmp_path / "standin.pdf", ttf), ocr="never").extract().pages[0]
+    assert page.latin_agreement == pytest.approx(1.0)
+    assert not any(w.code == "latin-mismatch" for w in page.warnings)
+
+
+def test_latin_text_read_through_the_wrong_font_is_flagged(tmp_path, monkeypatch):
+    # the bug before the fix: every span went to the embedded subset, whose outlines the atlas reads
+    # as other letters (Welatê read Ucjarê); the PDF engine still reports W, so the page is flagged
+    from kurdpdf.pdf import runs
+
+    ttf = _latin_ttf()
+    _stand_in_atlas(tmp_path, monkeypatch, ttf)
+    pdf = _stand_in_pdf(tmp_path / "standin.pdf", ttf)
+    monkeypatch.setattr(runs, "match_span_font", lambda span, fonts: next(f for f in fonts if f.face is not None))
+    page = KurdPDF(pdf, ocr="never").extract().pages[0]
+    assert "Ucjarê kgl /0" in page.resolved and "Welatê" not in page.resolved
+    assert page.latin_agreement is not None and page.latin_agreement < 0.8
+    assert any(w.code == "latin-mismatch" for w in page.warnings)
+
+
+def test_latin_agreement_counts_changed_letters_of_trusted_fonts_only():
+    from kurdpdf.model import FontClass, Glyph
+    from kurdpdf.text.quality import LATIN_MIN, latin_agreement
+
+    def glyph(xref, unicode, chars):
+        return Glyph(0, unicode, xref, (0, 0), (0, 0, 1, 1), 10, None, False, "fp", chars, "atlas")
+
+    good = [glyph(1, "a", "a") for _ in range(LATIN_MIN)]
+    assert latin_agreement(good, {1: FontClass.LATIN}) == (1.0, LATIN_MIN)
+    shifted = [glyph(1, "W", "U")] * 5 + good[5:]
+    assert latin_agreement(shifted, {1: FontClass.C1}) == (0.75, LATIN_MIN)
+    # a legacy font's map is Latin by design: its letters are no evidence
+    assert latin_agreement(shifted, {1: FontClass.C4}) == (None, 0)
+    assert latin_agreement(good[:5], {1: FontClass.LATIN}) == (None, 5)
+    # figures the atlas reads by outline are corrections of the map, not misreads
+    figures = [glyph(1, "5", "٥")] * 5 + good[5:]
+    assert latin_agreement(figures, {1: FontClass.C1}) == (None, LATIN_MIN - 5)
+
+
+def test_known_words_score_each_language_with_its_list():
+    from kurdpdf.text.lexicon import Lexicon, key
+    from kurdpdf.text.quality import known_ratio, known_words
+
+    ckb = Lexicon({key(w): 1 for w in ("کوردستان", "زمانی")}, "test")
+    kmr = Lexicon({key(w, "kmr"): 1 for w in ("welatê", "zimanê")}, "test", "kmr")
+    lines = ["زمانی کوردستان ناوەکان", "Welatê min Zimanê Ucjar", "Hello world again"]
+    counts = known_words(lines, ["ckb", "kmr", "eng"], {"ckb": ckb, "kmr": kmr}.get)
+    assert counts == {"ckb": (2, 3), "kmr": (2, 4)}  # English is not scored
+    assert known_ratio(counts) is None  # too few words for a ratio
+    assert known_ratio({"kmr": (10, 40)}) == 0.25
+    # a language whose list is only the fallback is not scored
+    assert known_words(lines, ["ckb", "kmr", "eng"], {"ckb": ckb}.get) == {"ckb": (2, 3)}
+
+
+def test_low_known_words_warns_and_fails_strict(tmp_path, monkeypatch):
+    from kurdpdf.text.lexicon import Lexicon, key
+
+    pdf = tmp_path / "kmr.pdf"
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    words = "Welatê min xweş e û zimanê me kurdî ye".split()
+    text = "\n".join(" ".join(words) for _ in range(6))
+    page.insert_font(fontname="F1", fontfile=str(_latin_ttf()))
+    page.insert_text((72, 72), text, fontname="F1", fontsize=11)
+    # letters two places back, as when glyph IDs are read in a font two glyphs off (W -> U, e -> c)
+    shift = str.maketrans({c: chr(ord(c) - 2) for c in "abcdefghijklmnopqrstuvwxyzW" if c not in "ab"})
+    shifted = "\n".join(" ".join(w.translate(shift) for w in words) for _ in range(6))
+    page.insert_text((72, 300), shifted, fontname="F1", fontsize=11)
+    doc.save(pdf)
+    kmr = Lexicon({key(w, "kmr"): 1 for w in words}, "test", "kmr")
+    ckb = Lexicon({"x": 1}, "test")
+    page = KurdPDF(pdf, ocr="never", lexicon=ckb, kmr_lexicon=kmr, language="auto").extract().pages[0]
+    assert page.known_words.get("kmr") and page.known_word_ratio is not None
+    assert 0.3 < page.known_word_ratio < 0.7
+    strict = KurdPDF(pdf, ocr="never", lexicon=ckb, kmr_lexicon=kmr, min_known_words=0.9).extract().pages[0]
+    assert any(w.code == "low-known-words" for w in strict.warnings)
+    from kurdpdf.cli import main
+
+    kmr.save(tmp_path / "kmr.tsv.gz")
+    ckb.save(tmp_path / "ckb.tsv.gz")
+    monkeypatch.setenv("KURDPDF_LEXICON_KMR", str(tmp_path / "kmr.tsv.gz"))
+    monkeypatch.setenv("KURDPDF_LEXICON", str(tmp_path / "ckb.tsv.gz"))
+    args = [str(pdf), "--format", "txt", "--out", str(tmp_path / "out"), "--ocr", "never", "--overwrite", "--strict"]
+    assert main([*args, "--min-known-words", "0.9"]) == 6
+    assert main([*args, "--min-known-words", "0.3"]) == 0
+
+
+UBUNTU_FONTS = ("/usr/share/fonts/truetype/ubuntu/Ubuntu-R.ttf", "/usr/share/fonts/TTF/Ubuntu-R.ttf")
+
+
+def _same_name_pdf(path, first, second, text):
+    """``text`` drawn twice, in two embedded Identity-H fonts both named /Shared: the second's glyph
+    IDs draw other glyphs (Greek, Cyrillic) in the first."""
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_font(fontname="F1", fontfile=str(first))
+    page.insert_font(fontname="F2", fontfile=str(second))
+    page.insert_text((72, 100), text, fontname="F1", fontsize=12)
+    page.insert_text((72, 140), text, fontname="F2", fontsize=12)
+    page.insert_text((72, 180), text[0], fontname="F2", fontsize=12)  # one glyph: no advances to compare
+    page.insert_text((72, 220), text[0], fontname="F1", fontsize=12)
+    for xref, *_ in page.get_fonts(full=True):
+        doc.xref_set_key(xref, "BaseFont", "/Shared")
+        kind, kids = doc.xref_get_key(xref, "DescendantFonts")
+        if kind == "array":
+            doc.xref_set_key(int(kids.strip("[]").split()[0]), "BaseFont", "/Shared")
+    doc.save(path)
+    return path
+
+
+def test_fonts_of_one_name_keep_their_own_glyph_ids(tmp_path, monkeypatch):
+    # two embedded programs of one name: a span goes to the one whose glyphs it draws, so the second
+    # font's glyph IDs are never read through the first font's outlines (which the atlas knows)
+    from pathlib import Path
+
+    import pymupdf
+
+    second = next((Path(p) for p in UBUNTU_FONTS if Path(p).is_file()), None)
+    if second is None:
+        pytest.skip("no Ubuntu font (a glyph order other than DejaVu's)")
+    first = _latin_ttf()
+    text = "Welatê min xweş e kurdî"
+    a, b = pymupdf.Font(fontfile=str(first)), pymupdf.Font(fontfile=str(second))
+    assert any(a.has_glyph(ord(c)) != b.has_glyph(ord(c)) for c in text)
+    _stand_in_atlas(tmp_path, monkeypatch, first)
+    doc = KurdPDF(_same_name_pdf(tmp_path / "same.pdf", first, second, text), ocr="never").extract(keep_glyphs=True)
+    page = doc.pages[0]
+    assert page.resolved.split("\n") == [text, text, text[0], text[0]]
+    assert page.latin_agreement == pytest.approx(1.0)
+    rows = {}
+    for g in page.glyphs:
+        if g.unicode.strip():
+            rows.setdefault(round(g.origin[1]), set()).add(g.font_xref)
+    assert all(len(xrefs) == 1 for xrefs in rows.values()) and len(set().union(*rows.values())) == 2
+    first_rows, second_rows = sorted(rows, key=lambda y: y)[0::3], sorted(rows)[1:3]
+    assert rows[first_rows[0]] == rows[first_rows[1]] and rows[second_rows[0]] == rows[second_rows[1]]
+
+
 def test_identity_tounicode_is_read_glyph_by_glyph():
     from kurdpdf.pdf.runs import _cmap_text
 
@@ -222,3 +375,61 @@ def test_identity_tounicode_is_read_glyph_by_glyph():
         b"2 beginbfrange <0024> <0026> <0041> <0030> <0031> [<0061> <0062>] endbfrange"
     )
     assert _cmap_text(cmap) == {0x12: "/", 0x13: "1", 0x24: "A", 0x25: "B", 0x26: "C", 0x30: "a", 0x31: "b"}
+
+
+def test_a_simple_font_takes_spans_a_type0_font_of_its_name_maps_otherwise(monkeypatch):
+    from types import SimpleNamespace
+
+    from kurdpdf.pdf import runs
+
+    monkeypatch.setattr(runs, "_span_score", lambda *a, **k: 0)  # ties: the first font would win
+    face = object()
+    type0 = SimpleNamespace(names={"shared"}, basefont="Shared", face=face, cid_text={5: "x"})
+    simple = SimpleNamespace(names={"shared"}, basefont="Shared", face=face, cid_text={})
+    span = {"font": "Shared", "chars": [(ord("a"), 5, (0, 0), (0, 0, 1, 1))], "size": 10}
+    assert runs.match_span_font(span, [type0, simple]) is simple
+    # the Type0 map agreeing keeps the span with it
+    agree = {**span, "chars": [(ord("x"), 5, (0, 0), (0, 0, 1, 1))]}
+    assert runs.match_span_font(agree, [type0, simple]) is type0
+
+
+def test_tools_record_versions_data_files_and_settings(latin_pdf, tmp_path):
+    import hashlib
+
+    from kurdpdf import __version__
+    from kurdpdf.glyphs.atlas import Atlas
+    from kurdpdf.text.lexicon import Lexicon
+
+    atlas_path, words = tmp_path / "atlas.json.gz", tmp_path / "words.tsv.gz"
+    Atlas().save(atlas_path)
+    Lexicon({"وشە": 3, "کورد": 2}, "x").save(words)
+    doc = KurdPDF(
+        latin_pdf, atlas=atlas_path, lexicon=words, review_labels={"fp": "ب"}, min_coverage=0.7, language="ckb"
+    ).extract()
+    tools = doc.tools
+    assert tools["kurdpdf"] == __version__ and tools["zimankit"]
+    data = tools["data"]
+    assert data["atlas"] == [
+        {"path": str(atlas_path.resolve()), "sha256": hashlib.sha256(atlas_path.read_bytes()).hexdigest(), "entries": 0}
+    ]
+    if "lexicon" in data:  # loaded only when a page needed it
+        assert data["lexicon"]["sha256"] == hashlib.sha256(words.read_bytes()).hexdigest()
+    assert data["review-labels"]["labels"] == 1 and len(data["review-labels"]["sha256"]) == 64
+    config = tools["config"]
+    assert config["min_coverage"] == 0.7 and config["language"] == "ckb" and config["ocr"] == "auto"
+    assert config["orthography"]["final-hamza"] is True
+    json.loads(to_json(doc))  # serializable
+
+
+def test_an_atlas_file_is_used_alone(tmp_path, monkeypatch):
+    """``--atlas FILE`` replaces the user and shipped atlases; nothing else is merged in."""
+    from kurdpdf.glyphs import atlas as atlas_mod
+
+    user = tmp_path / "user.json.gz"
+    atlas_mod.Atlas().save(user)
+    monkeypatch.setenv("KURDPDF_ATLAS", str(user))
+    other = tmp_path / "other.json.gz"
+    atlas_mod.Atlas().save(other)
+    extractor = KurdPDF(tmp_path / "none.pdf", atlas=other)
+    assert [p for p, _ in extractor.atlas.sources] == [str(other.resolve())]
+    assert [p for p, _ in KurdPDF(tmp_path / "none.pdf").atlas.sources][:1] == [str(user.resolve())]

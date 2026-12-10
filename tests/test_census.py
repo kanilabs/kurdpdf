@@ -1,7 +1,7 @@
 import pytest
 
 from kurdpdf.model import FontClass
-from kurdpdf.pdf.census import classify_font, draws_words, has_symbol_cmap
+from kurdpdf.pdf.census import classify_font, draws_words, has_symbol_cmap, reads_as_latin
 
 
 def cls(chars, name="X", embedded=True, loadable=True, **kw):
@@ -94,3 +94,25 @@ def test_kurmanji_with_letters_beyond_one_byte_is_latin():
     assert cls("êêîûşê") == FontClass.LATIN
     assert cls("êêîûçê") == FontClass.C4  # Latin-1 only: still a legacy encoding
     assert cls("êêîûşê", name="Ali_K_Sahifa") == FontClass.C4  # the name says legacy
+
+
+def test_kurmanji_words_with_only_latin1_letters_are_latin():
+    # ZİMANE KURDI02 p12: a heading font drawing only "Tîpên dengdar:" twice on the page converted
+    assert cls("Tîpên dengdar:Tîpên dengdêr:") == FontClass.LATIN
+    assert cls("êêîûçê") == FontClass.C4  # no words to read
+    assert cls("ÆÉÊ ÌÒ ÇêîÛ") == FontClass.C4  # Latin-1 letters Kurmanji does not write
+    assert cls("Tîpên dengdar:Tîpên dengdêr:", name="Ali_K_Sahifa") == FontClass.C4
+
+
+def test_labelled_phone_number_reads_as_latin():
+    # 021's Thalia draws only "M: 0750 4826139" with a symbol cmap
+    assert reads_as_latin("M: 0750 4826139") and reads_as_latin("Tel: 0770 123 4567")
+    assert not reads_as_latin("M: 12")  # too few digits for a phone number
+    assert not reads_as_latin("ÆÉ: 0750 4826139") and not reads_as_latin("abc: 1234567 x")
+
+
+def test_legacy_name_hint_needs_ali_at_a_word_start():
+    from kurdpdf.pdf.census import LEGACY_NAME
+
+    assert not LEGACY_NAME.search("WSLDSE+Thalia") and not LEGACY_NAME.search("Natalia")
+    assert LEGACY_NAME.search("ABCDEF+Ali-A-Samik") and LEGACY_NAME.search("Ali_K_Alwand")

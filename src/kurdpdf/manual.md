@@ -8,10 +8,10 @@ HarfBuzz and identifies glyphs by their outlines.
 Status: phase 8. It identifies glyphs with a glyph atlas built from reference fonts, rebuilds the
 reading order from glyph positions, verifies the result by shaping it again, settles look-alike
 letters with a word list, and applies the Sorani orthography rules in a separate text layer.
-Legacy Ali-K, Ali-A and Zanest fonts are read through shipped tables, identified by glyph
+Legacy Ali-K, Ali-A, Zanest, Dilan (K-Dylan), KXt and Halabja-family fonts are read through shipped tables, identified by glyph
 outlines (no atlas needed for them). It writes TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB and JSON. Scanned pages, and
 pages or lines where too few glyphs could be identified, are read by OCR with Tesseract when it is
-installed (see "OCR"). Other legacy families (Mewlewi, Halabja) come in later releases.
+installed (see "OCR").
 
 Build an atlas once before converting. Without one, only the PDF's own text layer is used:
 
@@ -23,7 +23,7 @@ Build an atlas once before converting. Without one, only the PDF's own text laye
     kurdpdf convert INPUT... [options]   extract and write files
     kurdpdf inspect FILE.pdf [options]   show fonts, classes, pages, warnings; writes nothing
     kurdpdf atlas build|list [options]   build or show the glyph atlas
-    kurdpdf lexicon import|list [...]    import or show the Sorani word list
+    kurdpdf lexicon import|list [...]    import or show the Sorani and Kurmanji word lists
     kurdpdf web [options]                convert in your browser (local page)
     kurdpdf review scan|serve|check      review glyphs KurdPDF could not read
     kurdpdf pages ACTION FILE [options]  info, extract, split, merge, rotate, delete, images
@@ -53,18 +53,20 @@ Global options (before the command): `--raw`, `--verbose`, `--view table|console
 | `--no-tables` | read ruled tables as ordinary lines instead of table cells |
 | `--font NAME` (`--docx-font`) | font named for Kurdish text (default: Sahel); Latin text takes Manrope |
 | `--mark-unresolved` | write U+FFFD for glyphs no source identified (default: leave them out) |
-| `--atlas FILE` | use this atlas instead of the user and shipped ones (also for `inspect`) |
+| `--atlas FILE` | use only this atlas: the user and shipped ones are not loaded (also for `inspect`) |
 | `--lexicon FILE` | use this word list instead of the imported one (also for `inspect`) |
 | `--review-labels FILE` | read glyphs as decided in `kurdpdf review` (`labels.json` or its folder) |
 | `--no-orthography` | no `text` layer; the resolved layer is the best one |
 | `--rules=-name,+name` | turn orthography rules off or on (see "Orthography") |
 | `--language LANG` | line languages: `auto` (detect), `ckb`, `fa`, `ar` (force for Arabic-script lines), `off` |
 | `--min-verification X` | shape-back score (0 to 1, default 0.8) below which lines and pages are reported |
-| `--strict` | exit code 6 when a page scores below `--min-verification`; files are still written |
+| `--min-known-words X` | share of known words (0 to 1, default 0.5) below which a page gets `low-known-words` |
+| `--min-coverage X` | share of resolved glyphs (0 to 1, default 0.6) below which a page is read by OCR (`--ocr auto`) or its text is left out |
+| `--strict` | exit code 6 when a page scores below `--min-verification` or has `latin-mismatch` or `low-known-words`; files are still written |
 | `--ocr auto\|always\|never` | when to use OCR (default `auto`; `inspect` defaults to `never`); see "OCR" |
 | `--ocr-lang MODEL` | Tesseract model, such as `ckb` (default `auto`) |
 | `--tessdata DIR` | folder with `.traineddata` models; also `KURDPDF_TESSDATA` |
-| `--ocr-preprocess STEPS` | image steps before OCR, or `none` |
+| `--ocr-preprocess STEPS` | image steps before OCR, `none`, or `auto` (three chains, keeps the one with most known words) |
 
 Inputs are files, folders and globs; a quoted glob such as `"books/**/*.pdf"` is expanded by
 KurdPDF. A file named twice is converted once, and two inputs that would write the same output
@@ -98,6 +100,10 @@ from the source is kept next to it as `lexicon-ckb.NOTICE`; respect its licence.
 - a Parquet file with `word` and optional `frequency` and `quality_tier` columns. This needs
   pyarrow: `pip install 'kurdpdf[lexicon]'`.
 - CSV, TSV or TXT (optionally `.gz`): one word per row, with an optional frequency column.
+
+`--lang kmr` imports a Kurmanji (Latin script) list instead, to `$KURDPDF_LEXICON_KMR` or
+`lexicon-kmr.tsv.gz`. A zimankit bundle that holds Kurmanji words gives both lists in one
+import. The Kurmanji list only scores pages (`known_word_ratio`); it settles no glyphs.
 
 Without an imported list, a few dozen common function words are used. `kurdpdf lexicon list`
 shows the list in use.
@@ -262,8 +268,25 @@ step is skipped with a `wordlist-needed` warning.
 Every line is shaped back with HarfBuzz and compared with the drawn glyphs. Lines of five or more
 glyphs that score below `--min-verification` give a `low-verification` warning.
 
+Two more checks catch text that reads cleanly but is wrong:
+
+- `latin_agreement`: in Unicode and Latin fonts, the Latin letters KurdPDF read against the letters
+  of the PDF's own maps, scored as 1 minus the character error rate (needs 20 letters). Figures are
+  not compared: Arabic fonts often map them wrongly, and reading them by outline is a correction.
+  Below 0.98 the page gets `latin-mismatch` (text read through the wrong font program).
+- `known_word_ratio`: the share of words of 3 letters or more that the word lists know, Sorani
+  lines against the Sorani list and Kurmanji lines against the Kurmanji list (needs 20 words; a
+  language with no imported list is not scored). `known_words` gives language -> [known, words].
+  Below `--min-known-words` the page gets `low-known-words`.
+
 Methods: `unicode` (ToUnicode only, all checked), `recovered` (other sources were needed),
 `raw` (too little resolved), `no-text`.
+
+A page where fewer than `--min-coverage` (0.6) of the glyphs were resolved gets `low-coverage`,
+which names the fonts holding the unread glyphs (`unread glyphs in MSTT31c5f0 (C5)
+100%`). With `--ocr auto` and Tesseract it is read by OCR, and `ocr.reason` says why. Otherwise its
+resolved and text layers stay empty with a `text-withheld` warning, since the raw text of legacy
+and unmatched fonts is Latin mojibake; `--layer raw` and the JSON `raw` field still give it.
 
 ## Orthography
 
@@ -318,7 +341,7 @@ The zimankit version is recorded in the JSON under `tools`.
 | C1 | Unicode font, good ToUnicode map | correct letters (phase 2 verifies them against outlines) |
 | C2 | Unicode font, bad map | U+FFFD, private-use characters, wrong letters |
 | C3 | presentation forms | `ﮐﻮﺭﺩ` instead of `کورد`, often in visual (reversed) order |
-| C4 | legacy Latin/symbol-mapped fonts (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | Latin-1 gibberish such as `ÆÉÊ`; Ali-K, Ali-A and Zanest are read through legacy tables (evidence `legacy table …`), also when an Arabic ToUnicode map disagrees with the table |
+| C4 | legacy Latin/symbol-mapped fonts (Ali-K, Ali-A, Zanest, Dilan, Mewlewi, Halabja) | Latin-1 gibberish such as `ÆÉÊ`; Ali-K, Ali-A, Zanest, Dilan, KXt and the Halabja family are read through legacy tables (evidence `legacy table …`), also when an Arabic ToUnicode map disagrees with the table |
 | C5 | custom or opaque encodings (MSTT31…, Type 3), Quran page fonts (a glyph per word) | unmapped or arbitrary codes |
 | C6 | no usable font program (not embedded, Type 1, damaged) | whatever the map says; cannot be checked |
 | latin | Latin-script text | normal |
@@ -336,12 +359,27 @@ warning and are read by OCR when it is available (method `ocr`).
                   pages, glyphs_used, distinct_fingerprints}],
        "pages": [{number, method, width, height, glyph_count, image_count,
                   raw, resolved, text, languages, line_languages, coverage, sources, verification,
+                  latin_agreement, known_word_ratio, known_words,
                   warnings, blocks: [{kind, start, end, direction, lang, level, size, bbox, furniture,
                                      rows, cols, cells}],
-                  ocr: null | {provider, model, confidence, lines, regions, preprocessing, raw},
+                  ocr: null | {provider, model, confidence, lines, regions, preprocessing, reason,
+                              tessdata, model_sha256, latin_model, latin_lines, raw},
                   glyphs?}],
        "warnings": [{code, message, page}],
-       "tools": {"zimankit": "...", "lexicon": "...", "ocr": "..."}}}
+       "tools": {"kurdpdf": "...", "commit": "...", "zimankit": "...", "lexicon": "...", "ocr": "...",
+                 "data": {"atlas": [{path, sha256, entries}], "lexicon": {path, sha256, words},
+                          "lexicon-kmr": {...}, "review-labels": {path, sha256, labels}},
+                 "config": {orthography, language, min_verification, min_known_words,
+                            min_coverage, ocr, ocr_lang, ocr_preprocess, tessdata, tables,
+                            mark_unresolved}}}}
+
+`tools` records what a run used, so it can be repeated: the KurdPDF version, the git commit when
+it runs from a checkout (`-dirty` with local changes), each atlas file loaded (the user atlas
+first, then the shipped one; `--atlas FILE` loads that file alone), the word lists and review
+labels with their SHA-256 and size, and the effective settings (`orthography` holds every rule
+on or off, or false). `ocr.tessdata` and `ocr.model_sha256` name the model folder and the hash of
+each `.traineddata` used. `ocr.latin_model` and `ocr.latin_lines` say how many weak lines a
+Latin model (`kmr`, else `eng`) read better than the Kurdish one.
 
 There are three text layers:
 
@@ -435,9 +473,12 @@ Unknown keys are an error.
 
     [lexicon]
     path = "/path/to/words.tsv.gz"   # default: the imported word list
+    kmr_path = "/path/to/kmr.tsv.gz" # default: the imported Kurmanji list
 
     [checks]
     min_verification = 0.8
+    min_known_words = 0.5
+    min_coverage = 0.6
     strict = false
 
     [ocr]
@@ -462,7 +503,7 @@ Unknown keys are an error.
 | 3 | input problem: not a PDF, damaged, password, empty, over a limit |
 | 4 | config file problem |
 | 5 | output file exists (use `--overwrite`) |
-| 6 | `--strict`: a page scored below the verification threshold |
+| 6 | `--strict`: a page scored below the verification threshold, or has `latin-mismatch` or `low-known-words` |
 
 ## Privacy and safety
 

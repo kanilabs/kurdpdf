@@ -32,6 +32,7 @@ MIN_BAD = 3  # letter groups that must disagree before the whole map is distrust
 BAD_SHARE = 0.15
 ALIGN_SAMPLE = 200
 ALIGN_SHARE = 0.9
+ALIGN_MIN = 3  # outlines both fonts must draw at the same ids before the ids count as aligned
 MAX_PROBE = 6000  # glyphs; larger fonts are not probed
 SPAN = 12  # glyph ids: alternate forms between a group's first and last id belong to it
 CANDIDATES = SORANI_LETTERS + "آأؤإةثذصضطظكيى"  # letters a failed group may stand for
@@ -53,24 +54,35 @@ def gsub_provider(face: LoadedFace, siblings: list[LoadedFace]) -> LoadedFace | 
 
     ``siblings`` are fonts of the same family in the same document (the name is only the hint that
     makes them candidates). Both are usually subsets, so few glyphs have an outline in both; the ids
-    count as aligned when the glyph counts are equal and no shared outline disagrees.
+    count as aligned when the glyph counts are equal, at least ``ALIGN_MIN`` outlines are drawn by
+    both at the same ids and nearly all of them agree. Glyph ids alone, without outlines in common,
+    say nothing: two subsets of one name can put other glyphs at the same ids.
     """
     if face.kind == "sfnt" and "GSUB" in face.tables:
         return face
     for sib in siblings:
         if sib is face or sib.kind != "sfnt" or "GSUB" not in sib.tables or sib.glyph_count != face.glyph_count:
             continue
-        step = max(1, face.glyph_count // ALIGN_SAMPLE)
-        shared = conflicts = 0
-        for g in range(1, face.glyph_count, step):
-            a = outline_fingerprint(face.font, g, face.upem)
-            b = outline_fingerprint(sib.font, g, sib.upem)
-            if a and b:
-                shared += 1
-                conflicts += a != b
-        if conflicts <= (1 - ALIGN_SHARE) * shared:
+        shared, conflicts = _shared_outlines(face, sib, max(1, face.glyph_count // ALIGN_SAMPLE))
+        if shared < ALIGN_MIN:  # the sample missed them: subsets ink few glyphs, compare every id
+            shared, conflicts = _shared_outlines(face, sib, 1)
+        if shared >= ALIGN_MIN and conflicts <= (1 - ALIGN_SHARE) * shared:
             return sib
     return None
+
+
+def _shared_outlines(face: LoadedFace, sib: LoadedFace, step: int) -> tuple[int, int]:
+    """(ids both fonts draw an outline at, ids where those outlines differ), every ``step`` ids."""
+    shared = conflicts = 0
+    for g in range(1, face.glyph_count, step):
+        a = outline_fingerprint(face.font, g, face.upem)
+        if not a:
+            continue
+        b = outline_fingerprint(sib.font, g, sib.upem)
+        if b:
+            shared += 1
+            conflicts += a != b
+    return shared, conflicts
 
 
 def form_groups(provider: LoadedFace, gids: set[int]) -> dict[int, dict[str, int]]:

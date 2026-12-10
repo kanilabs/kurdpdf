@@ -23,7 +23,23 @@
         "lines": {"type": "integer", "minimum": 0},
         "regions": {"type": "integer", "minimum": 0},
         "preprocessing": {"type": "string"},
-        "raw": {"type": "string"}
+        "raw": {"type": "string"},
+        "reason": {"type": "string", "description": "Why OCR ran: scanned, low coverage, weak lines or --ocr always."},
+        "tessdata": {"type": "string", "description": "The folder the model was read from."},
+        "model_sha256": {"type": "string", "description": "name=sha256 of each .traineddata, + between models."},
+        "latin_model": {"type": "string", "description": "The model that re-read weak lines as Latin."},
+        "latin_lines": {"type": "integer", "minimum": 0}
+      }
+    },
+    "dataFile": {
+      "type": "object",
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string"},
+        "sha256": {"type": "string"},
+        "entries": {"type": "integer", "minimum": 0},
+        "words": {"type": "integer", "minimum": 0},
+        "labels": {"type": "integer", "minimum": 0}
       }
     },
     "nullableString": {"type": ["string", "null"]},
@@ -52,7 +68,23 @@
         "fonts": {"type": "array", "items": {"$ref": "#/$defs/font"}},
         "pages": {"type": "array", "items": {"$ref": "#/$defs/page"}},
         "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
-        "tools": {"type": "object", "additionalProperties": {"type": "string"}}
+        "tools": {
+          "type": "object",
+          "description": "Versions (strings), the data files behind the text and the settings used.",
+          "properties": {
+            "data": {
+              "type": "object",
+              "properties": {
+                "atlas": {"type": "array", "items": {"$ref": "#/$defs/dataFile"}},
+                "lexicon": {"$ref": "#/$defs/dataFile"},
+                "lexicon-kmr": {"$ref": "#/$defs/dataFile"},
+                "review-labels": {"$ref": "#/$defs/dataFile"}
+              }
+            },
+            "config": {"type": "object"}
+          },
+          "additionalProperties": {"type": "string"}
+        }
       }
     },
     "font": {
@@ -106,6 +138,19 @@
         "coverage": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
         "sources": {"$ref": "#/$defs/counts"},
         "verification": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+        "latin_agreement": {
+          "description": "Latin letters and digits of fonts with a trusted map, read as the PDF reports them: 1 minus their character error rate; null under 20 such glyphs.",
+          "type": ["number", "null"], "minimum": 0, "maximum": 1
+        },
+        "known_word_ratio": {
+          "description": "Share of words of 3+ letters on Sorani and Kurmanji lines that the imported word lists know; null under 20 words or without an imported list.",
+          "type": ["number", "null"], "minimum": 0, "maximum": 1
+        },
+        "known_words": {
+          "description": "Language -> [known words, words] behind known_word_ratio.",
+          "type": "object",
+          "additionalProperties": {"type": "array", "items": {"type": "integer", "minimum": 0}, "minItems": 2, "maxItems": 2}
+        },
         "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
         "blocks": {"type": "array", "items": {"$ref": "#/$defs/block"}},
         "ocr": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/ocr"}]},

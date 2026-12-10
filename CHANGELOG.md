@@ -2,6 +2,45 @@
 
 ## Unreleased
 
+### Added
+
+- Silent corruption checks. Each page records `latin_agreement` (the Latin letters read in
+  Unicode fonts against the PDF's own maps, 1 − CER; figures not compared) and
+  `known_word_ratio` with `known_words` (words known to the Sorani list on Sorani lines and to the
+  Kurmanji list on Kurmanji lines). Warnings `latin-mismatch` (below 0.98) and `low-known-words`
+  (below `--min-known-words`, default 0.5, config `[checks] min_known_words`); `--strict` fails on
+  either, so Latin text read through the wrong font no longer passes on a good shape-back score.
+- `kurdpdf lexicon import --lang kmr` imports a Kurmanji word list (`$KURDPDF_LEXICON_KMR`,
+  `[lexicon] kmr_path`); a zimankit bundle with Kurmanji words gives both lists at once.
+  `kurdpdf lexicon list` shows both.
+- `--min-coverage` (config `[checks] min_coverage`, default 0.6): a page whose resolved share of
+  glyphs is lower goes to OCR under `--ocr auto`, and the low-coverage warning names the fonts
+  holding the unread glyphs (`unread glyphs in MSTT31c5f0 (C5) 100%`). Page OCR
+  records why it ran in `ocr.reason` (`scanned: …`, `low-coverage: …`, `n of m lines with mostly
+  unresolved glyphs`, `--ocr always`).
+- Reproducibility record in the JSON `tools`: the KurdPDF version and git commit (from a
+  checkout), `data` (each atlas file loaded, the word lists and review labels, with path, SHA-256
+  and entry count) and `config` (rules, language, thresholds, OCR mode, preprocessing, tessdata,
+  tables). Page OCR records `tessdata` and `model_sha256` (each `.traineddata`). `--atlas FILE`
+  is documented as loading that file alone, which converts without the user atlas.
+- OCR reads weak lines again with a Latin model (`kmr`, else `eng`) when one is installed and
+  keeps the Latin reading when it is clearly more confident and mostly Latin letters
+  (`ocr.latin_model`, `ocr.latin_lines`): English bibliography lines and etymologies in Sorani
+  books were read as Arabic-script junk.
+- `--ocr-preprocess auto` reads each OCR page with three image chains and keeps the reading with
+  the most known words (opt-in; three times slower, about +0.01 known-word ratio on four scans).
+- Dilan legacy table (`data/legacy/dilan.json.gz`, hand-labelled from glyph renders): the
+  K-Dylan / KD… fonts (K-Dylan-Avesta, KDNali, KDGoran, KDZara and the rest of the family) draw
+  Kurdish letters at U+F200–F2FF. Fonts a printer driver downloaded with decimal glyph names
+  (`G4`, `G100`) are read by their original glyph IDs; names of two digits, which fit both hex and
+  decimal, take the base a sibling font confirmed. A driver font the census calls C2 whose name
+  names a legacy family is tried with that family's table. Dilan's stroke mark makes ک into گ.
+  ڕیشەی وشە went from withheld pages to about 0.97 coverage.
+- KXt legacy table (`data/legacy/kxt.json.gz`, hand-labelled from glyph renders): the Mac
+  Arabic XT fonts of Kurdish books (KXtGIHaneLight, KXtGIhaneBold, KXtSHAreQXL, KXtSAlwaBold and
+  their …Arabic layouts) are read by fingerprint; the Kurdish layout's : and ; are the v above and
+  below. Pitokekani's book went from withheld pages to full coverage (known words about 0.93).
+
 ### Fixed
 
 - Latin text in non-embedded simple fonts is no longer decoded through a same-named embedded
@@ -10,6 +49,25 @@
   agree); otherwise it stays with the font that was left out and reads as written.
 - Kurmanji subsets holding few letters, mostly ê î û, are no longer taken for a legacy Latin-mapped
   font when they also write ş or ğ, which no legacy code page holds (ş was dropped).
+- Kurmanji text whose only accented letters are ç ê î û (a heading such as `Tîpên dengdêr`) is
+  Latin when it reads as words without the accents, not a legacy font.
+- Text a clip path cuts away is no longer read: a page drawing a heading twice, once clipped out of
+  view, interleaved both copies.
+- Font names hint the Ali families only when "Ali" starts a word, so Thalia and Natalia are no
+  longer read through the Ali-K table; a labelled phone number (`M: 0750 4826139`) reads as Latin.
+- OCR keeps the Kurdish words of a mixed line and takes from the Latin reading only the stretches
+  it reads clearly better, instead of replacing the whole line (an etymology lost its Kurdish
+  gloss).
+
+- A page under `--min-coverage` that OCR does not read no longer exports its raw text: legacy and
+  unmatched fonts gave Latin mojibake (`Æwîñu! Ë wMOÇ`) in TXT, Markdown, DOCX and the rest. The
+  resolved and text layers are left empty with a `text-withheld` warning; `--layer raw` and the
+  JSON `raw` field keep the PDF's own text.
+- A span whose glyph a Type0 subset's Identity map contradicts goes to a simple font of the same
+  name that has no such map, rather than to the subset: brackets and letters of 008 (خـۆ, بەنـرخ)
+  and 052's ئیمام came out of the wrong program.
+- A font borrows a sibling's GSUB only when at least 3 outlines sit at the same glyph IDs in both,
+  so two subsets of one family with different glyphs at a glyph ID no longer share forms.
 
 ## 0.2.0 (2026-12-09)
 

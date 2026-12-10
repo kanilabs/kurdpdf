@@ -200,10 +200,27 @@ See [ocr.md](ocr.md) for setup and measured accuracy.
 
 - Warnings name the page and the cause: `low-coverage`, `low-verification`, `ambiguous`,
   `scanned`, `low-ocr-confidence`, and so on.
-- `--strict` makes a run fail (exit code 6) when a page scores below `--min-verification`. The
-  files are still written.
+- Two checks catch text that reads cleanly but is wrong. `latin_agreement` compares the Latin
+  letters KurdPDF read in Unicode fonts with the letters the PDF's own maps give (1.0 when they
+  agree; figures are not compared, since Arabic fonts often map them wrongly and KurdPDF reads
+  them by outline). `known_word_ratio` is the share of words the word lists know, Sorani lines
+  against the Sorani list and Kurmanji lines against the Kurmanji list (`kurdpdf lexicon import
+  --lang kmr`; a language with no imported list is not scored, and a page needs 20 words). A page
+  below 0.98 gets `latin-mismatch`, one below `--min-known-words` (0.5 by default) gets
+  `low-known-words`.
+- A page where fewer than `--min-coverage` (0.6 by default) of the glyphs were resolved gets
+  `low-coverage`, naming the fonts left unread. With `--ocr auto` it is read by OCR (`ocr.reason`
+  in the JSON says why); without OCR its text is left out with `text-withheld` rather than
+  exported as Latin mojibake. `--layer raw` still gives the PDF's own text.
+- The JSON `tools` record says what a run used: version and git commit, each atlas file, the
+  word lists and review labels (path, SHA-256, count) and the effective settings. `--atlas FILE`
+  loads that atlas alone, so a run does not depend on the user atlas.
+- `--strict` makes a run fail (exit code 6) when a page scores below `--min-verification` or has
+  one of those two warnings. The files are still written.
 - The JSON export (`--format json`, add `--glyphs` for every glyph) records for each page the
-  method, coverage, the source of each resolved character, the verification score and OCR details.
+  method, coverage, the source of each resolved character, the verification score,
+  `latin_agreement`, `known_word_ratio` with `known_words` (language -> known, words) and OCR
+  details.
 
 ## From Python
 
@@ -221,5 +238,5 @@ open("book.docx", "wb").write(to_docx(doc))
 ```
 
 `KurdPDF(...)` takes the same settings as the command line: `atlas`, `lexicon`, `orthography`,
-`min_verification`, `ocr`, `ocr_lang`, `tessdata`, `ocr_preprocess`, `max_pages`, `max_file_mb`.
+`min_verification`, `kmr_lexicon`, `min_known_words`, `min_coverage`, `ocr`, `ocr_lang`, `tessdata`, `ocr_preprocess`, `max_pages`, `max_file_mb`.
 `extract(progress=callback)` calls `callback(done, total)` after each page.

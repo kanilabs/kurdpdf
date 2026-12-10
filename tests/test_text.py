@@ -323,17 +323,52 @@ def test_lexicon_bundle_import(tmp_path):
 
     bundle = tmp_path / "lex.tar.zst"
     with zstd.open(bundle, "wb") as raw, tarfile.open(fileobj=raw, mode="w|") as tar:
-        for name, data in (("lex/kurdish_words_ckb.parquet", buf.getvalue()), ("lex/NOTICE", b"notice")):
+        kmr = io.BytesIO()
+        pq.write_table(pa.table({"word": ["Welatê", "zimanê"], "frequency": [4, 2]}), kmr)
+        members = (
+            ("lex/kurdish_words_ckb.parquet", buf.getvalue()),
+            ("lex/kurdish_words_kmr.parquet", kmr.getvalue()),
+            ("lex/NOTICE", b"notice"),
+        )
+        for name, data in members:
             info = tarfile.TarInfo(name)
             info.size = len(data)
             tar.addfile(info, io.BytesIO(data))
     dest, count = import_lexicon(bundle, tmp_path / "l.tsv.gz")
     assert count == 2 and "خراپ" not in load_lexicon(dest)  # the bronze tier is left out
+    dest, count = import_lexicon(bundle, tmp_path / "k.tsv.gz", "kmr")
+    kmr_list = load_lexicon(dest, "kmr")
+    assert count == 2 and kmr_list.lang == "kmr" and "welatê" in kmr_list and "WELATÊ" in kmr_list
+
+
+def test_lexicon_command_imports_both_tables_of_a_bundle(tmp_path, monkeypatch):
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    from compression import zstd
+
+    from kurdpdf.cli import main
+
+    bundle = tmp_path / "lex.tar.zst"
+    with zstd.open(bundle, "wb") as raw, tarfile.open(fileobj=raw, mode="w|") as tar:
+        for name, words in (("kurdish_words_ckb.parquet", ["لە", "کە"]), ("kurdish_words_kmr.parquet", ["li", "ji"])):
+            buf = io.BytesIO()
+            pq.write_table(pa.table({"word": words}), buf)
+            info = tarfile.TarInfo(name)
+            info.size = len(buf.getvalue())
+            tar.addfile(info, io.BytesIO(buf.getvalue()))
+    assert main(["lexicon", "import", str(bundle), "--output", str(tmp_path / "lexicon-ckb.tsv.gz")]) == 0
+    assert "ji" in load_lexicon(tmp_path / "lexicon-kmr.tsv.gz", "kmr")
+    plain = tmp_path / "peyv.txt"
+    plain.write_text("Kurdî\nZiman\n", encoding="utf-8")
+    assert main(["lexicon", "import", str(plain), "--lang", "kmr", "--output", str(tmp_path / "p.tsv.gz")]) == 0
+    assert "kurdî" in load_lexicon(tmp_path / "p.tsv.gz", "kmr")
 
 
 def test_fallback_word_list():
     lex = load_lexicon()  # the test environment has no imported list
     assert lex.source == "fallback" and "لە" in lex and "کوردستان" in lex
+    kmr = load_lexicon(None, "kmr")  # zimankit's Kurmanji function words
+    assert kmr.source == "fallback" and kmr.lang == "kmr" and "ez" in kmr
 
 
 def _word_glyphs(drawn: str, index: int, chars: str, alternatives: tuple[str, ...]):

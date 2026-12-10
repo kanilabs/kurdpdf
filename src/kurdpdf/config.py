@@ -55,11 +55,14 @@ class OrthographyConfig:
 @dataclass(slots=True)
 class LexiconConfig:
     path: str | None = None  # word list file (default: the imported one in the user data folder)
+    kmr_path: str | None = None  # Kurmanji word list, used to score pages (default: the imported one)
 
 
 @dataclass(slots=True)
 class ChecksConfig:
     min_verification: float = 0.8  # shape-back score below which lines and pages are reported (FR-51)
+    min_known_words: float = 0.5  # known-word share below which a page is reported
+    min_coverage: float = 0.6  # resolved share below which a page is OCR'd (--ocr auto) or its text withheld
     strict: bool = False  # a page below the threshold fails the run (exit code 6)
 
 

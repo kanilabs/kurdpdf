@@ -113,6 +113,7 @@ class Atlas:
         self.glyphs: dict[str, Entry] = {}
         self.sequences: dict[tuple[str, ...], Entry] = {}
         self.max_sequence = 1
+        self.sources: list[tuple[str, int]] = []  # (file, entries) of each atlas file loaded, in order
 
     def __len__(self) -> int:
         return len(self.glyphs) + len(self.sequences)
@@ -127,6 +128,7 @@ class Atlas:
         """A copy that also knows ``extra`` (fingerprint -> entry); this atlas is not changed."""
         atlas = Atlas()
         atlas.fonts, atlas.sequences, atlas.max_sequence = self.fonts, self.sequences, self.max_sequence
+        atlas.sources = self.sources
         atlas.glyphs = {**self.glyphs, **extra}
         return atlas
 
@@ -162,6 +164,7 @@ class Atlas:
         for seq, entry in other.sequences.items():
             self.sequences.setdefault(seq, Entry()).merge(entry, font_map)
         self.max_sequence = max(self.max_sequence, other.max_sequence)
+        self.sources.extend(other.sources)
 
     # -- files ----------------------------------------------------------------------------
 
@@ -193,6 +196,7 @@ class Atlas:
         atlas.glyphs = {fp: Entry.from_json(e) for fp, e in data["glyphs"].items()}
         atlas.sequences = {tuple(k.split()): Entry.from_json(e) for k, e in data["sequences"].items()}
         atlas.max_sequence = max((len(s) for s in atlas.sequences), default=1)
+        atlas.sources = [(str(Path(path).resolve()), len(atlas))]
         return atlas
 
 

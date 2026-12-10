@@ -20,7 +20,7 @@ PRIVATE_USE = ((0xE000, 0xF8FF), (0xF0000, 0x10FFFF))
 
 # Name hints only break ties; the class must also fit the text-layer evidence.
 LEGACY_NAME = re.compile(
-    r"ali[-_ ]?[ak](?![a-z])|ali[-_ ]?web|mewlewi|halabja|zanest|yadgar|arez|krmanj|chro[-_]|"
+    r"(?<![a-z])ali[-_ ]?[ak](?![a-z])|(?<![a-z])ali[-_ ]?web|mewlewi|halabja|zanest|yadgar|arez|krmanj|chro[-_]|"
     r"k ?dylan|gkpro|kurdistan[-_ ]?a",
     re.I,
 )
@@ -36,8 +36,11 @@ VOWELS = (0.25, 0.6)  # share of vowels among the letters of Latin-script words
 SHARE_FLIPS = 0.25  # capitals after a lowercase letter, per letter
 SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
 NUMBER_MARKS = frozenset(" .,:;/-()%…")  # … : dot leaders of a table of contents
+LABEL = re.compile(r"(?<![A-Za-z])[A-Za-z]{1,3}[:.]")  # a short label before figures: Tel: 0750..., M: ...
+LABEL_DIGITS = 7  # digits a labelled figure line needs (a phone number), so a legacy word is no label
 SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
 BEYOND_BYTES = frozenset("şŞğĞİ")  # Latin letters in no 8-bit code page of a legacy font
+KURMANJI = str.maketrans("çêîûÇÊÎÛ", "ceiuCEIU")  # the Latin-1 letters Kurmanji writes, unaccented
 QUOTES = frozenset("«»")  # Latin-1 punctuation that Kurdish text uses as itself
 WORD_GLYPH_INK = 0.8  # median ink width (em) of a font's drawn glyphs: one glyph per word above it ...
 WORD_GLYPH_WIDE = 0.3  # ... with this share of them wider than one em
@@ -127,6 +130,9 @@ def classify_font(
         if not symbol_cmap and not legacy_hint and BEYOND_BYTES.intersection(chars):
             # Kurmanji (ê î û ç beside ş): a legacy font maps Kurdish letters to 8-bit codes only
             return FontClass.LATIN, f"{latin_all}/{total} characters are Latin, with ş or ğ"
+        if not symbol_cmap and not legacy_hint and high >= SHARE_HIGH_LATIN and _kurmanji_words(chars):
+            # a short Kurmanji sample (Tîpên dengdar:) passes the Latin-1 share without any ş or ğ
+            return FontClass.LATIN, f"{latin_all}/{total} characters are Latin words with ç ê î û"
         if symbol_cmap or high >= SHARE_HIGH_LATIN or (legacy_hint and high > 0):
             why = "symbol cmap" if symbol_cmap else f"{s['high_latin']}/{latin_all} Latin-1 supplement"
             if legacy_hint:
@@ -142,6 +148,14 @@ def classify_font(
     return FontClass.LATIN, f"no Arabic-script text ({s['other']}/{total} symbols or other scripts)"
 
 
+def _kurmanji_words(chars: str) -> bool:
+    """True when the only Latin-1 letters are Kurmanji's ç ê î û and the text reads as Latin words."""
+    folded = chars.translate(KURMANJI)
+    if any(c.isalpha() and 0x80 <= ord(c) <= 0xFF for c in folded):
+        return False  # other Latin-1 letters (Æ É Ì Ò): a legacy encoding
+    return reads_as_latin(folded)
+
+
 def reads_as_latin(chars: str) -> bool:
     """True when the text looks like a Latin-script language, not a legacy Kurdish encoding.
 
@@ -155,6 +169,13 @@ def reads_as_latin(chars: str) -> bool:
         return False
     if any(c.isdigit() for c in chars) and all(c.isdigit() or c in NUMBER_MARKS for c in chars):
         return True  # page numbers and figures
+    unlabelled = LABEL.sub(" ", chars)
+    if (
+        unlabelled != chars
+        and sum(c.isdigit() for c in unlabelled) >= LABEL_DIGITS
+        and all(c.isdigit() or c in NUMBER_MARKS for c in unlabelled)
+    ):
+        return True  # a phone number after its label (021's Thalia: M: 0750 4826139)
     rest = EMAIL_RE.sub(" ", URL_RE.sub(" ", chars))
     if rest != chars and not WORD.search(rest):
         return True  # a web address in the footer, with page numbers

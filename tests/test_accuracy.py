@@ -318,6 +318,7 @@ def _subset(xref, inked):
         basefont="ABCDEF+Mirza-Bold",
         names={"mirzabold"},
         face=SimpleNamespace(glyph_count=900, font=font, upem=1000),
+        cid_text={},
     )
 
 

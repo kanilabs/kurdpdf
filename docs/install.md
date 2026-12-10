@@ -83,7 +83,7 @@ improves a different case:
 | Word list | look-alike letters (ک/ك, ی/ي, ە/ه) | `kurdpdf lexicon import FILE` |
 | Tesseract and a `ckb` model | scanned pages, opaque fonts | see [ocr.md](ocr.md) |
 
-Legacy fonts (Ali-K, Ali-A, Zanest, the Halabja family) need none of these: their tables ship with the package.
+Legacy fonts (Ali-K, Ali-A, Zanest, Dilan, KXt, the Halabja family) need none of these: their tables ship with the package.
 
 User data goes in the platform's data folder (`~/.local/share/kurdpdf` on Linux,
 `~/Library/Application Support/kurdpdf` on macOS, `%LOCALAPPDATA%\kurdpdf` on Windows):

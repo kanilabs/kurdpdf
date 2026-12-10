@@ -13,7 +13,7 @@ cannot.
 | C1 | Unicode font with a good ToUnicode map | the map, checked against the atlas |
 | C2 | the map is wrong (U+FFFD, private-use characters, or letters that disagree with the font's own joining forms), but the program loads | the atlas by outline, labels learned from other fonts in the document, the font's own cmap and GSUB, the word list |
 | C3 | Arabic presentation forms, often in visual order | mapped back to base letters; order rebuilt from glyph positions |
-| C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A, Zanest and the Halabja family |
+| C4 | legacy font that draws Kurdish letters at Latin or symbol code points (Ali-K, Ali-A, Zanest, Dilan, KXt, Mewlewi, Halabja) | shipped legacy tables for Ali-K, Ali-A, Zanest, Dilan, KXt and the Halabja family |
 | C5 | opaque program (MSTT31 fonts, Type 3) or one glyph per word (Quran page fonts) | OCR of the lines it covers; driver-downloaded legacy fonts by glyph order (C4) |
 | C6 | no usable program (not embedded, or HarfBuzz cannot load it) | OCR |
 | latin | no Arabic-script text | the map as is |
@@ -128,6 +128,21 @@ Ligatures such as نج, لم and ڵا sit at their own codes, and 0x3F is a shor
 split these fonts into extra subsets (`HalabjaRegular+1`, `+2`) with reassigned codes; those
 glyphs are matched by fingerprint only. The narrow blank glyph the family sets after letters that
 do not join left is not a word space.
+
+The Dilan family (K-Dylan-Avesta and the KD… fonts: KDNali, KDGoran, KDZara, KDMewlwi and the
+rest) draws Kurdish letters at private-use codes U+F200–F2FF, one slot per byte, ligatures
+included. Its table was read from glyph renders too (`dilan.json.gz`, `HAND_LABELLED`). The v of
+ڕ ڵ ێ ۆ is a spacing glyph set before its letter and composes with the letter beside it; a
+stroke mark over ک makes گ. Printer drivers download these fonts with glyph names in decimal
+(`G4`, `G100`), unlike MSTT31's hex `G0A`; a font whose names are all two digits is read in the
+base its sibling fonts confirmed.
+
+The KXt fonts (KXtGIHaneLight, KXtSHAreQXL, KXtSAlwaBold and the rest) are Mac Arabic XT fonts
+whose glyphs carry MacRoman names. One name draws the same letter in every design, so the table
+(`kxt.json.gz`, `HAND_LABELLED`) was labelled by glyph name from renders and is keyed by
+fingerprint only; the fonts' advances are not their drawn widths, so forms come from the names
+too. The …Arabic fonts use the Arabic layout (W is ة, R is ؤ). In the Kurdish layout, : and ; are
+the v above and below.
 
 ### Adding a legacy family
 

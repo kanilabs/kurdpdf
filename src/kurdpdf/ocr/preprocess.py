@@ -75,6 +75,8 @@ STEPS: dict[str, Callable[[Image.Image, float], Image.Image]] = {
     "border": border,
 }
 DEFAULT = ("gray", "invert-dark", "border")  # measured in S-6, see docs/ocr.md
+# ``auto``: each page is read with these and the reading with most known words is kept (docs/ocr.md)
+AUTO = (DEFAULT, ("gray", "denoise", "border"), ())
 
 
 def parse_chain(spec: str | list[str] | tuple[str, ...] | None) -> tuple[str, ...]:
@@ -88,6 +90,13 @@ def parse_chain(spec: str | list[str] | tuple[str, ...] | None) -> tuple[str, ..
     if unknown:
         raise ValueError(f"unknown preprocessing step(s): {', '.join(unknown)} (known: {', '.join(STEPS)})")
     return tuple(names)
+
+
+def parse_chains(spec: str | list[str] | tuple[str, ...] | None) -> tuple[tuple[str, ...], ...]:
+    """The chains to try on a page: :data:`AUTO` for ``"auto"``, else the one chain ``spec`` names."""
+    if isinstance(spec, str) and spec.strip() == "auto":
+        return AUTO
+    return (parse_chain(spec),)
 
 
 def apply(img: Image.Image, chain: tuple[str, ...], dpi: float) -> tuple[Image.Image, float, float]:

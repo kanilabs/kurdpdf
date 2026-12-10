@@ -249,3 +249,12 @@ def test_skill_install(tmp_path, capsys):
     capsys.readouterr()
     assert main(["--raw", "skill", "show"]) == 0
     assert "name: ckb-pdf-to-text" in capsys.readouterr().out
+
+
+def test_min_coverage_is_checked(latin_pdf, tmp_path, capsys):
+    out = tmp_path / "out"
+    assert (
+        main(["--raw", str(latin_pdf), "--out", str(out), "--min-coverage", "1.5"]) == 3
+    )  # InputError, like --min-verification
+    assert "--min-coverage must be between 0 and 1" in capsys.readouterr().err
+    assert main(["--raw", str(latin_pdf), "--out", str(out), "--min-coverage", "0.8"]) == 0

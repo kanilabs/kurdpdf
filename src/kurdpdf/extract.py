@@ -11,7 +11,11 @@ with many unresolved glyphs (method ``mixed``). Without Tesseract these stay as 
 
 from __future__ import annotations
 
+import functools
+import hashlib
+import json
 import re
+import subprocess
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
@@ -35,7 +39,7 @@ from .glyphs.legacy import (
     by_driver_order,
     by_glyph_order,
     driver_cover,
-    driver_gids,
+    driver_readings,
     driver_text,
     family_from_name,
     gid_order,
@@ -55,9 +59,9 @@ from .layout.blocks import LineBox, attach_rules, line_boxes, structure
 from .layout.order import order_page
 from .layout.tables import find_frames, find_grids, find_rules
 from .model import Document, ExtractionWarning, FontClass, FontInfo, Page, PageMethod
-from .ocr import OcrError, Provider
+from .ocr import OcrError, Provider, latin_provider
 from .ocr import provider as ocr_provider
-from .ocr.preprocess import parse_chain
+from .ocr.preprocess import parse_chains
 from .ocr.run import info as ocr_info
 from .ocr.run import read_lines, read_page
 from .pdf.census import classify_font, draws_words, has_symbol_cmap, reads_as_latin
@@ -67,11 +71,14 @@ from .text.ambiguity import MIN_HITS, choose_letters, settle
 from .text.language import parse_language
 from .text.lexicon import Lexicon, load_lexicon
 from .text.orthography import Orthography, sorani_rank, zimankit_version
+from .text.quality import LATIN_AGREE, known_ratio, known_words, latin_agreement
 
 SCANNED_IMAGE_SHARE = 0.5  # image area / page area above which a text-less page counts as scanned
 NEEDS_RECOVERY = {FontClass.C2, FontClass.C3, FontClass.C4, FontClass.C5, FontClass.C6}
 MIN_COVERAGE = 0.6  # below this the resolved layer is not used and the page stays raw (FR-25)
+UNREAD_FONTS = 3  # fonts named in a low-coverage warning
 MIN_VERIFICATION = 0.8  # shape-back score below which a line or page is reported (FR-51)
+MIN_KNOWN_WORDS = 0.5  # known-word share below which a page is reported (text/quality.py)
 MIN_LINE_GLYPHS = 5  # shorter lines are too noisy to report on their own
 _ARABIC_LETTER = re.compile("[\u0621-\u064a\u0671-\u06d5]")  # a letter of the Arabic block
 MARK_PAIR_CLASSES = {FontClass.C1, FontClass.C2, FontClass.C3}  # fonts whose own marks are read (not legacy)
@@ -348,7 +355,7 @@ def _legacy_tables(
     without a known outline by their glyph ID. A C4 font no fingerprint or name identifies gets
     the table whose glyph order it follows and whose reading of its text is most Sorani
     (``legacy.by_glyph_order``). An opaque font a Windows printer driver downloaded by glyph index
-    (``legacy.driver_gids``) gets the table and glyph order whose reading of it the word list knows
+    (``legacy.driver_readings``) gets the table and glyph order whose reading of it the word list knows
     best (``legacy.by_driver_order``, ``_known_words``).
     """
     tables = load_tables()
@@ -358,6 +365,7 @@ def _legacy_tables(
         by_font.setdefault(x, {})[fp] = counter
     waiting: list[tuple] = []  # driver fonts no reading of their own confirmed
     confirmed: dict[tuple, tuple[LegacyTable, dict[int, int]]] = {}  # family orders read in other driver fonts
+    bases: dict[str, int] = {}  # family -> the base its driver fonts wrote glyph IDs in
     for fi in infos:
         font = fonts[fi.xref]
         if fi.font_class == FontClass.LATIN:
@@ -390,13 +398,25 @@ def _legacy_tables(
                 continue
         drawn = (gid_labels or {}).get(fi.xref)
         fingerprint = _fingerprinter(font.face) if font.face is not None else None
-        driver = driver_gids(font.face) if table is None and fi.font_class == FontClass.C5 and font.face else None
-        if driver and fingerprint and drawn:
-            table, order = by_driver_order(
-                tables, driver, drawn, fingerprint, font.sample, _known_words(lexicon() if lexicon else None)
-            )
+        # printer-driver fonts: C5 without a map, or C2 with a U+FFFD map whose name names a legacy
+        # family, read only by that family's orders (ڕیشەی وشە's K-Dylan-Avesta; its Times New Roman
+        # fonts are downloaded the same way and any order covers their glyph IDs)
+        if fi.font_class == FontClass.C5 and table is None:
+            families = tables
+        elif fi.font_class == FontClass.C2 and how == "name":
+            families = {table.family: table}
+        else:
+            families = {}
+        readings = driver_readings(font.face) if families and font.face else []
+        if readings and fingerprint and drawn:
+            score = _known_words(lexicon() if lexicon else None)
+            for reading in readings:
+                table, order = by_driver_order(families, reading[1], drawn, fingerprint, font.sample, score)
+                if table is not None:
+                    base, driver = reading
+                    break
             if table is None:
-                waiting.append((fi, driver, drawn, fingerprint))
+                waiting.append((fi, readings, drawn, fingerprint, families))
                 continue
             fi.font_class = FontClass.C4
             fi.evidence += (
@@ -405,6 +425,7 @@ def _legacy_tables(
             )
             found[fi.xref] = replace(table, order=on_driver(order, driver))
             confirmed.setdefault((table.family, id(order)), (table, order))
+            bases.setdefault(table.family, base)
             continue
         if table is None and fi.font_class == FontClass.C4 and fingerprint and drawn:
             table, order, agree, total = by_glyph_order(tables, drawn, fingerprint, font.chars, sorani_rank)
@@ -424,8 +445,13 @@ def _legacy_tables(
                 table = replace(table, order=order)
                 fi.evidence += f"; glyph IDs in the family order ({agree}/{total})"
         found[fi.xref] = table
-    for fi, driver, drawn, fingerprint in waiting:
-        _driver_fallback(fi, fonts[fi.xref], driver, drawn, fingerprint, confirmed, found)
+    for fi, readings, drawn, fingerprint, families in waiting:
+        usable = {k: v for k, v in confirmed.items() if v[0].family in families}
+        # names of only two digits read both ways: the base the family's other fonts used first
+        known = {bases[f] for f in families if f in bases}
+        for _, driver in sorted(readings, key=lambda r: r[0] not in known):
+            if _driver_fallback(fi, fonts[fi.xref], driver, drawn, fingerprint, usable, found):
+                break
     return found
 
 
@@ -471,12 +497,12 @@ def _named_subset(font: PdfFont, fi: FontInfo, tables: dict[str, LegacyTable]) -
     return table
 
 
-def _driver_fallback(fi, font, driver, drawn, fingerprint, confirmed, found) -> None:
+def _driver_fallback(fi, font, driver, drawn, fingerprint, confirmed, found) -> bool:
     """A driver font whose own text confirmed no family (``by_driver_order``). A Latin font in the
     Macintosh glyph order (``mac_latin``) whose reading looks Latin is read through ``MAC_LATIN``.
     Any other takes a family order another driver font of the document confirmed, when that order
     reads it (``driver_cover``): running heads, names and signatures hold too few listed words of
-    their own. The order confirmed first wins."""
+    their own. The order confirmed first wins. True when the font was read."""
     if mac_latin(driver, drawn, fingerprint):
         order = {orig: orig for orig in driver.values()}
         text = driver_text(MAC_LATIN, order, driver, fingerprint, font.sample)
@@ -484,7 +510,7 @@ def _driver_fallback(fi, font, driver, drawn, fingerprint, confirmed, found) -> 
             fi.font_class = FontClass.LATIN
             fi.evidence += "; glyph names give the original glyph IDs; Latin in the Macintosh glyph order"
             found[fi.xref] = replace(MAC_LATIN, order=on_driver(order, driver))
-        return
+            return True
     for table, order in confirmed.values():
         if driver_cover(table, order, driver, drawn, fingerprint):
             fi.font_class = FontClass.C4
@@ -493,7 +519,8 @@ def _driver_fallback(fi, font, driver, drawn, fingerprint, confirmed, found) -> 
                 "(the glyph order another driver font of the document confirmed)"
             )
             found[fi.xref] = replace(table, order=on_driver(order, driver))
-            return
+            return True
+    return False
 
 
 @dataclass(slots=True)
@@ -510,6 +537,64 @@ class _PageScan:
     any_glyphs: bool
     warnings: list[ExtractionWarning] = field(default_factory=list)
     fonts: frozenset[int] = frozenset()  # xrefs of the fonts that draw visible glyphs
+
+
+@functools.lru_cache(maxsize=16)
+def _sha256(path: str, _mtime: int, _size: int) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _file_record(path: str | Path, count_key: str, count: int) -> dict:
+    """{path, sha256, <count_key>: count} for a data file behind the text, for ``Document.tools``."""
+    p = Path(path)
+    try:
+        st = p.stat()
+        sha = _sha256(str(p.resolve()), st.st_mtime_ns, st.st_size)
+    except OSError:  # gone since it was loaded: the path and count still say what was used
+        sha = ""
+    return {"path": str(p), "sha256": sha, count_key: count}
+
+
+@functools.cache
+def _source_commit() -> str:
+    """The git commit KurdPDF runs from, with ``-dirty`` for local changes; "" for an installed package."""
+    root = Path(__file__).resolve().parents[2]
+    if not (root / ".git").exists() or not (root / "pyproject.toml").is_file():
+        return ""
+    try:
+        head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, timeout=5)
+        status = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except OSError, subprocess.SubprocessError:
+        return ""
+    if head.returncode != 0:
+        return ""
+    return head.stdout.strip() + ("-dirty" if status.returncode == 0 and status.stdout.strip() else "")
+
+
+def _unread_fonts(glyphs, resolver: Resolver, fonts: dict[int, PdfFont]) -> str:
+    """'; unread glyphs in NAME (C4, no table) ...' for a low-coverage warning: the fonts holding
+    most of the page's unresolved glyphs, with their class and whether a legacy table read them."""
+    unread = Counter(g.font_xref for g in glyphs if g.source is None and not g.invisible and g.font_xref is not None)
+    total = sum(unread.values())
+    if not total:
+        return ""
+    parts = []
+    for xref, count in unread.most_common(UNREAD_FONTS):
+        ctx, font = resolver.fonts.get(xref), fonts.get(xref)
+        name = split_subset(font.basefont)[1] if font is not None else str(xref)
+        cls = ctx.font_class.value if ctx is not None else "?"
+        table = ", no table" if ctx is not None and ctx.font_class is FontClass.C4 and ctx.legacy is None else ""
+        parts.append(f"{name} ({cls}{table}) {count / total:.0%}")
+    return "; unread glyphs in " + ", ".join(parts)
 
 
 class KurdPDF:
@@ -530,7 +615,10 @@ class KurdPDF:
         mark_unresolved: bool = False,
         orthography: Orthography | bool | None = True,
         lexicon: Lexicon | str | Path | None = None,
+        kmr_lexicon: Lexicon | str | Path | None = None,
         min_verification: float = MIN_VERIFICATION,
+        min_known_words: float = MIN_KNOWN_WORDS,
+        min_coverage: float = MIN_COVERAGE,
         ocr: str = "auto",
         ocr_lang: str = "auto",
         tessdata: str | Path | None = None,
@@ -550,9 +638,11 @@ class KurdPDF:
         self.mark_unresolved = mark_unresolved
         self.tables = tables  # ruled tables become table blocks with cells
         # outlines a person read in ``kurdpdf review``: fingerprint -> characters, or a labels.json
+        self._labels_path = ""
         if review_labels is not None and not isinstance(review_labels, dict):
             from .review.store import load_labels
 
+            self._labels_path = str(review_labels)
             review_labels = load_labels(review_labels)
         self.review_labels = review_labels
         # True: the default rules; False or None: no text layer, the resolved layer is the best one
@@ -563,12 +653,21 @@ class KurdPDF:
             self.orthography = replace(self.orthography, language="auto" if self.language == "off" else self.language)
         self._lexicon_arg = lexicon
         self._lexicon: Lexicon | None = None
+        self._kmr_arg = kmr_lexicon
+        self._kmr: Lexicon | None = None
         self.min_verification = min_verification
+        self.min_known_words = min_known_words  # known-word share below which a page is reported
+        self.min_coverage = min_coverage  # resolved share below which a page is OCR'd or withheld
         self.ocr = ocr
         self.ocr_lang = ocr_lang
         self.tessdata = tessdata
-        self.ocr_chain = parse_chain(ocr_preprocess)
+        # "auto" tries several chains per page (``preprocess.AUTO``); lines use the first
+        self.ocr_chains = parse_chains(ocr_preprocess)
+        self.ocr_chain = self.ocr_chains[0]
         self._provider: Provider | None = ocr_provider
+        # Latin-script model for weak lines: only beside a provider KurdPDF made itself and chose
+        # (``--ocr-lang auto``); False once looked for and not found
+        self._latin: Provider | None | bool = None if ocr_provider is None and ocr_lang == "auto" else False
         self._ocr_down = False  # provider creation failed once; not tried again
         self._ocr_notes: list[ExtractionWarning] = []
 
@@ -586,6 +685,55 @@ class KurdPDF:
             self._lexicon = arg if isinstance(arg, Lexicon) else load_lexicon(arg)
         return self._lexicon
 
+    @property
+    def kmr_lexicon(self) -> Lexicon:
+        """The Kurmanji word list; used only to score pages (``known_word_ratio``)."""
+        if self._kmr is None:
+            arg = self._kmr_arg
+            self._kmr = arg if isinstance(arg, Lexicon) else load_lexicon(arg, "kmr")
+        return self._kmr
+
+    def _scoring_list(self, lang: str) -> Lexicon | None:
+        """The word list that scores ``lang``, None when there is only the built-in fallback."""
+        lexicon = self.lexicon if lang == "ckb" else self.kmr_lexicon if lang == "kmr" else None
+        return lexicon if lexicon is not None and lexicon.source != "fallback" else None
+
+    def _known_words(self, page: Page) -> None:
+        """The page's known-word share, and a warning when it is low."""
+        text = page.text if page.text is not None else page.resolved
+        if not text or not page.line_languages:
+            return
+        try:
+            counts = known_words(text.split("\n"), page.line_languages, self._scoring_list)
+        except Exception as exc:  # a score, never a reason to lose the text
+            page.warnings.append(ExtractionWarning("known-words-failed", f"word scoring failed: {exc}", page.number))
+            return
+        page.known_words = {lang: [k, n] for lang, (k, n) in sorted(counts.items())}
+        page.known_word_ratio = known_ratio(counts)
+        if page.known_word_ratio is not None and page.known_word_ratio < self.min_known_words:
+            page.warnings.append(
+                ExtractionWarning(
+                    "low-known-words",
+                    f"only {page.known_word_ratio:.0%} of the words are in the word lists "
+                    f"(below {self.min_known_words:.0%}); the text may be misread",
+                    page.number,
+                )
+            )
+
+    def _latin_agreement(self, page: Page, glyphs, classes) -> None:
+        """Latin letters of trusted fonts against the engine's characters, and a warning on a mismatch."""
+        score, compared = latin_agreement(glyphs, classes)
+        page.latin_agreement = score
+        if score is not None and score < LATIN_AGREE:
+            page.warnings.append(
+                ExtractionWarning(
+                    "latin-mismatch",
+                    f"{1 - score:.0%} of {compared} Latin characters differ from what the PDF reports; "
+                    "the text may have been changed",
+                    page.number,
+                )
+            )
+
     def _ocr(self) -> Provider | None:
         """The OCR provider, created on first use; None and one warning when it cannot run (FR-65)."""
         if self._provider is None and not self._ocr_down:
@@ -598,6 +746,31 @@ class KurdPDF:
             if note:
                 self._ocr_notes.append(ExtractionWarning("ocr-model", note))
         return self._provider
+
+    def _latin_ocr(self) -> Provider | None:
+        if self._latin is None:
+            try:
+                self._latin = latin_provider(self.tessdata) or False
+            except OcrError:  # the Latin retry is optional
+                self._latin = False
+        return self._latin or None
+
+    def _read_ocr_page(self, prov: Provider, pdf_page):
+        """``read_page`` with each preprocessing chain, keeping the reading with most known words
+        (then the higher confidence); one chain unless ``--ocr-preprocess auto``."""
+        best = None
+        for chain in self.ocr_chains:
+            lines, info = read_page(prov, pdf_page, chain, self._latin_ocr())
+            if len(self.ocr_chains) == 1:
+                return lines, info
+            texts = [ln.text for ln in lines]
+            ratio = known_ratio(known_words(texts, ["ckb"] * len(texts), self._scoring_list))
+            score = (ratio if ratio is not None else -1.0, info.confidence)
+            if best is None or score > best[0]:
+                best = (score, lines, info)
+        _, lines, info = best
+        info.preprocessing = f"auto: {info.preprocessing}"
+        return lines, info
 
     def extract(
         self,
@@ -772,7 +945,7 @@ class KurdPDF:
             )
             boxes = None
             if self.ocr == "always" and (scan.images or scan.any_glyphs):
-                boxes = self._ocr_page(doc, page)
+                boxes = self._ocr_page(doc, page, "--ocr always")
             if boxes is not None:
                 pass
             elif not scan.visible:
@@ -792,15 +965,14 @@ class KurdPDF:
                 if keep_glyphs and scan.any_glyphs:
                     page.glyphs, _ = page_glyphs(doc[scan.number - 1], fonts, cache, collect=False)
                 if self.ocr == "auto" and scan.image_share >= SCANNED_IMAGE_SHARE:
-                    boxes = self._ocr_page(doc, page)
+                    boxes = self._ocr_page(doc, page, f"scanned: images cover {scan.image_share:.0%} of the page")
             elif not any(w.code == "page-failed" for w in scan.warnings):
                 boxes = self._resolve_page(doc, page, fonts, cache, resolver, verifier, keep_glyphs)
-                if (
-                    boxes is None
-                    and self.ocr == "auto"
-                    and any(w.code in ("low-coverage", "resolve-failed") for w in page.warnings)
-                ):
-                    boxes = self._ocr_page(doc, page)
+                why = next((w for w in page.warnings if w.code in ("low-coverage", "resolve-failed")), None)
+                if boxes is None and self.ocr == "auto" and why is not None:
+                    boxes = self._ocr_page(doc, page, f"{why.code}: {why.message}")
+                if page.method is PageMethod.RAW and why is not None and why.code == "low-coverage":
+                    self._withhold(page)
             if boxes:
                 laid_out.append((page, boxes))
             out_pages.append(page)
@@ -822,11 +994,7 @@ class KurdPDF:
                 )
         meta = {k: v for k, v in (doc.metadata or {}).items() if v}
         warnings.extend(self._ocr_notes)
-        tools = {"zimankit": zimankit_version()} if self.orthography else {}
-        if self._provider is not None and any(p.ocr for p in out_pages):
-            tools["ocr"] = f"{self._provider.name} {self._provider.version} ({self._provider.lang})"
-        if self._lexicon is not None:
-            tools["lexicon"] = f"{self._lexicon.source} ({len(self._lexicon)} words)"
+        tools = self._tools(any(p.ocr for p in out_pages))
         return Document(
             path=str(self.path),
             page_count=doc.page_count,
@@ -836,6 +1004,53 @@ class KurdPDF:
             warnings=warnings,
             tools=tools,
         )
+
+    def _tools(self, ocr_used: bool) -> dict:
+        """Versions, data files and settings behind the text, so a run can be repeated."""
+        from . import __version__
+
+        tools: dict = {"kurdpdf": __version__}
+        if commit := _source_commit():
+            tools["commit"] = commit
+        if self.orthography:
+            tools["zimankit"] = zimankit_version()
+        if self._provider is not None and ocr_used:
+            tools["ocr"] = f"{self._provider.name} {self._provider.version} ({self._provider.lang})"
+        if self._lexicon is not None:
+            tools["lexicon"] = f"{self._lexicon.source} ({len(self._lexicon)} words)"
+        if self._kmr is not None:
+            tools["lexicon-kmr"] = f"{self._kmr.source} ({len(self._kmr)} words)"
+        data: dict = {}
+        if self._atlas is not None:
+            data["atlas"] = [_file_record(path, "entries", n) for path, n in self._atlas.sources]
+        for key, lexicon in (("lexicon", self._lexicon), ("lexicon-kmr", self._kmr)):
+            if lexicon is not None and lexicon.source != "fallback":
+                data[key] = _file_record(lexicon.source, "words", len(lexicon))
+        if self.review_labels is not None:
+            if self._labels_path:
+                data["review-labels"] = _file_record(self._labels_path, "labels", len(self.review_labels))
+            else:  # given as a dict: its content's hash
+                blob = json.dumps(self.review_labels, sort_keys=True, ensure_ascii=False).encode()
+                data["review-labels"] = {
+                    "path": "",
+                    "sha256": hashlib.sha256(blob).hexdigest(),
+                    "labels": len(self.review_labels),
+                }
+        tools["data"] = data
+        tools["config"] = {
+            "orthography": dict(self.orthography.rules) if self.orthography else False,
+            "language": self.language,
+            "min_verification": self.min_verification,
+            "min_known_words": self.min_known_words,
+            "min_coverage": self.min_coverage,
+            "ocr": self.ocr,
+            "ocr_lang": self.ocr_lang,
+            "ocr_preprocess": "auto" if len(self.ocr_chains) > 1 else ",".join(self.ocr_chain),
+            "tessdata": str(self.tessdata) if self.tessdata else "",
+            "tables": self.tables,
+            "mark_unresolved": self.mark_unresolved,
+        }
+        return tools
 
     def _text_layer(self, page: Page) -> None:
         """The text layer and the languages of the page's lines (FR-54)."""
@@ -861,8 +1076,23 @@ class KurdPDF:
             if lang:
                 page.languages[lang] = page.languages.get(lang, 0) + 1
         page.line_languages = found if self.language != "off" else []
+        self._known_words(page)
 
-    def _ocr_page(self, doc, page: Page) -> list[LineBox] | None:
+    @staticmethod
+    def _withhold(page: Page) -> None:
+        """A page too little of which was read gives no text rather than its raw layer: the raw
+        text of legacy and unmatched fonts is mojibake. The raw layer stays (``--layer raw``)."""
+        page.resolved = page.text = ""
+        page.warnings.append(
+            ExtractionWarning(
+                "text-withheld",
+                "the page's text was left out of the resolved and text layers; run OCR (--ocr auto with "
+                "Tesseract) or use --layer raw for the PDF's own text",
+                page.number,
+            )
+        )
+
+    def _ocr_page(self, doc, page: Page, reason: str = "") -> list[LineBox] | None:
         """Whole-page OCR (FR-60). The resolved and text layers come from OCR; raw is kept.
 
         Returns the line boxes for paragraph detection, or None when OCR could not run.
@@ -872,10 +1102,11 @@ class KurdPDF:
             return None
         n = page.number
         try:
-            lines, info = read_page(prov, doc[n - 1], self.ocr_chain)
+            lines, info = self._read_ocr_page(prov, doc[n - 1])
         except Exception as exc:  # OcrError, a timeout or an image that will not render
             page.warnings.append(ExtractionWarning("ocr-failed", f"OCR failed: {exc}", n))
             return None
+        info.reason = reason
         page.ocr, page.method = info, PageMethod.OCR
         page.coverage = page.verification = None
         page.text, page.languages, page.line_languages = None, {}, []
@@ -944,6 +1175,7 @@ class KurdPDF:
             lines[i].text, lines[i].rtl = ln.text, ln.rtl
         if done:
             page.ocr = ocr_info(prov, self.ocr_chain, list(done.values()), len(weak))
+            page.ocr.reason = f"{len(weak)} line(s) with mostly unresolved glyphs"
         return set(done)
 
     def _verify(self, page: Page, lines, verifier: Verifier) -> None:
@@ -1143,11 +1375,14 @@ class KurdPDF:
         page.coverage = round(1 - stats.unresolved / stats.countable, 4) if stats.countable else None
         if keep_glyphs:
             page.glyphs = glyphs
-        if page.coverage is not None and page.coverage < MIN_COVERAGE:
+        if page.coverage is not None and page.coverage < self.min_coverage:
             page.method = PageMethod.RAW
             page.warnings.append(
                 ExtractionWarning(
-                    "low-coverage", f"only {page.coverage:.0%} of the glyphs could be resolved; raw text kept", n
+                    "low-coverage",
+                    f"only {page.coverage:.0%} of the glyphs could be resolved (below {self.min_coverage:.0%})"
+                    + _unread_fonts(glyphs, resolver, fonts),
+                    n,
                 )
             )
             return None
@@ -1172,7 +1407,7 @@ class KurdPDF:
         if self.ocr == "auto":
             weak, weak_boxes, total = self._weak_lines(lines)
             if weak and len(weak) > PAGE_OCR_SHARE * total:
-                ocr_boxes = self._ocr_page(doc, page)
+                ocr_boxes = self._ocr_page(doc, page, f"{len(weak)} of {total} lines with mostly unresolved glyphs")
                 if ocr_boxes is not None:
                     return ocr_boxes
             read = self._ocr_lines(doc, page, lines, weak, weak_boxes)
@@ -1180,6 +1415,7 @@ class KurdPDF:
         attach_rules(boxes, self._rules(doc[n - 1], page))
         page.resolved = "\n".join(b.text for b in boxes)
         self._verify(page, [ln for i, ln in enumerate(lines) if i not in read], verifier)
+        self._latin_agreement(page, glyphs, {x: ctx.font_class for x, ctx in resolver.fonts.items()})
         self._text_layer(page)
         only_map = set(page.sources) <= {"tounicode"} and not stats.replaced and not stats.partial
         page.method = PageMethod.UNICODE if only_map else PageMethod.RECOVERED

@@ -13,7 +13,7 @@ text as TXT, Markdown, DOCX, ODT, RTF, HTML, LaTeX, EPUB or JSON). KurdPDF runs 
 about 30 MB; the browser keeps it for later visits.
 
 It reads what the installed KurdPDF reads (Unicode fonts, broken maps, presentation forms, legacy
-fonts such as Ali-K, Ali-A, Zanest and the Halabja family) with two differences:
+fonts such as Ali-K, Ali-A, Zanest, Dilan, KXt and the Halabja family) with two differences:
 
 - **No OCR.** Tesseract does not run in a browser, so scanned pages come out empty. Use the
   local web page below or the command line for those.

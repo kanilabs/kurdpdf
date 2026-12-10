@@ -46,6 +46,33 @@ def list_languages(tessdata: str | Path | None = None, binary: str | None = None
     return {line.strip() for line in out.stdout.splitlines()[1:] if line.strip()}
 
 
+def data_folder(tessdata: str | Path | None = None, binary: str | None = None) -> Path | None:
+    """The folder the models are read from: ``tessdata``, else the one Tesseract names in
+    ``--list-langs`` (``List of available languages in "/usr/share/.../tessdata/"``)."""
+    if tessdata:
+        return Path(tessdata)
+    out = _call(binary or find_binary(), None, ["--list-langs"], 30)
+    found = re.search(r'"([^"]+)"', (out.stdout or "").partition("\n")[0])
+    return Path(found.group(1)) if found else None
+
+
+def model_hashes(folder: Path | None, lang: str) -> str:
+    """SHA-256 of each model's ``.traineddata`` (``ckb=…``, ``+`` between models), "" when unknown."""
+    import hashlib
+
+    parts = []
+    for name in lang.split("+"):
+        path = folder / f"{name}.traineddata" if folder else None
+        if path is None or not path.is_file():
+            return ""
+        h = hashlib.sha256()
+        with path.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                h.update(chunk)
+        parts.append(f"{name}={h.hexdigest()}")
+    return "+".join(parts)
+
+
 class Tesseract:
     """``recognize`` returns words with pixel boxes and confidences, in Tesseract's reading order."""
 
@@ -65,6 +92,18 @@ class Tesseract:
                 f"{', '.join(sorted(available)) or 'none'}); {INSTALL}"
             )
         self.lang = lang
+        self._data: tuple[str, str] | None = None
+
+    @property
+    def data(self) -> tuple[str, str]:
+        """(tessdata folder, model hashes) for the OCR record, "" for what cannot be found."""
+        if self._data is None:
+            try:
+                folder = data_folder(self.tessdata, self.binary)
+                self._data = (str(folder) if folder else "", model_hashes(folder, self.lang))
+            except OSError, OcrError, subprocess.SubprocessError:  # a record, never a reason to fail OCR
+                self._data = ("", "")
+        return self._data
 
     def _run(self, args: list[str], timeout: float = 30) -> subprocess.CompletedProcess:
         return _call(self.binary, self.tessdata, args, timeout)

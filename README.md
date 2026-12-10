@@ -27,7 +27,7 @@ The logo is a dark green page, open at the top, with a sun-yellow spike rising o
 
 ## Features
 
-- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family: Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin, Mettin), wrong or missing ToUnicode maps, private-use and glyph-order maps, presentation forms in visual order, separate dot and mark glyphs, Windows printer-driver fonts, and scanned pages (OCR with Tesseract). Fonts are identified by glyph outlines, never by name.
+- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family: Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin, Mettin; Dilan/K-Dylan, KXt), wrong or missing ToUnicode maps, private-use and glyph-order maps, presentation forms in visual order, separate dot and mark glyphs, Windows printer-driver fonts, and scanned pages (OCR with Tesseract). Fonts are identified by glyph outlines, never by name.
 - **Checked, not guessed**: each page is shaped again with HarfBuzz and compared with the glyphs drawn; look-alike letters (ک/ك, ی/ي, ە/ه) are settled with a Sorani word list you import; glyphs nothing can read are reported, never invented.
 - **Nine formats**: TXT, Markdown, DOCX (Word), ODT (LibreOffice), RTF, HTML, LaTeX (polyglossia, Sorani), EPUB and JSON (with a JSON Schema). Right-to-left paragraphs, Sahel for Kurdish and Manrope for Latin text by default (`--font` picks another).
 - **Page structure**: paragraphs, headings, lists, footnotes and ruled tables kept; page numbers and running heads (also ones with a misread letter) left out on request; two-column and two-page spreads read in order.
@@ -67,9 +67,12 @@ Open the address it prints. The image is also the whole CLI: `docker run --rm -v
 ```sh
 kurdpdf atlas build --font ~/fonts/kurdish   # once: reference fonts for glyph recovery
 kurdpdf lexicon import words.tsv         # optional: a Sorani word list for look-alike letters
+kurdpdf lexicon import peyv.txt --lang kmr   # optional: a Kurmanji list, scores Latin pages
 kurdpdf inspect book.pdf                 # which fonts, which classes, which pages are scanned
 kurdpdf book.pdf                         # writes book.txt next to the PDF
 kurdpdf book.pdf --format docx,odt,md --out out/   # Word, LibreOffice and Markdown
+kurdpdf book.pdf --strict                # exit 6 on low verification, latin-mismatch, low-known-words
+kurdpdf book.pdf --ocr auto --min-coverage 0.7   # OCR pages read less than 70%; else their text is left out
 kurdpdf convert books/ --recursive --format all --out out/   # every format
 kurdpdf pages extract book.pdf --pages 5-20 --format docx    # cut pages and convert them
 kurdpdf pages merge cover.pdf book.pdf:3-200 -o clean.pdf
@@ -116,7 +119,7 @@ Scanned pages are reported as page method `no-text` and read by OCR when Tessera
 ## Known limits
 
 - Without an atlas built from fonts like the ones in your PDFs, broken text layers (C2) can only be partly recovered.
-- Legacy families other than Ali-K, Ali-A, Zanest and the Halabja family (Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin, Mettin) are not read yet.
+- Legacy families other than Ali-K, Ali-A, Zanest, Dilan, KXt and the Halabja family (Halabja, Mewlewi, Nali, Kerkuk, Diyarbekir, Nesrin, Mettin) are not read yet.
 - OCR makes about 7 character errors in 100 on prose and does badly on classical poetry; see [docs/ocr.md](https://kanilabs.github.io/kurdpdf/ocr/).
 - Tables without ruling lines are read as lines, row by row; tables printed sideways are not recognised.
 - Footnotes are found only under a drawn separator rule; notes set apart by space alone stay paragraphs.

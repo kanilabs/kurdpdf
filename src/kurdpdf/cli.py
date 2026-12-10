@@ -154,6 +154,20 @@ def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
         "Example: --min-verification 0.9",
     )
     p.add_argument(
+        "--min-known-words",
+        type=float,
+        metavar="X",
+        help="share of words (0-1) the Sorani or Kurmanji word lists must know before a page is reported "
+        "(default 0.5; needs an imported list). Example: --min-known-words 0.6",
+    )
+    p.add_argument(
+        "--min-coverage",
+        type=float,
+        metavar="X",
+        help="share of glyphs (0-1) that must be read before a page's text is used; below it the page is "
+        "read by OCR (--ocr auto) or its text is left out (default 0.6). Example: --min-coverage 0.8",
+    )
+    p.add_argument(
         "--ocr",
         choices=("auto", "always", "never"),
         help="auto: OCR scanned pages, pages with too few resolved glyphs and lines with many "
@@ -173,7 +187,8 @@ def _common(p: argparse.ArgumentParser, per_file: bool = True) -> None:
     p.add_argument(
         "--ocr-preprocess",
         metavar="STEPS",
-        help="image steps before OCR, or none: gray, invert-dark, upscale, denoise, autocontrast, "
+        help="image steps before OCR, none, or auto (each page read with three chains, the one with most "
+        "known words kept; three times slower): gray, invert-dark, upscale, denoise, autocontrast, "
         "binarize, border. Example: --ocr-preprocess gray,upscale,border",
     )
 
@@ -301,12 +316,13 @@ def build_parser() -> argparse.ArgumentParser:
     al.add_argument("--fonts", action="store_true", help="also list every reference font. Example: --fonts")
     lex = sub.add_parser(
         "lexicon",
-        help="import or show the Sorani word list",
-        description="The word list settles glyphs that draw more than one letter (HEH/AE, YEH, KAF). "
-        "KurdPDF ships none: import one you have, such as the zimankit lexicon bundle. "
-        "It is stored in your user data folder with its licence notice.",
+        help="import or show the Sorani and Kurmanji word lists",
+        description="The Sorani word list settles glyphs that draw more than one letter (HEH/AE, YEH, KAF); "
+        "both lists score the share of known words on each page (known_word_ratio). "
+        "KurdPDF ships none: import one you have, such as the zimankit lexicon bundle, which gives both. "
+        "They are stored in your user data folder with their licence notice.",
         epilog="examples:\n  kurdpdf lexicon import zimankit-lexicon-0.5.0.tar.zst\n"
-        "  kurdpdf lexicon import words.csv\n  kurdpdf lexicon list",
+        "  kurdpdf lexicon import words.csv\n  kurdpdf lexicon import peyv.txt --lang kmr\n  kurdpdf lexicon list",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     lex_sub = lex.add_subparsers(dest="lexicon_command", metavar="action", required=True)
@@ -315,11 +331,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="import a word list",
         description="Import a zimankit lexicon bundle (.tar.zst), a Parquet file with "
         "word/frequency columns (needs the 'lexicon' extra), or a CSV/TSV/TXT "
-        "list of words with optional frequencies.",
+        "list of words with optional frequencies. A bundle gives the Sorani table and, when it has one, "
+        "the Kurmanji table (stored as lexicon-kmr.tsv.gz beside the Sorani list).",
     )
     li.add_argument("path", help="word list file. Example: words.tsv")
     li.add_argument(
         "--output", metavar="FILE", help="file to write (default: the user word list). Example: --output words.tsv.gz"
+    )
+    li.add_argument(
+        "--lang",
+        choices=("ckb", "kmr"),
+        default="ckb",
+        help="language of a plain word list: ckb (Sorani, default) or kmr (Kurmanji, Latin script). "
+        "Example: --lang kmr",
     )
     ll = lex_sub.add_parser("list", help="show the word list in use", description="Show the word list in use.")
     ll.add_argument("--lexicon", metavar="FILE", help="word list file to show. Example: --lexicon words.tsv.gz")

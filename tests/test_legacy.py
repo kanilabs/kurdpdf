@@ -19,6 +19,8 @@ from kurdpdf.glyphs.legacy import (
     byte_slot,
     compose_marks,
     driver_gids,
+    driver_readings,
+    family_from_name,
     gid_order,
     identify,
     load_tables,
@@ -54,6 +56,31 @@ def test_shipped_tables():
     assert k.slots[0x30] == ("٠", "isol")
     a = tables["ali-a"]
     assert a.slots[0x75][0] == "ص"  # the Arabic layout: no Kurdish letters at split votes
+
+
+def test_dilan_family_table():
+    d = load_tables()["dilan"]
+    assert d.orders and len(d.fingerprints) > 1000
+    assert d.slots[0x67] == ("ڕ", "isol") and d.slots[0xD2] == ("ە", "fina") and d.slots[0x01] == ("الله", "liga")
+    assert d.marks[0xE5] == "above" and d.marks[0xF6] == "bar"
+    assert d.slots[0x28][0] == ")" and d.slots[0x5B][0] == "]"  # the shape drawn mirrors in RTL
+    for name in ("IQMFKC+K-Dylan-Avesta094", "K-Dylan-Avestaib094", "KDAVESTA", "ABCDEF+KDNali"):
+        assert family_from_name(name) == "dilan", name
+    assert family_from_name("WSLDSE+Thalia") is None and family_from_name("ABCDEF+Ali-A-Samik") == "ali-a"
+    for name in ("KDZIN", "kdkurdiweb", "Unikurd Nali", "KDMEM"):
+        assert family_from_name(name) != "dilan", name
+
+
+def test_kxt_family_table():
+    k = load_tables()["kxt"]
+    assert len(k.fingerprints) > 300 and len(k.slots) > 150
+    assert k.marks == {0x1A: "above", 0x1B: "below"}  # the Kurdish layout's v keys
+    forms = {(c, f) for c, f in k.slots.values()}
+    assert {("ه", "init"), ("ڵ", "isol"), ("ڵ", "init"), ("لا", "liga"), ("ڵا", "liga"), ("ئ", "init")} <= forms
+    for name in ("FCFPBD+KXtGIHaneLight", "ABCDEF+KXtSAlwaBoldArabic", "KXtSHAreQXL"):
+        assert family_from_name(name) == "kxt", name
+    for name in ("Kurdistan", "KDZIN", "TextXtra"):
+        assert family_from_name(name) != "kxt", name
 
 
 def test_halabja_family_table():
@@ -167,7 +194,8 @@ def test_shipped_ali_k_order_and_hand_labelled_slots():
     k = load_tables()["ali-k"]
     assert k.orders and k.orders[0][93] == 0x5F and k.slots[0x5F][0] == "ـ"  # Word's justification kashida
     assert k.slots[0x01][0] == "الله" and k.slots[0x5E][0] == ","
-    assert all(t.orders for name, t in load_tables().items() if name != "halabja")
+    # Halabja and KXt are keyed by fingerprint only
+    assert all(t.orders for name, t in load_tables().items() if name not in {"halabja", "kxt"})
 
 
 class _DriverFace:
@@ -183,6 +211,17 @@ def test_driver_gids_reads_the_original_glyph_ids_from_the_names():
     assert driver_gids(_DriverFace(names)) == {i + 1: 0x20 + i for i in range(ORDER_MIN)}
     assert driver_gids(_DriverFace(names[:-1])) is None  # too few glyphs to tell
     assert driver_gids(_DriverFace([*names, "alef"])) is None  # any other name: not a driver font
+
+
+def test_driver_names_in_decimal_and_names_that_fit_both_bases():
+    # ڕیشەی وشە's K-Dylan-Avesta fonts write the original glyph ID in decimal: G4, G100
+    decimal = ["G4", "G100", *(f"G{n}" for n in range(60, 60 + ORDER_MIN))]
+    assert driver_readings(_DriverFace(decimal)) == [(10, {i + 1: int(n[1:]) for i, n in enumerate(decimal)})]
+    assert driver_readings(_DriverFace(["G1A", *decimal])) == []  # a hex letter among names of other lengths
+    # two decimal digits each: hex first (the MSTT31 fonts), then decimal
+    two = [f"G{n}" for n in range(35, 35 + ORDER_MIN)]
+    assert [base for base, _ in driver_readings(_DriverFace(two))] == [16, 10]
+    assert driver_gids(_DriverFace(two))[1] == 0x35
 
 
 def test_by_driver_order_picks_the_family_whose_reading_the_score_accepts():
@@ -315,6 +354,16 @@ def test_mark_composes_with_letter_at_same_origin():
     mark = _legacy("", 10, "mark")
     left = compose_marks([(mark, "below")], [reh, mark, alef])
     assert left == 0 and reh.chars == "ڕ" and mark.form == "part" and mark.source == "legacy"
+
+
+def test_dilan_stroke_makes_kaf_gaf():
+    # the Dilan fonts draw گ as ک and a separate stroke; the stroke takes no other letter
+    kaf, alef = _legacy("ک", 10, "medi"), _legacy("ا", 20, "fina")
+    stroke = _legacy("", 10, "mark")
+    assert compose_marks([(stroke, "bar")], [kaf, stroke, alef]) == 0 and kaf.chars == "گ"
+    lam, stroke = _legacy("ل", 10, "init"), _legacy("", 10, "mark")
+    assert compose_marks([(stroke, "bar")], [lam, stroke], lambda g: (10.0, 90.0, 12.0, 100.0)) == 1
+    assert lam.chars == "ل"
 
 
 def test_mark_on_a_ligature_goes_to_the_letter_under_its_ink():
@@ -526,6 +575,29 @@ def _legacy_pdf(path, fontfile, runs):
             last, x = x, x + font.text_length(ch, size)
     doc.save(path)
     return path
+
+
+DILAN = ROOT / "temp" / "fonts" / "legacy" / "Dilan" / "KDAVESTA.TTF"
+
+
+def test_dilan_pdf_reads_marks_and_strokes(tmp_path):
+    # KDAVESTA draws the v of ێ and the stroke of گ as spacing glyphs typed before their letter,
+    # each word in visual order: "بێ دەگەڵ (کورد)"
+    if not DILAN.is_file():
+        pytest.skip("temp/fonts/legacy/Dilan/KDAVESTA.TTF is missing")
+    words = [
+        [0x28, 0x65, 0x69, 0xCC, 0xB7, 0x29],  # (کورد): the leftmost glyph, drawn (, closes
+        [0xA2, 0xD2, 0xF6, 0xB8, 0xD1, 0x65],  # دەگەڵ
+        [0xE5, 0x4F, 0x49],  # بێ
+    ]
+    doc = pymupdf.open()
+    page = doc.new_page()
+    text = chr(0xF220).join("".join(chr(0xF200 + s) for s in w) for w in words)  # its space is slot 0x20
+    page.insert_text((60, 100), text, fontname="F0", fontfile=str(DILAN), fontsize=20)
+    doc.save(tmp_path / "dilan.pdf")
+    result = KurdPDF(tmp_path / "dilan.pdf").extract()
+    assert any(f.font_class == FontClass.C4 and "dilan" in f.evidence for f in result.fonts)
+    assert result.pages[0].resolved.strip() == "بێ دەگەڵ (کورد)"
 
 
 def test_legacy_pdf_is_read_slot_by_slot(tmp_path, ali_k):

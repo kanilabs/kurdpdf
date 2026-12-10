@@ -20,6 +20,7 @@ from ..layout.order import MIRROR
 # know ڕ ڵ ۆ ێ ە; they are a fallback and say so in a warning.
 KURDISH_MODELS = ("ckb", "ckbLayer", "kur_ara")
 FALLBACK_MODELS = ("ara", "fas")
+LATIN_MODELS = ("kmr", "eng")  # re-read weak lines of a page read with an Arabic-script model
 
 
 class OcrError(RuntimeError):
@@ -117,3 +118,15 @@ def provider(lang: str = "auto", tessdata: str | Path | None = None) -> tuple[Pr
                 "Kurdish letters may come out wrong. Put ckb.traineddata in the tessdata folder"
             )
     raise OcrError(f"Tesseract has no Kurdish, Arabic or Persian model; {INSTALL}")
+
+
+def latin_provider(tessdata: str | Path | None = None) -> Provider | None:
+    """A Tesseract provider for Latin-script lines (Kurmanji, else English), None when there is none."""
+    from .tesseract import Tesseract, list_languages
+
+    tessdata = tessdata or default_tessdata()
+    langs = list_languages(tessdata)
+    for name in LATIN_MODELS:
+        if name in langs:
+            return Tesseract(name, tessdata)
+    return None

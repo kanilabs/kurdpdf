@@ -111,6 +111,11 @@ class OcrInfo:
     regions: int  # 0 when the whole page was read, else the number of regions read
     preprocessing: str  # the image steps applied, such as "gray,upscale,otsu,border"
     raw: str  # provider output before bidi marks were removed and brackets mirrored
+    reason: str = ""  # why OCR ran: scanned, low coverage, weak lines, --ocr always
+    tessdata: str = ""  # the folder the model was read from
+    model_sha256: str = ""  # "ckb=<sha256>" per .traineddata, "+" between models
+    latin_model: str = ""  # the model that re-read weak Latin lines, when it replaced any
+    latin_lines: int = 0  # lines whose reading came from the Latin model
 
 
 @dataclass(slots=True)
@@ -129,6 +134,9 @@ class Page:
     coverage: float | None = None  # resolved glyphs / visible glyphs with an outline or a code (FR-25)
     sources: dict[str, int] = field(default_factory=dict)  # glyph count per resolution source
     verification: float | None = None  # shape-back score 0..1, None when nothing could be shaped (FR-50)
+    latin_agreement: float | None = None  # Latin letters of trusted fonts read as the PDF reports them, 0..1
+    known_word_ratio: float | None = None  # share of words the Sorani/Kurmanji word lists know, 0..1
+    known_words: dict[str, list[int]] = field(default_factory=dict)  # language -> [known, words]
     warnings: list[ExtractionWarning] = field(default_factory=list)
     blocks: list[Block] = field(default_factory=list)  # paragraphs, headings, lists, furniture (FR-49)
     ocr: OcrInfo | None = None  # set when OCR produced some of the resolved text (FR-64)
@@ -154,7 +162,9 @@ class Document:
     fonts: list[FontInfo]
     pages: list[Page]
     warnings: list[ExtractionWarning] = field(default_factory=list)
-    tools: dict[str, str] = field(default_factory=dict)  # versions of the tools behind the text layers
+    # versions of the tools behind the text layers; ``data`` (atlas, word lists, review labels:
+    # path, sha256, count) and ``config`` (the settings used) are objects
+    tools: dict[str, object] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return asdict(self)

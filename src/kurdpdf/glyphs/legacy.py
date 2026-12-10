@@ -56,13 +56,19 @@ REFERENCE_LETTERS = "پچژگ"  # a reference font votes only when its cmap has 
 
 # Name hints, used for derivation and as the fallback when no outline matches (never first, FR-37).
 NAME_HINTS = {
-    "ali-k": r"ali[-_ ]?k(?![a-z])|^al_k",
-    "ali-a": r"ali[-_ ]?a(?![a-z])|^al_a",
+    "ali-k": r"(?<![a-z])ali[-_ ]?k(?![a-z])|^al_k",  # not Thalia, Natalia
+    "ali-a": r"(?<![a-z])ali[-_ ]?a(?![a-z])|^al_a",
     "zanest": r"zanest",
     # one byte encoding drawn by seven designs; "Unikurd Nali" and other Unicode fonts are not it
     "halabja": r"(?:^|\+)(?:halabja|mewlewi|kerkuk|diyarbekir|nesrin|nali|mettin)regular",
+    # the old Dilan byte fonts (KDAVESTA …, printed as K-Dylan-Avesta…); KDMEM, KDZIN and the web
+    # designs are Unicode fonts
+    "dilan": r"k-?dylan|(?:^|\+)kd(?:apo|asngr|avesta|bbthr|cizri|dewane|dildar|dylan|goran|hkkoy|mewlwi"
+    r"|mezda|nali|nihdol|pirmrd|smnd[os]i?|talbni|teyran|xani|ybesnr|yezdn|zara)(?![a-z])",
+    # Mac Arabic XT fonts of Kurdish books (KXtGIHaneLight, KXtSAlwaBold, the ...Arabic layouts)
+    "kxt": r"(?:^|\+)kxt[a-z]",
 }
-HAND_LABELLED = {"halabja"}  # tables read from glyph renders, not derived from reference fonts
+HAND_LABELLED = {"halabja", "dilan", "kxt"}  # tables read from glyph renders, not derived from reference fonts
 # Family facts the reference fonts cannot give, checked against renders of the glyphs.
 # 0xE4: the low v over ی teeth; 0xEA: a second v below, a little higher than 0xF8 in some designs
 MARKS = {"ali-k": {0xF8: "below", 0xEA: "below", 0xF2: "above", 0xE4: "above"}}
@@ -152,6 +158,7 @@ PREFER_KURDISH = {"ali-k": True, "ali-a": False, "zanest": True}  # Ali-A is the
 COMPOSE = {
     "below": {"ر": "ڕ"},
     "above": {"ل": "ڵ", "و": "ۆ", "ی": "ێ", "ي": "ێ"},
+    "bar": {"ک": "گ", "ك": "گ"},  # the Dilan fonts draw گ as ک and its stroke
 }
 # a v typed on the other side of a letter that takes it on one side only (_wrong_side): ر with
 # the v above is ڒ, which the text layer reads ڕ; Unicode has no ل with a v below, so it is ڵ
@@ -388,21 +395,35 @@ def by_glyph_order(
     return best
 
 
-DRIVER_NAME = re.compile(r"G([0-9A-F]{2})")
+DRIVER_NAME = re.compile(r"G([0-9A-F]+)")
 
 
-def driver_gids(face) -> dict[int, int] | None:
-    """Glyph ID -> the glyph ID of the font the program was made from, for a font a Windows
-    printer driver downloaded by glyph index (the MSTT31… fonts): the driver names every glyph
-    ``G`` and two hex digits of its glyph ID in the original TrueType font. None for other fonts.
+def driver_readings(face) -> list[tuple[int, dict[int, int]]]:
+    """The readings of a font a printer driver downloaded by glyph index: glyph ID -> the glyph ID
+    of the font the program was made from. Windows drivers (the MSTT31… fonts) name every glyph
+    ``G`` and two hex digits of its original TrueType glyph ID; others (ڕیشەی وشە's K-Dylan-Avesta
+    Type 1 fonts) write it in decimal, which a hex letter or a name of another length shows (G4,
+    G100). Names of only two decimal digits fit both, hex first. Returns (base, reading) pairs;
+    empty for other fonts.
     """
-    out: dict[int, int] = {}
+    names: list[tuple[int, str]] = []
     for gid in range(1, face.glyph_count):
         m = DRIVER_NAME.fullmatch(face.font.get_glyph_name(gid) or "")
         if m is None:
-            return None
-        out[gid] = int(m.group(1), 16)
-    return out if len(out) >= ORDER_MIN else None
+            return []
+        names.append((gid, m.group(1)))
+    if len(names) < ORDER_MIN:
+        return []
+    two = all(len(n) == 2 for _, n in names)
+    digits = all(n.isdigit() for _, n in names)
+    bases = ([16] if two else []) + ([10] if digits else [])
+    return [(base, {gid: int(n, base) for gid, n in names}) for base in bases]
+
+
+def driver_gids(face) -> dict[int, int] | None:
+    """The first reading of ``driver_readings``, or None for a font no driver downloaded."""
+    readings = driver_readings(face)
+    return readings[0][1] if readings else None
 
 
 # A Latin TrueType font keeps the standard Macintosh glyph order at its start: glyph 3 is the space
@@ -554,7 +575,7 @@ def compose_marks(
                 best, best_key = b, key
         options = [i for i, ch in enumerate(best.chars) if ch in table] if best else []
         if not options and ink is not None and best is not None and _over(m, best, ink):
-            wrong = WRONG_SIDE[kind]
+            wrong = WRONG_SIDE.get(kind, {})
             if any(ch in wrong for ch in best.chars) and id(best) not in taken:
                 table, options = wrong, [i for i, ch in enumerate(best.chars) if ch in wrong]
         if not options and ink is not None and (near := _taker_beside(m, table, glyphs, ink, taken)) is not None:

@@ -43,6 +43,19 @@ detection as other pages. The `raw` layer keeps whatever text the PDF had. `Page
 `ocr`) records the provider and version, model, mean confidence, number of lines, number of
 regions (0 for a whole page), the preprocessing chain and Tesseract's raw output. Brackets on
 right-to-left lines are swapped to their logical form, and bidi marks Tesseract adds are dropped.
+`reason` says why the page was read (`scanned: …`, `low-coverage: …`, weak lines, `--ocr always`);
+`tessdata` and `model_sha256` name the model folder and the SHA-256 of each `.traineddata` used.
+OCR text goes through the same Sorani orthography (`text`) layer as other pages, and the page
+records `known_word_ratio` beside `ocr.confidence`.
+
+Latin lines: when a `kmr` (else `eng`) model is installed and `--ocr-lang` is `auto`, page lines
+read below 0.6 confidence are read again with it. The words of both readings that overlap make a
+region, and the Latin words replace the Kurdish ones in a region when they are at least 0.1 more
+confident, at least 0.6, and 80 % Latin letters (`ocr.latin_model`,
+`ocr.latin_lines`). Bibliography lines in English and etymologies were read as Arabic-script
+junk before. One combined model (`ckb+kmr`) was tried and rejected: it turned Kurdish words into
+Latin letters (known words 0.78 → 0.70 and 0.79 → 0.63 on two pages). A line mixing both
+scripts keeps its Kurdish words and reads right to left, each Latin run left to right.
 
 Warnings: `ocr-unavailable`, `ocr-model`, `ocr-failed`, `ocr-empty`, `low-ocr-confidence` (mean
 confidence below 0.6).
@@ -54,6 +67,24 @@ pages with a dark background), `upscale` (to 300 dpi), `denoise` (median filter)
 `binarize` (Otsu), `border` (white margin). The default is `gray,invert-dark,border`, the chain
 that measured best overall in S-6: binarizing helped clean renders but hurt degraded scans, and
 upscaling hurt degraded scans and did nothing on real ones.
+
+`--ocr-preprocess auto` reads each page with three chains (the default, `gray,denoise,border`
+and `none`) and keeps the reading with the highest Sorani known-word ratio, then confidence
+(`ocr.preprocessing` is `auto: <chain>`). It costs three readings a page. Measured on ten pages
+of four scans (known-word ratio, mean):
+
+| Chain | Mean |
+|---|---|
+| `gray,invert-dark,border` (default) | 0.692 |
+| `upscale` added | 0.688 |
+| `binarize` added | 0.693 |
+| `autocontrast` added | 0.693 |
+| `gray,denoise,border` | 0.702 |
+| `none` | 0.701 |
+| best chain per page | 0.718 |
+
+No single chain won on every page, and the gain is about 0.01–0.03, so the default stays and
+`auto` is opt-in.
 
 ## Measured accuracy (S-6)
 

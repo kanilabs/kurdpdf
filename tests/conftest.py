@@ -41,6 +41,7 @@ def _isolated_atlas(tmp_path_factory, monkeypatch):
     base = tmp_path_factory.getbasetemp()
     monkeypatch.setenv("KURDPDF_ATLAS", str(base / "no-user-atlas.json.gz"))
     monkeypatch.setenv("KURDPDF_LEXICON", str(base / "no-user-lexicon.tsv.gz"))
+    monkeypatch.setenv("KURDPDF_LEXICON_KMR", str(base / "no-user-lexicon-kmr.tsv.gz"))
     (base / "no-tessdata").mkdir(exist_ok=True)
     monkeypatch.setenv("KURDPDF_TESSDATA", str(base / "no-tessdata"))
 

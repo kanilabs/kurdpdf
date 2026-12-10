@@ -36,10 +36,10 @@ Read the **class** column of the fonts table and the **method** and **warnings**
 |---|---|---|
 | Unicode Kurdish text | C1 | `kurdpdf book.pdf --format txt,json`. The output is usable. Check for ZWNJ (U+200C) and the letters ڵ ڕ ێ ۆ ە. |
 | `font-c3` warning: presentation forms (U+FB50–U+FEFF), often reversed | C3 | Convert normally; base letters and logical order are rebuilt from glyph positions. Do not "fix" it by reversing strings by hand. |
-| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Zanest, Halabja, Mewlewi, Nali, Kerkuk, Mettin) | C4 | Convert normally. These families are read through shipped legacy tables: `inspect` evidence says e.g. `legacy table ali-k v1 (by fingerprint)`, `by glyph order` or `by name`. Evidence `no legacy table matched` means an unknown design: its text stays unresolved with an `unresolved` warning; report the font name and `kurdpdf inspect --json`, not the book. |
+| `font-c4` warning: Latin letters such as `ÆÉÊ` where Kurdish should be (Ali-K, Ali-A, Zanest, Dilan/K-Dylan, KXt, Halabja, Mewlewi, Nali, Kerkuk, Mettin) | C4 | Convert normally. These families are read through shipped legacy tables: `inspect` evidence says e.g. `legacy table ali-k v1 (by fingerprint)`, `by glyph order` or `by name`. Evidence `no legacy table matched` means an unknown design (such as KXt…): its pages get `low-coverage` and are read by OCR with `--ocr auto` and Tesseract, else their text is left out (`text-withheld`; `--layer raw` gives the mojibake); report the font name and `kurdpdf inspect --json`, not the book. |
 | `font-c2` warning: U+FFFD, private-use characters, or "ToUnicode disagrees with the font's own joining forms" | C2 | Needs an atlas (`kurdpdf atlas build --font <unicode fonts>`). Check page coverage and verification in `inspect`. Word PDFs with glyph-order ToUnicode are settled with the imported word list (`wordlist-needed` warning without one). |
 | `font-c5` warning: MSTT31 or Type 3 font, or a Quran page font (QCF…) that draws whole words | C5 | MSTT31 fonts a Windows printer driver downloaded are often still read through a legacy table's glyph order (they then show as C4). The rest: lines with many unresolved glyphs are read by OCR (method `mixed`, or `ocr` when most lines need it). Needs Tesseract and a Central Kurdish model. |
-| `font-c6` warning: font not embedded or not loadable | C6 | Low coverage pages are read by OCR when Tesseract is installed; otherwise the raw layer is kept. |
+| `font-c6` warning: font not embedded or not loadable | C6 | Pages under `--min-coverage` (0.6) are read by OCR when Tesseract is installed (`ocr.reason` says why); otherwise their text is left out with `text-withheld` (`--layer raw` keeps the PDF's text). |
 | method `no-text` with warning `scanned` | C7 | Scanned page. Install Tesseract and a ckb model (`--tessdata DIR` or `~/.local/share/kurdpdf/tessdata`); the page then gets method `ocr`. `ocr-unavailable` means Tesseract or the model is missing; `ocr-model` means an Arabic/Persian fallback was used and ڕ ڵ ۆ ێ ە will be wrong. |
 | method `no-text` with warning `invisible-text` | — | Only an invisible (OCR) layer; its quality is unknown. `--ocr always` reads the page again. |
 | warning `low-ocr-confidence` | — | Tesseract's mean confidence is under 60%; check the page image. `Page.ocr.raw` has the OCR output as read. |
@@ -89,7 +89,7 @@ Exit codes:
 | 3 | input error (not a PDF, corrupt, password, limits, page range) |
 | 4 | config error |
 | 5 | output error |
-| 6 | `--strict`: a page scored below `--min-verification` |
+| 6 | `--strict`: a page scored below `--min-verification`, or has `latin-mismatch` or `low-known-words` |
 
 From Python:
 

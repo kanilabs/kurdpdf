@@ -533,3 +533,27 @@ def test_legacy_bracket_keeps_the_logical_value_its_arabic_map_gives():
     latin = glyph("", 20, source=None, fp="fp-b", unicode="(")  # a Latin byte map: the drawn shape
     resolver.resolve_page([mapped, latin])
     assert [(g.chars, g.source) for g in (mapped, latin)] == [("(", "tounicode"), ("(", "legacy")]
+
+
+def test_sibling_gsub_needs_outlines_drawn_at_the_same_ids(monkeypatch):
+    # two subsets of one name with equal glyph counts: equal ids say nothing until both fonts draw
+    # outlines at them, and those outlines agree
+    from types import SimpleNamespace
+
+    from kurdpdf.glyphs import gsub
+
+    def face(name, drawn, tables=("cmap",)):
+        return SimpleNamespace(font=(name, drawn), kind="sfnt", tables=list(tables), glyph_count=50, upem=1000)
+
+    def fingerprint(font, gid, upem):
+        name, drawn = font
+        return drawn.get(gid)
+
+    monkeypatch.setattr(gsub, "outline_fingerprint", fingerprint)
+    subset = face("a", {7: "x", 9: "y", 11: "z"})
+    apart = face("b", {20: "p", 21: "q", 22: "r"}, ("cmap", "GSUB"))  # other glyphs, never the same ids
+    assert gsub.gsub_provider(subset, [apart]) is None
+    clash = face("c", {7: "p", 9: "q", 11: "r"}, ("cmap", "GSUB"))  # other glyphs at the same ids
+    assert gsub.gsub_provider(subset, [clash]) is None
+    aligned = face("d", {7: "x", 9: "y", 11: "z", 30: "w"}, ("cmap", "GSUB"))
+    assert gsub.gsub_provider(subset, [apart, clash, aligned]) is aligned

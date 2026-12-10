@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 
 import pymupdf
@@ -274,6 +275,17 @@ def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
         pool = programs
         if len(pool) == 1:
             return pool[0]
+    # Programs of one name may put other glyphs at the same glyph IDs (subsets numbered apart, other
+    # designs). The engine reports a glyph through its own font's ToUnicode, so a font whose map gives
+    # the span's glyph IDs other characters did not draw it while another font's map agrees. Spans of
+    # one glyph give no advances to compare, and full programs ink every glyph ID. A simple font
+    # (no Identity map at all) beside a Type0 font whose map contradicts the span takes it too; a
+    # subset whose map only leaves the glyph out is no such evidence (047's Mirza subsets).
+    said = {id(f): _map_says(f, chars) for f in pool if f.face is not None}
+    if any(v is True for v in said.values()) or (
+        any(v is False for v in said.values()) and any(f.face is not None and not f.cid_text for f in pool)
+    ):
+        pool = [f for f in pool if said.get(id(f)) is not False]
     return max(pool, key=lambda f: _span_score(f, chars, span["size"], ink=bool(named)))
 
 
@@ -446,6 +458,57 @@ def hidden_chars(page: pymupdf.Page, spans: list[dict]) -> set[tuple[int, int]]:
     return hidden
 
 
+def _origins(page: pymupdf.Page, flags: int) -> Counter:
+    """Origins (rounded to 0.1 pt) of the inked characters MuPDF's text extraction keeps."""
+    found: Counter = Counter()
+    for block in page.get_text("rawdict", flags=flags)["blocks"]:
+        for line in block.get("lines", ()):
+            for span in line["spans"]:
+                for c in span["chars"]:
+                    if not c["c"].isspace():
+                        found[(round(c["origin"][0], 1), round(c["origin"][1], 1))] += 1
+    return found
+
+
+def clipped_chars(page: pymupdf.Page, spans: list[dict]) -> set[tuple[int, int]]:
+    """(span, char) indexes of glyphs a clipping path cuts away wholly: they draw nothing.
+
+    Word text boxes write their overflow below the box, cut by the box's clip (ZİMANE KURDI02
+    p12 repeats each alphabet box three more times down the page); the text trace keeps those
+    glyphs. MuPDF's extraction with ``TEXT_CLIP`` drops them, so a glyph found without the flag and
+    not with it is clipped. Spaces go with the nearest inked glyph before them in their span.
+    """
+    flags = pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_MEDIABOX_CLIP
+    every = _origins(page, flags & ~pymupdf.TEXT_CLIP)
+    kept = _origins(page, flags | pymupdf.TEXT_CLIP)
+    gone = every - kept
+    if not gone:
+        return set()
+    to_trace = ~page.rotation_matrix if page.rotation % 360 else None  # extraction is upright
+    keys = Counter()
+    for (x, y), n in gone.items():
+        if to_trace is not None:
+            p = pymupdf.Point(x, y) * to_trace
+            x, y = round(p.x, 1), round(p.y, 1)
+        keys[(x, y)] += n
+    clipped: set[tuple[int, int]] = set()
+    for i, span in enumerate(spans):
+        chars = span["chars"]
+        for j, c in enumerate(chars):
+            key = (round(c[2][0], 1), round(c[2][1], 1))
+            if c[0] > 32 and keys[key] > 0:
+                keys[key] -= 1
+                clipped.add((i, j))
+        for j, c in enumerate(chars):
+            if c[0] <= 32:
+                inked = [k for k in range(j - 1, -1, -1) if chars[k][0] > 32] or [
+                    k for k in range(j + 1, len(chars)) if chars[k][0] > 32
+                ]
+                if inked and (i, inked[0]) in clipped:
+                    clipped.add((i, j))
+    return clipped
+
+
 def page_glyphs(
     page: pymupdf.Page,
     fonts: dict[int, PdfFont],
@@ -468,6 +531,10 @@ def page_glyphs(
         hidden_at = hidden_chars(page, spans) if spans else set()
     except Exception:  # hidden-text detection is optional; the glyphs stay visible
         hidden_at = set()
+    try:
+        hidden_at |= clipped_chars(page, spans) if spans else set()
+    except Exception:  # likewise for clipped text
+        pass
     for si, span in enumerate(spans):
         font = match_span_font(span, on_page)
         if font is None:

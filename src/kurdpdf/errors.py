@@ -57,4 +57,4 @@ class VerificationError(KurdPDFError):
     """``--strict``: a page scored below the verification threshold (FR-51)."""
 
     exit_code = 6
-    hint = "Check the pages named above, lower --min-verification, or run without --strict."
+    hint = "Check the pages named above, lower --min-verification or --min-known-words, or run without --strict."

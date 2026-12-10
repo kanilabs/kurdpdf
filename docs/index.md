@@ -35,7 +35,7 @@ print(doc.pages[0].best_text())
 
 ## What it handles
 
-- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, and the Halabja family),
+- **Every kind of broken Kurdish PDF**: legacy fonts (Ali-K, Ali-A, Zanest, Dilan, KXt and the Halabja family),
   wrong or missing ToUnicode maps, presentation forms in visual order, separate dot and mark glyphs,
   Windows printer-driver fonts, and scanned pages (OCR with Tesseract).
 - **Checked, not guessed**: each page is shaped again with HarfBuzz and compared with the glyphs

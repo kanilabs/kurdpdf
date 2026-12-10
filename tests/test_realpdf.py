@@ -563,6 +563,40 @@ def test_latin_font_left_out_beside_a_same_named_subset(local_atlas):
     path = REAL_PDFS / "ZİMANE KURDI05.pdf"
     if not path.exists():
         pytest.skip("ZİMANE KURDI05.pdf not present")
-    text = KurdPDF(path, atlas=local_atlas, ocr="never").extract(pages=[7]).pages[0].resolved
-    assert "1- Welatê min" in text
-    assert "Ucjar" not in text
+    page = KurdPDF(path, atlas=local_atlas, ocr="never").extract(pages=[7]).pages[0]
+    assert "1- Welatê min" in page.resolved
+    assert "Ucjar" not in page.resolved
+    # read through the wrong font this page scored 0.44 against the engine's Latin text
+    assert page.latin_agreement == 1.0
+    assert not any(w.code == "latin-mismatch" for w in page.warnings)
+
+
+def test_dilan_driver_fonts_are_read_by_glyph_order():
+    # ڕیشەی وشە: K-Dylan-Avesta fonts a printer driver downloaded with decimal glyph names (G4, G100);
+    # the hand-labelled Dilan table reads them, the ib094 subset (two-digit names only) by the order
+    # its siblings confirmed. Before, every page was low coverage and withheld
+    name = "ڕیشەی وشە 1.pdf"
+    if not (REAL_PDFS / name).exists():
+        pytest.skip(f"{name} is missing")
+    k = KurdPDF(REAL_PDFS / name, ocr="never")
+    doc = k.extract(pages=[19, 99])
+    dylan = [f for f in k.fonts() if "Dylan" in f.name]
+    assert dylan and all(f.font_class == FontClass.C4 and "legacy table dilan" in f.evidence for f in dylan)
+    assert all(p.method == PageMethod.RECOVERED and p.coverage > 0.94 for p in doc.pages)
+    assert "دەگەڵ" in doc.pages[0].text and "ئەڵمانیدا" in doc.pages[0].text
+    assert "دەمامک" in doc.pages[1].text and "بڵاو" in doc.pages[1].text
+
+
+def test_kxt_mac_arabic_fonts_are_read_by_table():
+    name = "ckb-pitokekani-zimanewani.pdf"
+    if not (REAL_PDFS / name).exists():
+        pytest.skip(f"{name} is missing")
+    k = KurdPDF(REAL_PDFS / name, ocr="never")
+    doc = k.extract(pages=[20, 60])
+    kxt = [f for f in k.fonts() if "KXt" in f.name]
+    assert kxt and all(f.font_class == FontClass.C4 and "legacy table kxt" in f.evidence for f in kxt)
+    assert all(p.method == PageMethod.RECOVERED and p.coverage > 0.95 for p in doc.pages)
+    text = doc.pages[0].text + doc.pages[1].text
+    assert "ئەندێ" not in text  # the initial ه glyph is هـ, not a final ه
+    for word in ("هەندێ", "هیچ", "زمانی", "فۆنیم", "بەڵام", "دەکرێ"):
+        assert word in text, word

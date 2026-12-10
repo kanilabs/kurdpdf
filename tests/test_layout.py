@@ -319,3 +319,39 @@ def test_hidden_chars_needs_a_flat_render(tmp_path):
     hidden = runs.hidden_chars(page, spans)
     first = next(i for i, s in enumerate(spans) if "".join(chr(c[0]) for c in s["chars"]).startswith("Hidden"))
     assert not any(i == first and spans[i]["chars"][j][0] > 32 for i, j in hidden)
+
+
+def _clipped_pdf(path):
+    """A text box's overflow written below it and cut by its clip path (Word text boxes, ZK02 p12)."""
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 62), "Shown line", fontname="helv", fontsize=12)
+    font = next(name for name in page.get_fonts() if name)[4]
+    stream = (
+        f"q 60 760 m 300 760 l 300 800 l 60 800 l h W n BT /{font} 12 Tf 72 700 Td (Clipped copy) Tj ET Q"
+    ).encode()
+    page.clean_contents()  # one content stream, every insert wrapped in q ... Q
+    xref = page.get_contents()[0]
+    doc.update_stream(xref, doc.xref_stream(xref) + b"\n" + stream)
+    page.insert_text((72, 200), "Body text stays", fontname="helv", fontsize=12)
+    doc.save(path)
+    return path
+
+
+def test_text_cut_away_by_a_clip_path_is_invisible(tmp_path):
+    from kurdpdf.pdf import runs
+
+    path = _clipped_pdf(tmp_path / "clip.pdf")
+    page = pymupdf.open(path)[0]
+    assert "Clipped copy" in "".join(chr(c[0]) for s in page.get_texttrace() for c in s["chars"])
+    assert runs.clipped_chars(page, page.get_texttrace())
+    resolved = KurdPDF(path, ocr="never").extract().pages[0].resolved
+    assert "Clipped" not in resolved and "copy" not in resolved
+    assert "Shown line" in resolved and "Body text stays" in resolved
+
+
+def test_unclipped_page_has_no_clipped_chars(tmp_path):
+    from kurdpdf.pdf import runs
+
+    page = pymupdf.open(_covered_pdf(tmp_path / "c.pdf", cover_after=False))[0]
+    assert runs.clipped_chars(page, page.get_texttrace()) == set()

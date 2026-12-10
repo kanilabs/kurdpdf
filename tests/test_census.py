@@ -86,3 +86,11 @@ def test_quran_page_fonts_draw_a_word_per_glyph():
     assert draws_words(widths, words, no_letters | {0x0628}) is None
     assert draws_words(widths[:4], words, no_letters) is None
     assert draws_words(widths, "abc def", no_letters) is None
+
+
+def test_kurmanji_with_letters_beyond_one_byte_is_latin():
+    # a Kurmanji subset holding few letters, mostly ê î û: ş and ğ are in no legacy font's code page
+    assert cls("beşê ziman û wêjeyê") == FontClass.LATIN
+    assert cls("êêîûşê") == FontClass.LATIN
+    assert cls("êêîûçê") == FontClass.C4  # Latin-1 only: still a legacy encoding
+    assert cls("êêîûşê", name="Ali_K_Sahifa") == FontClass.C4  # the name says legacy

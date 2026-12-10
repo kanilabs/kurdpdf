@@ -555,3 +555,14 @@ def test_imposed_book_pages_are_read_one_after_the_other():
     folio = lines.index("٧")
     assert any(line.startswith("یەکـەم: زانـایی") for line in lines[folio:])  # then page 8
     assert not any(line.startswith("یەکـەم: زانـایی") for line in lines[:folio])
+
+
+def test_latin_font_left_out_beside_a_same_named_subset(local_atlas):
+    # Times New Roman,Bold not embedded beside an embedded subset of the same name: its glyph IDs
+    # are MuPDF's stand-in's, not the subset's, and once read as letters two places back (Ucjarê kgl)
+    path = REAL_PDFS / "ZİMANE KURDI05.pdf"
+    if not path.exists():
+        pytest.skip("ZİMANE KURDI05.pdf not present")
+    text = KurdPDF(path, atlas=local_atlas, ocr="never").extract(pages=[7]).pages[0].resolved
+    assert "1- Welatê min" in text
+    assert "Ucjar" not in text

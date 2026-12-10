@@ -24,6 +24,16 @@ often renamed or subset differently by each PDF producer. A fingerprint is the g
 through HarfBuzz, scaled to a 1000-unit em, rounded to whole units and hashed. The same glyph in
 any subset of a font, and in the full font file, gives the same fingerprint.
 
+A PDF's text trace does not say which font object drew a run of text, so runs are matched to fonts
+by name and fit. When a font is left out of the PDF (not embedded) beside an embedded subset of the
+same name, the viewer draws the left-out font with a built-in stand-in whose glyph IDs mean nothing
+in the subset. A run goes to the subset only when its glyph IDs are the subset's own (its Identity
+ToUnicode, or its outlines and advances agree); otherwise its codes are read as written. Glyph ID 0
+(`.notdef`) tells neither font apart.
+
+Latin text that writes letters no legacy code page holds (ş, ğ, İ) is never taken for a legacy
+Latin-mapped font, however many ê î û it has.
+
 ## The atlas
 
 The atlas maps fingerprints to characters and their joining form. It is built on your machine from

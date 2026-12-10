@@ -37,6 +37,7 @@ SHARE_FLIPS = 0.25  # capitals after a lowercase letter, per letter
 SHARE_SYMBOLS = 0.2  # punctuation and symbols among letters and symbols
 NUMBER_MARKS = frozenset(" .,:;/-()%…")  # … : dot leaders of a table of contents
 SHARE_AT = 0.02  # '@' stands for the space in Ali-K encodings
+BEYOND_BYTES = frozenset("şŞğĞİ")  # Latin letters in no 8-bit code page of a legacy font
 QUOTES = frozenset("«»")  # Latin-1 punctuation that Kurdish text uses as itself
 WORD_GLYPH_INK = 0.8  # median ink width (em) of a font's drawn glyphs: one glyph per word above it ...
 WORD_GLYPH_WIDE = 0.3  # ... with this share of them wider than one em
@@ -123,6 +124,9 @@ def classify_font(
         high = s["high_latin"] / latin_all
         if symbol_cmap and not legacy_hint and high < SHARE_HIGH_LATIN and reads_as_latin(chars):
             return FontClass.LATIN, f"{latin_all}/{total} characters are Latin words (symbol cmap)"
+        if not symbol_cmap and not legacy_hint and BEYOND_BYTES.intersection(chars):
+            # Kurmanji (ê î û ç beside ş): a legacy font maps Kurdish letters to 8-bit codes only
+            return FontClass.LATIN, f"{latin_all}/{total} characters are Latin, with ş or ğ"
         if symbol_cmap or high >= SHARE_HIGH_LATIN or (legacy_hint and high > 0):
             why = "symbol cmap" if symbol_cmap else f"{s['high_latin']}/{latin_all} Latin-1 supplement"
             if legacy_hint:

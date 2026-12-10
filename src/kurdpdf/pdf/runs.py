@@ -8,6 +8,7 @@ glyph IDs must exist in the program and HarfBuzz advances must agree with the gl
 
 from __future__ import annotations
 
+import functools
 import re
 from dataclasses import dataclass, field
 
@@ -22,6 +23,7 @@ INVISIBLE_SPAN = 3  # text trace span type for render mode 3 (e.g. an OCR layer)
 COVER_EDGE = 1.0  # points a covered glyph's box may reach past the opaque fill drawn over it
 COVER_ZOOM = 2.0  # render scale for checking that covered glyphs leave no ink
 COVER_SEEN = 1 / 3  # share of a covered glyph's box that visible glyphs may not overlap
+FIT_ADVANCES = 0.5  # share of a span's advances a program must agree with to have drawn it (beside a font with none)
 SAMPLE_GLYPHS = 4000  # glyph IDs kept per font in drawing order (reading a font without a map)
 COVER_FLAT = 32  # largest difference of a colour channel between the render and the fill over a glyph
 
@@ -58,6 +60,65 @@ class PdfFont:
     gids: set[int] = field(default_factory=set)
     fingerprints: set[str] = field(default_factory=set)
     sample: list[int] = field(default_factory=list)  # the first SAMPLE_GLYPHS glyph IDs drawn, in order
+    cid_text: dict[int, str] = field(default_factory=dict)  # Identity-H/V ToUnicode: glyph ID -> text
+
+
+_HEX = re.compile(rb"<([0-9A-Fa-f]*)>|\[|\]")
+MAX_RANGE = 0x10000  # widest bfrange read
+
+
+def _utf16(token: bytes) -> str:
+    """The text of a CMap destination; an odd digit count is read as if a 0 led (as viewers do)."""
+    digits = token.decode("ascii", "replace")
+    try:
+        return bytes.fromhex(digits.zfill(len(digits) + len(digits) % 2)).decode("utf-16-be", "replace")
+    except ValueError:
+        return ""
+
+
+def identity_text(doc: pymupdf.Document, xref: int) -> dict[int, str]:
+    """Glyph ID -> text from the ToUnicode CMap of an Identity-H/V font (whose codes are its
+    glyph IDs); empty when the font has none or it cannot be read."""
+    kind, value = doc.xref_get_key(xref, "ToUnicode")
+    if kind != "xref":
+        return {}
+    try:
+        data = doc.xref_stream(int(value.split()[0])) or b""
+    except Exception:  # a broken stream: no evidence
+        return {}
+    try:
+        return _cmap_text(data)
+    except ValueError, IndexError, OverflowError:  # a malformed CMap gives no evidence
+        return {}
+
+
+def _cmap_text(data: bytes) -> dict[int, str]:
+    out: dict[int, str] = {}
+    for body in re.findall(rb"beginbfchar(.*?)endbfchar", data, re.S):
+        hexes = [m.group(1) for m in _HEX.finditer(body) if m.group(1) is not None]
+        for src, dst in zip(hexes[::2], hexes[1::2], strict=False):
+            if src:
+                out[int(src, 16)] = _utf16(dst)
+    for body in re.findall(rb"beginbfrange(.*?)endbfrange", data, re.S):
+        tokens = [m.group(1) if m.group(1) is not None else m.group(0) for m in _HEX.finditer(body)]
+        i = 0
+        while i + 2 < len(tokens):
+            a, b, dst = tokens[i : i + 3]
+            if not a or not b or a in (b"[", b"]") or b in (b"[", b"]"):
+                break
+            lo, hi = int(a, 16), int(b, 16)
+            if dst == b"[":
+                end = tokens.index(b"]", i + 3) if b"]" in tokens[i + 3 :] else len(tokens)
+                for code, item in zip(range(lo, hi + 1), tokens[i + 3 : end], strict=False):
+                    out[code] = _utf16(item)
+                i = end + 1
+                continue
+            if hi - lo < MAX_RANGE and dst:
+                first = _utf16(dst)
+                for code in range(lo, hi + 1):
+                    out[code] = first[:-1] + chr(ord(first[-1]) + code - lo) if first else ""
+            i += 3
+    return out
 
 
 def load_pdf_font(doc: pymupdf.Document, entry: tuple) -> PdfFont:
@@ -96,7 +157,34 @@ def load_pdf_font(doc: pymupdf.Document, entry: tuple) -> PdfFont:
         load_error=error,
         names={n for n in names if n},
         unicodes=unicodes,
+        cid_text=identity_text(doc, xref) if embedded and to_unicode and "Identity" in (encoding or "") else {},
     )
+
+
+def _fit(font: PdfFont, chars: list, size: float, ink: bool) -> tuple[float, float | None, float]:
+    """How a span fits a font program: the share of valid glyph IDs, the share of advances that
+    agree with the program's (None for fewer than two glyphs) and, with ``ink``, 1.0 when the
+    program draws every visible glyph of the span (else 0.0)."""
+    count = font.face.glyph_count
+    gids = [c[1] for c in chars]
+    valid = sum(1 for g in gids if 0 <= g < count) / len(gids)
+    if valid < 1:
+        return valid, None, 0.0
+    hbfont, upem = font.face.font, font.face.upem
+    drawn = {c[1] for c in chars if not chr(c[0]).isspace()} if ink else set()
+    inked = sum(1 for g in drawn if (e := hbfont.get_glyph_extents(g)) is not None and e.width)
+    share = 1.0 if drawn and inked == len(drawn) else 0.0  # a share would favour the largest subset
+    if len(chars) < 2:
+        return valid, None, share
+    agree = total = 0
+    for a, b in zip(chars, chars[1:], strict=False):
+        dx = abs(b[2][0] - a[2][0])
+        predicted = hbfont.get_glyph_h_advance(a[1]) * size / upem
+        if dx == 0 and predicted == 0:
+            continue
+        total += 1
+        agree += abs(dx - predicted) <= 0.5 + 0.03 * predicted
+    return valid, (agree / total if total else None), share
 
 
 def _span_score(font: PdfFont, chars: list, size: float, ink: bool = False) -> float:
@@ -106,26 +194,59 @@ def _span_score(font: PdfFont, chars: list, size: float, ink: bool = False) -> f
     page keep every advance but only their own outlines."""
     if font.face is None:
         return 0.0
-    count = font.face.glyph_count
-    gids = [c[1] for c in chars]
-    valid = sum(1 for g in gids if 0 <= g < count) / len(gids)
-    if valid < 1:
-        return valid
-    hbfont, upem = font.face.font, font.face.upem
-    drawn = {c[1] for c in chars if not chr(c[0]).isspace()} if ink else set()
-    inked = sum(1 for g in drawn if (e := hbfont.get_glyph_extents(g)) is not None and e.width)
-    share = 1.0 if drawn and inked == len(drawn) else 0.0  # a share would favour the largest subset
-    if len(chars) < 2:
-        return valid + share
-    agree = total = 0
-    for a, b in zip(chars, chars[1:], strict=False):
-        dx = abs(b[2][0] - a[2][0])
-        predicted = hbfont.get_glyph_h_advance(a[1]) * size / upem
-        if dx == 0 and predicted == 0:
+    valid, agree, share = _fit(font, chars, size, ink)
+    return valid if valid < 1 else valid + (agree or 0) + share
+
+
+@functools.cache
+def _stand_in() -> pymupdf.Font:
+    """The engine's built-in Times, whose glyph order its Helvetica and Courier share: the
+    stand-in it draws fonts left out of the PDF with."""
+    return pymupdf.Font("Times-Roman")
+
+
+def _drawn_by_stand_in(font: PdfFont, chars: list) -> bool:
+    """Whether the stand-in gives every glyph ID of the span for its character while ``font``'s
+    own maps say otherwise for one of them: its cmap gives the character another glyph, or its
+    Identity ToUnicode gives the glyph ID another character."""
+    stand_in, hbfont = _stand_in(), font.face.font
+    other = False
+    for cp, gid, *_ in chars:
+        if cp < 0 or gid < 0 or stand_in.has_glyph(cp) != gid:
+            return False
+        nominal = hbfont.get_nominal_glyph(cp)
+        text = font.cid_text.get(gid)
+        other |= (nominal is not None and nominal != gid) or (bool(text) and text[0] != chr(cp))
+    return other
+
+
+def _map_says(font: PdfFont, chars: list) -> bool | None:
+    """What the font's Identity ToUnicode says of the span's visible glyphs: True when it gives
+    each glyph it lists the span's character, False when it gives one another, None when it lists
+    none (the engine reports a program's own glyphs through that map)."""
+    listed = False
+    for cp, gid, *_ in chars:
+        if cp < 0 or chr(cp).isspace() or (text := font.cid_text.get(gid)) is None:
             continue
-        total += 1
-        agree += abs(dx - predicted) <= 0.5 + 0.03 * predicted
-    return valid + (agree / total if total else 0) + share
+        if not text or text[0] != chr(cp):
+            return False
+        listed = True
+    return True if listed else None
+
+
+def _own_glyphs(font: PdfFont, chars: list, size: float) -> bool:
+    """Whether a span's glyph IDs can be the program's own: not the stand-in's, and either what
+    the font's Identity ToUnicode gives them, or (without that map) all valid, every visible
+    glyph inked and at least ``FIT_ADVANCES`` of the advances agreeing. A span with nothing
+    visible fits unless the stand-in drew it."""
+    if _drawn_by_stand_in(font, chars):
+        return False
+    if (said := _map_says(font, chars)) is not None:
+        return said
+    if not any(not chr(c[0]).isspace() for c in chars if c[0] >= 0):
+        return True
+    valid, agree, share = _fit(font, chars, size, ink=True)
+    return valid == 1 and share == 1 and (agree is None or agree >= FIT_ADVANCES)
 
 
 def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
@@ -141,6 +262,18 @@ def match_span_font(span: dict, candidates: list[PdfFont]) -> PdfFont | None:
     chars = span["chars"]
     if not chars:
         return pool[0]
+    programs = [f for f in pool if f.face is not None]
+    # glyph ID 0 is .notdef in every program and tells none of them apart
+    if len(programs) < len(pool) and any(c[1] > 0 for c in chars if c[0] >= 0 and not chr(c[0]).isspace()):
+        # A font without a loaded program shares the name of one with a program (a font left out
+        # of the PDF beside an embedded subset of it). The engine draws the former with a stand-in
+        # whose glyph IDs mean nothing in the subset, so the span goes to the subset only when its
+        # glyph IDs are the subset's own; otherwise its codes are read through its own encoding.
+        if not any(_own_glyphs(f, chars, span["size"]) for f in programs):
+            return next(f for f in pool if f.face is None)
+        pool = programs
+        if len(pool) == 1:
+            return pool[0]
     return max(pool, key=lambda f: _span_score(f, chars, span["size"], ink=bool(named)))
 
 

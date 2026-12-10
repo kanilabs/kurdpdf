@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Latin text in non-embedded simple fonts is no longer decoded through a same-named embedded
+  font's glyph table (letters shifted by two: W→U, e→c, m→k, 1→/). A span goes to an embedded
+  program only when its glyph IDs are that program's own (its Identity ToUnicode or its outlines
+  agree); otherwise it stays with the font that was left out and reads as written.
+- Kurmanji subsets holding few letters, mostly ê î û, are no longer taken for a legacy Latin-mapped
+  font when they also write ş or ğ, which no legacy code page holds (ş was dropped).
+
 ## 0.2.0 (2026-12-09)
 
 - Footnotes: smaller lines under a short separator rule low on the page, starting with a note

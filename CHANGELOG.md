@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 (2026-12-11)
+
+### Changed
+
+- Requires zimankit 0.7 (`zimankit>=0.7.0,<0.8`). Its orthography, language identification and
+  normalizer are unchanged; its Sorani and Kurmanji verb and function-word data and morphology,
+  which the word-list lookups use, are updated.
+
 ## 0.3.0 (2026-12-10)
 
 ### Added

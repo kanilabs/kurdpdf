@@ -1,6 +1,6 @@
 [project]
 name = "kurdpdf"
-version = "0.3.0"
+version = "0.3.1"
 description = "Convert Central Kurdish (Sorani) PDFs to text, Markdown, DOCX and JSON, with HarfBuzz glyph recovery"
 readme = "README.md"
 authors = [
@@ -27,7 +27,7 @@ dependencies = [
     "python-docx>=1.1,<2",
     "rich>=14,<15",
     "uharfbuzz>=0.50,<1",
-    "zimankit>=0.5.1,<0.6",
+    "zimankit>=0.7.0,<0.8",
 ]
 
 [project.urls]

@@ -79,7 +79,7 @@ wheels = [
 
 [[package]]
 name = "kurdpdf"
-version = "0.3.0"
+version = "0.3.1"
 source = { editable = "." }
 dependencies = [
     { name = "pillow" },
@@ -113,7 +113,7 @@ requires-dist = [
     { name = "python-docx", specifier = ">=1.1,<2" },
     { name = "rich", specifier = ">=14,<15" },
     { name = "uharfbuzz", specifier = ">=0.50,<1" },
-    { name = "zimankit", specifier = ">=0.5.1,<0.6" },
+    { name = "zimankit", specifier = ">=0.7.0,<0.8" },
 ]
 provides-extras = ["lexicon"]
 
@@ -759,9 +759,9 @@ wheels = [
 
 [[package]]
 name = "zimankit"
-version = "0.5.1"
+version = "0.7.0"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/e7/87/783f873fb5b25f4cef392676bea5ca3cc1da24c993eb4e0e7f5699904ade/zimankit-0.5.1.tar.gz", hash = "sha256:dbbe6da5da1db32137cb3c23509a1ceb7841cb320f68d280446cbd539f4543e3", size = 151361, upload-time = "2026-11-21T08:21:42.062Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/72/5f97e7864f2dcbb2c8d88923d7a8327c374bb531b96c281389b5a6185ea5/zimankit-0.7.0.tar.gz", hash = "sha256:6cd9828935a4d4509b4365137e418bc415325ef61784a5777c3b0fd8e35506a6", size = 174638, upload-time = "2026-12-11T06:10:30.915Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c1/ad/4ed43ba6883c1c6f117854e4484d2c087dae0cedde4cf4cd4102d7cf0bde/zimankit-0.5.1-py3-none-any.whl", hash = "sha256:9f0e25c47a7ab537958f64be26dacc8e23eb6bd942296c8fc4d9cdc072878b5c", size = 139173, upload-time = "2026-11-21T08:21:40.737Z" },
+    { url = "https://files.pythonhosted.org/packages/ad/02/f8700715306373fe00fe792f49cf03d2bf0bec258046c9824c1d0f948d15/zimankit-0.7.0-py3-none-any.whl", hash = "sha256:1ce6b90dc379131de5b431b846847201dbd6e069339a28004cd529c4abe66984", size = 154826, upload-time = "2026-12-11T06:10:29.071Z" },
 ]
